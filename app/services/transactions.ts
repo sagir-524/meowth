@@ -57,18 +57,9 @@ export async function listEntries(filters: EntryFilters): Promise<EntryList> {
   const lastPage = Math.max(1, Math.ceil(total / PER_PAGE))
   const page = Math.min(filters.page, lastPage)
 
-  const query = Transaction.query()
+  const query = entriesQuery()
   applyFilters(query, filters)
-  const entries = await query
-    .preload('fromAccount')
-    .preload('toAccount')
-    .preload('category', (category) => category.preload('parent'))
-    .preload('creator')
-    .preload('attachments', (attachments) => attachments.orderBy('id'))
-    .orderBy('date', 'desc')
-    .orderBy('id', 'desc')
-    .offset((page - 1) * PER_PAGE)
-    .limit(PER_PAGE)
+  const entries = await query.offset((page - 1) * PER_PAGE).limit(PER_PAGE)
 
   const hasAnyEntry = total > 0 || (await db.from('transactions').select('id').first()) !== null
 
@@ -78,6 +69,23 @@ export async function listEntries(filters: EntryFilters): Promise<EntryList> {
     totals: { income, expense },
     hasAnyEntry,
   }
+}
+
+/** The newest entries, in the order of the list */
+export function recentEntries(limit: number): Promise<Transaction[]> {
+  return entriesQuery().limit(limit)
+}
+
+/** Entries with all that showing them needs, newest first */
+function entriesQuery() {
+  return Transaction.query()
+    .preload('fromAccount')
+    .preload('toAccount')
+    .preload('category', (category) => category.preload('parent'))
+    .preload('creator')
+    .preload('attachments', (attachments) => attachments.orderBy('id'))
+    .orderBy('date', 'desc')
+    .orderBy('id', 'desc')
 }
 
 function applyFilters(

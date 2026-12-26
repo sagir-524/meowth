@@ -1,5 +1,11 @@
 import { test } from '@japa/runner'
-import { formatTaka, InvalidAmountError, parseTaka } from '#services/money'
+import {
+  compactTaka,
+  formatTaka,
+  InvalidAmountError,
+  parseTaka,
+  percentChange,
+} from '#services/money'
 
 test.group('Money', () => {
   test('reads "{text}" as {paisa} paisa')
@@ -94,5 +100,36 @@ test.group('Money', () => {
     .with([0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])
     .run(({ assert }, value) => {
       assert.throws(() => formatTaka(value), RangeError as any)
+    })
+})
+
+test.group('Money for reports', () => {
+  test('shortens {paisa} paisa to "{text}"')
+    .with([
+      { paisa: 0, text: '৳0' },
+      { paisa: 50_000, text: '৳500' },
+      { paisa: 250_000, text: '৳2.5K' },
+      { paisa: 10_000_000, text: '৳1L' },
+      { paisa: 12_500_000, text: '৳1.25L' },
+      { paisa: 1_000_000_000, text: '৳1Cr' },
+      { paisa: 250_000_000_000, text: '৳250Cr' },
+      { paisa: -500_000, text: '-৳5K' },
+    ])
+    .run(({ assert }, { paisa, text }) => {
+      assert.equal(compactTaka(paisa), text)
+    })
+
+  test('gives the change from {previous} to {current} as {percent} percent')
+    .with([
+      { current: 150, previous: 100, percent: 50 },
+      { current: 50, previous: 100, percent: 50 },
+      { current: 0, previous: 100, percent: 100 },
+      { current: 100, previous: 100, percent: 0 },
+      { current: 100, previous: 0, percent: null },
+      { current: 0, previous: 0, percent: null },
+      { current: 100, previous: -100, percent: 200 },
+    ])
+    .run(({ assert }, { current, previous, percent }) => {
+      assert.strictEqual(percentChange(current, previous), percent)
     })
 })

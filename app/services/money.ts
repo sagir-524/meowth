@@ -70,3 +70,31 @@ export function formatTaka(paisa: number): string {
     digits.slice(-2),
   ].join('')
 }
+
+/**
+ * A short amount for chart axes, in Indian units: thousand (K), lakh (L) and
+ * crore (Cr). 12500000 paisa gives "৳1.25L". It rounds, so never use it where
+ * the exact amount matters.
+ */
+export function compactTaka(paisa: number): string {
+  const taka = Math.abs(paisa) / 100
+  const [size, unit] = SHORT_UNITS.find(([each]) => taka >= each) ?? [1, '']
+
+  return `${paisa < 0 ? '-' : ''}৳${Number((taka / size).toFixed(2))}${unit}`
+}
+
+const SHORT_UNITS: [number, string][] = [
+  [10_000_000, 'Cr'],
+  [100_000, 'L'],
+  [1_000, 'K'],
+]
+
+/**
+ * How much bigger or smaller "current" is than "previous", as a whole
+ * percentage without a sign, or null when there is nothing to compare with
+ */
+export function percentChange(current: number, previous: number): number | null {
+  if (previous === 0) return null
+
+  return Math.round((Math.abs(current - previous) / Math.abs(previous)) * 100)
+}

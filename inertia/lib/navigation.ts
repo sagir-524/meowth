@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { ArrowLeftRight, House, Tags, Wallet } from '@lucide/vue'
+import { ArrowLeftRight, ChartColumn, House, Tags, Wallet } from '@lucide/vue'
 import type { urlFor } from '~/client'
 import { openNewEntry } from '~/lib/entry_form'
 
@@ -18,6 +18,7 @@ export const navItems: NavItem[] = [
   { route: 'dashboard', label: 'Dashboard', icon: House },
   { route: 'transactions.index', label: 'Transactions', icon: ArrowLeftRight },
   { route: 'accounts.index', label: 'Accounts', icon: Wallet },
+  { route: 'reports.index', label: 'Reports', icon: ChartColumn },
   { route: 'categories.index', label: 'Categories', icon: Tags },
 ]
 

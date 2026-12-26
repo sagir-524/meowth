@@ -6,7 +6,14 @@ import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { categoryTotals, compareMonths, monthSeries, monthTotals } from '#services/reports'
+import {
+  categoryTotals,
+  compareMonths,
+  compareTotals,
+  monthSeries,
+  monthTotals,
+} from '#services/reports'
+import { readReportFilters } from '#validators/report'
 import { countCash, createEntry, deleteEntry, updateEntry, type EntryInput } from '#services/ledger'
 import { currentMonth } from '#services/dates'
 import { cardFields, createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
@@ -434,4 +441,32 @@ test.group('Report service', (group) => {
       await assert.rejects(() => monthSeries(MONTH, count), RangeError)
     }
   })
+})
+
+test.group('Reports, choices', () => {
+  test('sets the totals of two months side by side', ({ assert }) => {
+    const totals = compareTotals(
+      { month: '2026-03', income: 100, expense: 250, net: -150 },
+      { month: '2026-02', income: 300, expense: 0, net: 300 }
+    )
+
+    assert.deepEqual(totals, {
+      income: change(100, 300),
+      expense: change(250, 0),
+      net: change(-150, 300),
+    })
+  })
+
+  test('reads {month} and {kind} from the address')
+    .with([
+      { query: {}, month: '2026-03', kind: 'expense' },
+      { query: { month: '2025-11', kind: 'income' }, month: '2025-11', kind: 'income' },
+      { query: { month: '2026-04' }, month: '2026-03', kind: 'expense' },
+      { query: { month: '1001-01' }, month: '1001-01', kind: 'expense' },
+      { query: { month: '1000-12' }, month: '2026-03', kind: 'expense' },
+      { query: { month: ['2025-01'], kind: ['income'] }, month: '2026-03', kind: 'expense' },
+    ])
+    .run(({ assert }, { query, month, kind }) => {
+      assert.deepEqual(readReportFilters(query, '2026-03'), { month, kind })
+    })
 })

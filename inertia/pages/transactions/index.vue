@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { ArrowLeftRight, ChevronLeft, ChevronRight, ListFilter } from '@lucide/vue'
-import { router, usePage } from '@inertiajs/vue3'
+import { router } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
-import { openEditEntry, openNewEntry } from '~/lib/entry_form'
+import { openNewEntry } from '~/lib/entry_form'
+import { monthName, shiftMonth } from '~/lib/months'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
 import Money from '~/components/money.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
-import EntryRow from '~/components/transactions/entry_row.vue'
+import EntryDays from '~/components/transactions/entry_days.vue'
 import FilterFields, { type Filters } from '~/components/transactions/filter_fields.vue'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
@@ -37,8 +38,6 @@ const props = defineProps<{
   categories: Data.CategoryOption[]
   people: Data.User[]
 }>()
-
-const page = usePage()
 
 const applied = computed<Filters>(() => ({
   type: props.filters.type ?? '',
@@ -83,35 +82,9 @@ function applyDraft() {
   apply(draft.value)
 }
 
-function shift(month: string, by: number) {
-  const [year, number] = month.split('-').map(Number)
-  return new Date(Date.UTC(year, number - 1 + by, 1)).toISOString().slice(0, 7)
-}
-
-const format = (date: string, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(new Date(date))
-
 const monthLabel = computed(() =>
-  props.filters.month
-    ? format(`${props.filters.month}-01`, { month: 'long', year: 'numeric' })
-    : 'All time'
+  props.filters.month ? monthName(props.filters.month) : 'All time'
 )
-
-function dayLabel(date: string) {
-  if (date === page.props.entryForm?.today) return 'Today'
-  if (date === page.props.entryForm?.yesterday) return 'Yesterday'
-  return format(date, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })
-}
-
-const days = computed(() => {
-  const groups: { date: string; entries: Data.Transaction[] }[] = []
-  for (const entry of props.entries) {
-    const last = groups.at(-1)
-    if (last?.date === entry.date) last.entries.push(entry)
-    else groups.push({ date: entry.date, entries: [entry] })
-  }
-  return groups
-})
 
 const pageLink = 'h-11 md:h-9'
 </script>
@@ -122,13 +95,16 @@ const pageLink = 'h-11 md:h-9'
       <div class="flex flex-wrap items-center gap-2">
         <div class="flex items-center gap-1">
           <Button v-if="filters.month" as-child variant="outline" class="size-11 md:size-9">
-            <Link :href="href({ month: shift(filters.month, -1) })" aria-label="Previous month">
+            <Link
+              :href="href({ month: shiftMonth(filters.month, -1) })"
+              aria-label="Previous month"
+            >
               <ChevronLeft />
             </Link>
           </Button>
           <h2 class="min-w-32 text-center font-semibold" aria-live="polite">{{ monthLabel }}</h2>
           <Button v-if="filters.month" as-child variant="outline" class="size-11 md:size-9">
-            <Link :href="href({ month: shift(filters.month, 1) })" aria-label="Next month">
+            <Link :href="href({ month: shiftMonth(filters.month, 1) })" aria-label="Next month">
               <ChevronRight />
             </Link>
           </Button>
@@ -183,21 +159,7 @@ const pageLink = 'h-11 md:h-9'
         income or expense.
       </p>
 
-      <section v-for="day in days" :key="day.date" :aria-labelledby="`day-${day.date}`">
-        <h2 :id="`day-${day.date}`" class="text-muted-foreground mb-2 text-sm font-semibold">
-          {{ dayLabel(day.date) }}
-        </h2>
-        <Card class="overflow-hidden py-0">
-          <ul class="divide-y">
-            <EntryRow
-              v-for="entry in day.entries"
-              :key="entry.id"
-              :entry="entry"
-              @edit="openEditEntry(entry)"
-            />
-          </ul>
-        </Card>
-      </section>
+      <EntryDays :entries="entries" />
 
       <nav
         v-if="pagination.lastPage > 1"

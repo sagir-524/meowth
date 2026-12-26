@@ -6,6 +6,11 @@ export function entriesHref(accountId: number) {
   return `${urlFor('transactions.index')}?account=${accountId}&month=all`
 }
 
+/** One category's entries in a month. A parent includes its subcategories. */
+export function categoryEntriesHref(categoryId: number, month: string) {
+  return `${urlFor('transactions.index')}?category=${categoryId}&month=${month}`
+}
+
 type CategoryName = { name: string; parentName?: string | null }
 
 /** "Food → Groceries" for a subcategory */

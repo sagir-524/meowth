@@ -9,6 +9,9 @@ export interface ApiDefinition {
     destroy: typeof routes['session.destroy']
   }
   dashboard: typeof routes['dashboard']
+  reports: {
+    index: typeof routes['reports.index']
+  }
   transactions: {
     index: typeof routes['transactions.index']
     store: typeof routes['transactions.store']

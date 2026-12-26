@@ -26,7 +26,8 @@ router
 
 router
   .group(() => {
-    router.on('/dashboard').renderInertia('dashboard', {}).as('dashboard')
+    router.get('dashboard', [controllers.Dashboard, 'index']).as('dashboard')
+    router.get('reports', [controllers.Reports, 'index'])
     router.post('logout', [controllers.Session, 'destroy'])
 
     router.get('transactions', [controllers.Transactions, 'index'])

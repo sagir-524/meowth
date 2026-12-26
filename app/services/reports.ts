@@ -17,6 +17,8 @@ export type MonthTotals = {
   net: number
 }
 
+export type TotalsChange = { income: Change; expense: Change; net: Change }
+
 export type ReportCategory = {
   categoryId: number
   name: string
@@ -76,6 +78,15 @@ export async function monthTotals(month: string, options: ReadOptions = {}): Pro
   const [totals] = await monthSeries(month, 1, options)
 
   return totals
+}
+
+/** The totals of one month beside those of another */
+export function compareTotals(current: MonthTotals, previous: MonthTotals): TotalsChange {
+  return {
+    income: changeOf(current.income, previous.income),
+    expense: changeOf(current.expense, previous.expense),
+    net: changeOf(current.net, previous.net),
+  }
 }
 
 /**

@@ -32,6 +32,12 @@ const routes = {
     tokens: [[0,"dashboard"]],
     types: placeholder as Registry['dashboard']['types'],
   },
+  'reports.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/reports',
+    tokens: [[0,"reports"]],
+    types: placeholder as Registry['reports.index']['types'],
+  },
   'session.destroy': {
     methods: ["POST"],
     pattern: '/logout',

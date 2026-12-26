@@ -1,0 +1,128 @@
+import { test } from '@japa/runner'
+import { DateTime } from 'luxon'
+import testUtils from '@adonisjs/core/services/test_utils'
+import { currentMonth, today } from '#services/dates'
+import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
+import { createAccount, createCategory } from '#tests/helpers/ledger'
+import { signedIn, twoMonths } from '#tests/helpers/reports'
+
+type Dashboard = {
+  accounts: { name: string; balance: number; card: { owed: number; available: number } | null }[]
+  totals: { money: number; cardsOwed: number }
+  summary: { month: string; income: number; expense: number; net: number }
+  topCategories: { categoryId: number; name: string; total: number }[]
+  entries: { id: number; type: string; amount: number; date: string }[]
+}
+
+async function dashboard(visit: Browser) {
+  const page = await inertiaPage(visit, '/dashboard')
+
+  return { ...page, data: page.props as unknown as Dashboard }
+}
+
+test.group('Dashboard', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  test('needs someone signed in', async ({ assert }) => {
+    const response = await browser()('/dashboard')
+
+    assert.equal(response.headers.get('location'), '/login')
+  })
+
+  test('shows balances, the month and the biggest spending', async ({ assert }) => {
+    const { visit, month, food, rent } = await twoMonths()
+
+    const { component, data } = await dashboard(visit)
+
+    assert.equal(component, 'dashboard')
+    assert.deepEqual(data.totals, { money: 23_250_000, cardsOwed: 50_000 })
+    assert.deepEqual(
+      data.accounts.map((item) => [item.name, item.balance, item.card?.owed ?? null]),
+      [
+        ['Bank', 23_000_000, null],
+        ['Card', -50_000, 50_000],
+        ['Cash', 250_000, null],
+      ]
+    )
+    assert.equal(data.accounts[1].card!.available, 4_950_000)
+    assert.deepEqual(data.summary, {
+      month,
+      income: 8_000_000,
+      expense: 1_850_000,
+      net: 6_150_000,
+    })
+    assert.deepEqual(
+      data.topCategories.map((item) => [item.categoryId, item.total]),
+      [
+        [rent.id, 1_500_000],
+        [food.id, 350_000],
+      ]
+    )
+  })
+
+  test('shows the six newest entries in the order of the list', async ({ assert }) => {
+    const { visit } = await twoMonths()
+
+    const { data } = await dashboard(visit)
+    const list = await inertiaPage(visit, '/transactions?month=all')
+    const listed = list.props.entries as Dashboard['entries']
+
+    assert.lengthOf(data.entries, 6)
+    assert.deepEqual(
+      data.entries.map((entry) => entry.id),
+      listed.slice(0, 6).map((entry) => entry.id)
+    )
+    // The last one entered today comes first, and last month's are not reached
+    assert.equal(data.entries[0].type, 'loan')
+    assert.isTrue(data.entries.every((entry) => entry.date === today()))
+  })
+
+  test('leaves out archived accounts and keeps only five categories', async ({ assert }) => {
+    const { visit, cash, spend } = await twoMonths()
+    await createAccount({ name: 'Old', archivedAt: DateTime.now() })
+    for (let number = 1; number <= 5; number++) {
+      const category = await createCategory({ name: `Extra ${number}` })
+      await spend(cash.id, category.id, number)
+    }
+
+    const { data } = await dashboard(visit)
+
+    assert.notInclude(
+      data.accounts.map((item) => item.name),
+      'Old'
+    )
+    assert.deepEqual(
+      data.topCategories.map((item) => item.name),
+      ['Rent', 'Food', 'Extra 5', 'Extra 4', 'Extra 3']
+    )
+  })
+
+  test('is empty before anything is added', async ({ assert }) => {
+    const { visit } = await signedIn()
+
+    const { data } = await dashboard(visit)
+
+    assert.deepEqual(data.accounts, [])
+    assert.deepEqual(data.entries, [])
+    assert.deepEqual(data.topCategories, [])
+    assert.deepEqual(data.summary, { month: currentMonth(), income: 0, expense: 0, net: 0 })
+  })
+
+  test('takes a new entry and shows the new figures', async ({ assert }) => {
+    const { visit, cash, rent } = await twoMonths()
+    const fields = {
+      type: 'expense',
+      amount: '10',
+      date: today(),
+      fromAccountId: String(cash.id),
+      categoryId: String(rent.id),
+    }
+
+    const response = await visit('/transactions', fields, 'POST', '/dashboard')
+
+    assert.match(response.headers.get('location')!, /\/dashboard$/)
+    const { data } = await dashboard(visit)
+    assert.equal(data.summary.expense, 1_851_000)
+    assert.equal(data.totals.money, 23_249_000)
+  })
+})
