@@ -7,6 +7,77 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
+export class AccountSchema extends BaseModel {
+  static $columns = ['archivedAt', 'createdAt', 'creditLimit', 'dueDay', 'id', 'name', 'openingBalance', 'statementDay', 'type', 'updatedAt', 'userId'] as const
+  $columns = AccountSchema.$columns
+  @column.dateTime()
+  declare archivedAt: DateTime | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare creditLimit: number | null
+  @column()
+  declare dueDay: number | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare name: string
+  @column()
+  declare openingBalance: number
+  @column()
+  declare statementDay: number | null
+  @column()
+  declare type: 'bank' | 'wallet' | 'cash' | 'card'
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare userId: number | null
+}
+
+export class AttachmentSchema extends BaseModel {
+  static $columns = ['createdAt', 'id', 'mimeType', 'originalName', 'size', 'storagePath', 'transactionId', 'updatedAt', 'uploadedBy'] as const
+  $columns = AttachmentSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare mimeType: string
+  @column()
+  declare originalName: string
+  @column()
+  declare size: number
+  @column()
+  declare storagePath: string
+  @column()
+  declare transactionId: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare uploadedBy: number
+}
+
+export class CategorySchema extends BaseModel {
+  static $columns = ['archivedAt', 'createdAt', 'id', 'kind', 'name', 'parentId', 'systemKey', 'updatedAt'] as const
+  $columns = CategorySchema.$columns
+  @column.dateTime()
+  declare archivedAt: DateTime | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare kind: 'income' | 'expense'
+  @column()
+  declare name: string
+  @column()
+  declare parentId: number | null
+  @column()
+  declare systemKey: 'bank_charges' | 'unrecorded_cash_expense' | 'unrecorded_cash_income' | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+}
+
 export class RememberMeTokenSchema extends BaseModel {
   static $columns = ['createdAt', 'expiresAt', 'hash', 'id', 'tokenableId', 'updatedAt'] as const
   $columns = RememberMeTokenSchema.$columns
@@ -20,6 +91,33 @@ export class RememberMeTokenSchema extends BaseModel {
   declare id: number
   @column()
   declare tokenableId: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+}
+
+export class TransactionSchema extends BaseModel {
+  static $columns = ['amount', 'categoryId', 'createdAt', 'createdBy', 'date', 'fromAccountId', 'id', 'note', 'toAccountId', 'type', 'updatedAt'] as const
+  $columns = TransactionSchema.$columns
+  @column()
+  declare amount: number
+  @column()
+  declare categoryId: number | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: number
+  @column()
+  declare date: string
+  @column()
+  declare fromAccountId: number | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare note: string | null
+  @column()
+  declare toAccountId: number | null
+  @column()
+  declare type: 'income' | 'expense' | 'transfer' | 'loan'
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime
 }

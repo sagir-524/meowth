@@ -1,3 +1,32 @@
 import { type SchemaRules } from '@adonisjs/lucid/types/schema_generator'
 
-export default {} satisfies SchemaRules
+/**
+ * A text column limited to a few values by a database check
+ */
+const oneOf = (...values: string[]) => ({
+  tsType: values.map((value) => `'${value}'`).join(' | '),
+  decorators: [{ name: '@column' }],
+})
+
+export default {
+  types: {
+    // app/services/pg_types.ts reads bigint as a safe integer and date as
+    // "YYYY-MM-DD"
+    bigint: { tsType: 'number', decorators: [{ name: '@column' }] },
+    date: { tsType: 'string', imports: [], decorators: [{ name: '@column' }] },
+  },
+  tables: {
+    accounts: {
+      columns: { type: oneOf('bank', 'wallet', 'cash', 'card') },
+    },
+    categories: {
+      columns: {
+        kind: oneOf('income', 'expense'),
+        system_key: oneOf('bank_charges', 'unrecorded_cash_expense', 'unrecorded_cash_income'),
+      },
+    },
+    transactions: {
+      columns: { type: oneOf('income', 'expense', 'transfer', 'loan') },
+    },
+  },
+} satisfies SchemaRules

@@ -48,6 +48,22 @@ The logic is in `app/services/user_accounts.ts`. Emails are stored in lower case
 
 **Rate limiting** (`@adonisjs/limiter`, `app/services/login_throttle.ts`): only failed logins count, 5 per 15 minutes per email and address and 20 per address. `LIMITER_STORE` is `redis`, or `memory` in tests. The address comes from `request.ip()`, so behind a proxy that is not on the same machine set `http.trustProxy` in `config/app.ts`.
 
+## Money, dates and the ledger
+
+**Money** is whole paisa in a JavaScript number. `app/services/pg_types.ts` (set in `config/database.ts`) makes every `bigint` and `numeric` value, including `SUM` and `COUNT` in raw queries, a safe integer, and throws if it is not one. So cast fractions such as `AVG` to `float8`. Use `parseTaka` and `formatTaka` from `app/services/money.ts` for text. Both sides can import it as `#services/money`, so keep it free of server imports.
+
+**Dates** without a time are `YYYY-MM-DD` strings in models and queries, not `DateTime`, and months are `YYYY-MM`. Get "today" and "this month" (Asia/Dhaka) and month ranges from `app/services/dates.ts`, never from `DateTime.now()`.
+
+**Ledger**: a `transactions` row has a positive `amount` that leaves `from_account_id` and arrives in `to_account_id`, so a balance is `opening_balance + sum(to) - sum(from)`. Database checks enforce the shapes:
+
+- `expense`: from and an expense category; `income`: to and an income category
+- `transfer`: two different accounts, no category
+- `loan`: exactly one account, whose side gives the direction, no category
+
+A card's debt is a negative balance. Accounts, categories and users with entries cannot be deleted, so set `archived_at` on accounts and categories. Find built-in categories by `system_key`, not by name. The database does not limit categories to two levels, so services must. Archived rows are left out of the unique name checks, so restoring one can fail.
+
+New columns limited to a few values get a union type through `oneOf` in `database/schema_rules.ts`.
+
 ## UI
 
 Tailwind 4 (through `@tailwindcss/vite`) and shadcn-vue (new-york, neutral, lucide icons from `@lucide/vue`). Components live in `inertia/components/ui/` (generated, so lint and prettier skip it), `cn` is in `inertia/lib/utils.ts`, and theme tokens are in `inertia/css/app.css`. To add a component, run from the repo root (`components.json` uses the `~/` path in the root `tsconfig.json`):

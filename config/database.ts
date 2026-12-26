@@ -1,6 +1,7 @@
 import env from '#start/env'
 import app from '@adonisjs/core/services/app'
 import { defineConfig } from '@adonisjs/lucid'
+import { pgTypes } from '#services/pg_types'
 
 const dbConfig = defineConfig({
   /**
@@ -21,6 +22,7 @@ const dbConfig = defineConfig({
         user: env.get('DB_USER'),
         password: env.get('DB_PASSWORD').release(),
         database: env.get('DB_DATABASE'),
+        types: pgTypes,
       },
 
       migrations: {
