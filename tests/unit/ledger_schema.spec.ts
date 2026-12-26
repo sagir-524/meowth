@@ -1,5 +1,5 @@
-import User from '#models/user'
-import Account from '#models/account'
+import type User from '#models/user'
+import type Account from '#models/account'
 import Category from '#models/category'
 import Attachment from '#models/attachment'
 import Transaction from '#models/transaction'
@@ -8,6 +8,12 @@ import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
+import {
+  cardFields as card,
+  createAccount as account,
+  createCategory as category,
+  createPerson as user,
+} from '#tests/helpers/ledger'
 
 /**
  * Runs in a savepoint, because a failed statement would otherwise end the
@@ -26,16 +32,6 @@ async function assertRefused(assert: Assert, constraint: string, write: () => Pr
   }
   assert.fail(`Expected "${constraint}" to refuse this`)
 }
-
-const card = { type: 'card', creditLimit: 5_000_000, statementDay: 1, dueDay: 31 } as const
-
-let names = 0
-const account = (fields: Partial<Account> = {}) =>
-  Account.create({ name: `Account ${++names}`, type: 'bank', ...fields })
-const category = (fields: Partial<Category> = {}) =>
-  Category.create({ name: `Category ${++names}`, kind: 'expense', ...fields })
-const user = () =>
-  User.create({ fullName: 'Ledger', email: `ledger${++names}@example.com`, password: 'password' })
 
 async function ledger() {
   const [person, bank, cash, expense, income] = [

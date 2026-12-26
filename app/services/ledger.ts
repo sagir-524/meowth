@@ -1,0 +1,322 @@
+import Account from '#models/account'
+import Category from '#models/category'
+import Transaction from '#models/transaction'
+import db from '@adonisjs/lucid/services/db'
+import { findBalance } from '#services/balances'
+import { isDate, today } from '#services/dates'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+
+/**
+ * The only place that writes income, expense and transfer entries.
+ *
+ * Locking: a cash count must not miss an entry that is being saved. So every
+ * write first locks the accounts it affects "for share", and a cash count locks
+ * its account "for update", which waits for those writes and makes later ones
+ * wait. Foreign keys alone are not enough, because editing only the amount and
+ * deleting take no lock on the account. The order is always the entry, then
+ * accounts by id, then the category, so that two writes cannot block each other.
+ */
+
+/**
+ * The largest single amount, 1,000 crore taka in paisa. Thousands of these can
+ * be added up before a balance is no longer a safe integer.
+ */
+export const MAX_AMOUNT = 1_000_000_000_000
+
+const MAX_ID = 2_147_483_647
+
+export type LedgerField =
+  | 'entry'
+  | 'type'
+  | 'amount'
+  | 'date'
+  | 'fromAccountId'
+  | 'toAccountId'
+  | 'categoryId'
+  | 'accountId'
+  | 'countedAmount'
+
+/**
+ * Thrown for input that breaks a business rule. The message can be shown to
+ * people, next to the field. "entry" means the entry itself, not one input.
+ */
+export class LedgerError extends Error {
+  name = 'LedgerError'
+
+  constructor(
+    readonly field: LedgerField,
+    message: string
+  ) {
+    super(message)
+  }
+}
+
+type EntryDetails = {
+  /** Paisa */
+  amount: number
+  /** YYYY-MM-DD, today or earlier */
+  date: string
+  note: string | null
+}
+
+export type EntryInput = EntryDetails &
+  (
+    | { type: 'income'; toAccountId: number; categoryId: number }
+    | { type: 'expense'; fromAccountId: number; categoryId: number }
+    | { type: 'transfer'; fromAccountId: number; toAccountId: number }
+  )
+
+/**
+ * Pass "client" to make the write part of a larger transaction. It has to use
+ * the default isolation level, and its locks last until it ends.
+ */
+type WriteOptions = { client?: TransactionClientContract }
+
+type UserRef = { id: number }
+
+export async function createEntry(
+  input: EntryInput,
+  user: UserRef,
+  options: WriteOptions = {}
+): Promise<Transaction> {
+  const row = toRow(input)
+
+  return inTransaction(options, async (client) => {
+    await checkReferences(row, null, client)
+
+    return Transaction.create({ ...row, createdBy: user.id }, { client })
+  })
+}
+
+/**
+ * Replaces everything about an entry except who created it. The type can change.
+ */
+export async function updateEntry(
+  id: number,
+  input: EntryInput,
+  options: WriteOptions = {}
+): Promise<Transaction> {
+  const row = toRow(input)
+
+  return inTransaction(options, async (client) => {
+    const entry = await lockEntry(id, client)
+    await checkReferences(row, entry, client)
+
+    return entry.merge(row).save()
+  })
+}
+
+/**
+ * Deletes an entry and its attachment rows. The result has "attachments"
+ * loaded, so that their files can be removed once the transaction is committed.
+ */
+export async function deleteEntry(id: number, options: WriteOptions = {}): Promise<Transaction> {
+  return inTransaction(options, async (client) => {
+    const entry = await lockEntry(id, client)
+    await lockAccounts([entry.fromAccountId, entry.toAccountId], client)
+    await entry.load('attachments')
+    await entry.delete()
+
+    return entry
+  })
+}
+
+export type CashCount = {
+  /** The balance before the count */
+  expected: number
+  /** Counted minus expected: negative when cash is missing */
+  difference: number
+  /** What was recorded to make the balance match, or null if it did already */
+  entry: Transaction | null
+}
+
+/**
+ * Makes the balance of a cash account match the money that was counted, by
+ * recording the difference as unrecorded spending or income.
+ */
+export async function countCash(
+  input: { accountId: number; countedAmount: number },
+  user: UserRef,
+  options: WriteOptions = {}
+): Promise<CashCount> {
+  const { accountId, countedAmount } = input
+  if (!Number.isSafeInteger(countedAmount) || countedAmount < 0) {
+    throw new LedgerError('countedAmount', 'Enter the amount counted, zero or more')
+  }
+  if (countedAmount > MAX_AMOUNT) {
+    throw new LedgerError('countedAmount', 'The amount is too large')
+  }
+
+  return inTransaction(options, async (client) => {
+    const account = isId(accountId)
+      ? await Account.query({ client }).where('id', accountId).forUpdate().first()
+      : null
+    if (!account) {
+      throw new LedgerError('accountId', 'This account does not exist')
+    }
+    if (account.type !== 'cash') {
+      throw new LedgerError('accountId', 'Only cash accounts can be counted')
+    }
+    if (account.archivedAt) {
+      throw new LedgerError('accountId', `"${account.name}" is archived`)
+    }
+
+    // A separate query after the lock, so that it sees what the lock waited for
+    const { balance: expected } = (await findBalance(accountId, { client }))!
+    const difference = countedAmount - expected
+    if (difference === 0) {
+      return { expected, difference, entry: null }
+    }
+
+    const short = difference < 0
+    const category = await Category.findByOrFail(
+      'systemKey',
+      short ? 'unrecorded_cash_expense' : 'unrecorded_cash_income',
+      { client }
+    )
+    const entry = await Transaction.create(
+      {
+        type: short ? 'expense' : 'income',
+        amount: Math.abs(difference),
+        date: today(),
+        fromAccountId: short ? accountId : null,
+        toAccountId: short ? null : accountId,
+        categoryId: category.id,
+        note: null,
+        createdBy: user.id,
+      },
+      { client }
+    )
+
+    return { expected, difference, entry }
+  })
+}
+
+type EntryRow = EntryDetails & {
+  type: EntryInput['type']
+  fromAccountId: number | null
+  toAccountId: number | null
+  categoryId: number | null
+}
+
+/**
+ * Checks what needs no database, and sets the columns a type does not use to
+ * null
+ */
+function toRow(input: EntryInput): EntryRow {
+  const { amount, date } = input
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    throw new LedgerError('amount', 'Enter an amount greater than zero')
+  }
+  if (amount > MAX_AMOUNT) {
+    throw new LedgerError('amount', 'The amount is too large')
+  }
+  if (!isDate(date)) {
+    throw new LedgerError('date', 'Enter a valid date')
+  }
+  if (date > today()) {
+    throw new LedgerError('date', 'The date cannot be in the future')
+  }
+
+  const details = { amount, date, note: input.note?.trim() || null }
+  switch (input.type) {
+    case 'income': {
+      const { type, toAccountId, categoryId } = input
+      return { ...details, type, fromAccountId: null, toAccountId, categoryId }
+    }
+    case 'expense': {
+      const { type, fromAccountId, categoryId } = input
+      return { ...details, type, fromAccountId, toAccountId: null, categoryId }
+    }
+    case 'transfer': {
+      const { type, fromAccountId, toAccountId } = input
+      if (fromAccountId === toAccountId) {
+        throw new LedgerError('toAccountId', 'Choose two different accounts')
+      }
+      return { ...details, type, fromAccountId, toAccountId, categoryId: null }
+    }
+    default:
+      throw new LedgerError('type', 'Choose income, expense or transfer')
+  }
+}
+
+/**
+ * Locks and checks the accounts and category of a new or changed entry. An
+ * entry can keep an archived account or category it already has.
+ */
+async function checkReferences(
+  row: EntryRow,
+  current: Transaction | null,
+  client: TransactionClientContract
+) {
+  const currentAccounts = [current?.fromAccountId, current?.toAccountId]
+  const accounts = await lockAccounts(
+    [row.fromAccountId, row.toAccountId, ...currentAccounts],
+    client
+  )
+
+  for (const field of ['fromAccountId', 'toAccountId'] as const) {
+    const id = row[field]
+    if (id === null) {
+      continue
+    }
+
+    const account = accounts.find((item) => item.id === id)
+    if (!account) {
+      throw new LedgerError(field, 'This account does not exist')
+    }
+    if (account.archivedAt && !currentAccounts.includes(id)) {
+      throw new LedgerError(field, `"${account.name}" is archived. Choose another account`)
+    }
+  }
+
+  if (row.categoryId === null) {
+    return
+  }
+
+  const category = isId(row.categoryId)
+    ? await Category.query({ client }).where('id', row.categoryId).forShare().first()
+    : null
+  if (!category) {
+    throw new LedgerError('categoryId', 'This category does not exist')
+  }
+  if (category.kind !== row.type) {
+    throw new LedgerError('categoryId', `"${category.name}" is not an ${row.type} category`)
+  }
+  if (category.archivedAt && category.id !== current?.categoryId) {
+    throw new LedgerError('categoryId', `"${category.name}" is archived. Choose another category`)
+  }
+}
+
+async function lockEntry(id: number, client: TransactionClientContract) {
+  const entry = isId(id)
+    ? await Transaction.query({ client }).where('id', id).forUpdate().first()
+    : null
+  if (!entry) {
+    throw new LedgerError('entry', 'This entry no longer exists')
+  }
+  if (entry.type === 'loan') {
+    throw new LedgerError('entry', 'This entry belongs to a loan. Change it from the loan instead')
+  }
+
+  return entry
+}
+
+function lockAccounts(ids: (number | null | undefined)[], client: TransactionClientContract) {
+  return Account.query({ client }).whereIn('id', ids.filter(isId)).orderBy('id').forShare()
+}
+
+/**
+ * Whether a value fits an id column. Others would be a database error, which
+ * also ends the transaction around it.
+ */
+function isId(id: unknown): id is number {
+  return Number.isInteger(id) && Number(id) > 0 && Number(id) <= MAX_ID
+}
+
+function inTransaction<T>(
+  { client }: WriteOptions,
+  write: (client: TransactionClientContract) => Promise<T>
+): Promise<T> {
+  return client ? write(client) : db.transaction(write)
+}
