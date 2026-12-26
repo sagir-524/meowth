@@ -1,4 +1,6 @@
 import env from '#start/env'
+import { rm } from 'node:fs/promises'
+import { attachmentsPath } from '#services/attachments'
 import { assert } from '@japa/assert'
 import app from '@adonisjs/core/services/app'
 import type { Config } from '@japa/runner/types'
@@ -47,7 +49,15 @@ export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
     },
     () => testUtils.db().migrate(),
   ],
-  teardown: [],
+  teardown: [
+    async () => {
+      // Only the folder "suite_env.ts" made up for this run
+      const folder = attachmentsPath()
+      if (folder.includes('meowth-test-attachments-')) {
+        await rm(folder, { recursive: true, force: true })
+      }
+    },
+  ],
 }
 
 /**

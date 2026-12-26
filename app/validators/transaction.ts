@@ -65,6 +65,16 @@ export async function validateEntry(request: HttpRequest): Promise<EntryInput> {
   return { ...input, type, note: note ?? null }
 }
 
+const removals = vine.create({
+  removeAttachmentIds: vine.array(id()).maxLength(100).optional(),
+})
+
+/** The attachments marked for removal on the entry form */
+export async function validateRemovals(request: HttpRequest): Promise<number[]> {
+  const { removeAttachmentIds } = await request.validateUsing(removals)
+  return removeAttachmentIds ?? []
+}
+
 /**
  * The list's filters from the query string. They come from links and
  * bookmarks, so a bad value is ignored instead of being reported.

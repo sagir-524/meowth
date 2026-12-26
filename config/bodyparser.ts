@@ -49,9 +49,11 @@ const bodyParserConfig = defineConfig({
    */
   multipart: {
     /**
-     * Automatically process uploaded files into the system tmp directory.
+     * Off, because the body parser runs before auth: it would write anyone's
+     * upload to disk. Routes that take files read them after auth, with the
+     * "entryUploads" middleware. Elsewhere a multipart body is left unread.
      */
-    autoProcess: true,
+    autoProcess: false,
 
     /**
      * Normalize empty string values to null.

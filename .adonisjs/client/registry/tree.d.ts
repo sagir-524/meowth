@@ -15,6 +15,9 @@ export interface ApiDefinition {
     update: typeof routes['transactions.update']
     destroy: typeof routes['transactions.destroy']
   }
+  attachments: {
+    show: typeof routes['attachments.show']
+  }
   accounts: {
     index: typeof routes['accounts.index']
     store: typeof routes['accounts.store']

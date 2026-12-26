@@ -64,6 +64,7 @@ export async function listEntries(filters: EntryFilters): Promise<EntryList> {
     .preload('toAccount')
     .preload('category', (category) => category.preload('parent'))
     .preload('creator')
+    .preload('attachments', (attachments) => attachments.orderBy('id'))
     .orderBy('date', 'desc')
     .orderBy('id', 'desc')
     .offset((page - 1) * PER_PAGE)

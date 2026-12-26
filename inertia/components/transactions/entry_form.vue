@@ -12,6 +12,7 @@ import { urlFor } from '~/client'
 import { formatTaka } from '~/lib/money'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
+import AttachmentField from '~/components/transactions/attachment_field.vue'
 import AccountSelect from '~/components/transactions/account_select.vue'
 import CategoryPicker from '~/components/transactions/category_picker.vue'
 import { Button } from '~/components/ui/button'
@@ -67,11 +68,17 @@ const form = useForm({
   fromAccountId: '',
   toAccountId: '',
   categoryId: '',
+  attachments: [] as File[],
+  removeAttachmentIds: [] as number[],
 })
 /** "entry" is an error about the entry as a whole */
 const errors = computed(() => form.errors as typeof form.errors & { entry?: string })
 
 watch(type, () => form.clearErrors())
+watch(
+  () => [form.attachments, form.removeAttachmentIds],
+  () => form.clearErrors('attachments')
+)
 watch(
   () => props.options.today,
   (now, before) => {
@@ -126,8 +133,17 @@ function save(another: boolean) {
   addAnother.value = another
 
   form.transform((data) => {
-    const { amount, date, note } = data
-    const details = { type: type.value, amount, date, note }
+    const { amount, date, note, attachments, removeAttachmentIds } = data
+    // Files make Inertia send the form as multipart, so they are only there
+    // when there are some
+    const details = {
+      type: type.value,
+      amount,
+      date,
+      note,
+      ...(attachments.length ? { attachments } : {}),
+      ...(removeAttachmentIds.length ? { removeAttachmentIds } : {}),
+    }
     if (type.value === 'transfer') {
       return { ...details, fromAccountId: fromId.value, toAccountId: toId.value }
     }
@@ -145,6 +161,7 @@ function save(another: boolean) {
       if (!another) return emit('done')
       form.amount = ''
       form.note = ''
+      form.attachments = []
       categoryIds.value = { expense: '', income: '' }
       await nextTick()
       document.getElementById('entry-amount')?.focus()
@@ -284,7 +301,15 @@ const segment =
         />
       </FormField>
 
-      <!-- Task 2.6: the attachments field goes here -->
+      <AttachmentField
+        v-model:files="form.attachments"
+        v-model:removed="form.removeAttachmentIds"
+        :existing="entry?.attachments ?? []"
+        :error="errors.attachments"
+        :progress="
+          form.processing && form.attachments.length ? (form.progress?.percentage ?? 0) : undefined
+        "
+      />
     </template>
 
     <!-- Stays in view while the fields scroll, above a phone's keyboard too -->

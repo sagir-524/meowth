@@ -5,11 +5,20 @@ import { BaseTransformer } from '@adonisjs/core/transformers'
 const account = (item: Account | null) =>
   item && { id: item.id, name: item.name, type: item.type, archived: item.archivedAt !== null }
 
-/** Needs both accounts, the category with its parent, and the creator loaded */
+/**
+ * Needs both accounts, the category with its parent, the creator and the
+ * attachments loaded
+ */
 export default class TransactionTransformer extends BaseTransformer<Transaction> {
   toObject() {
     const { id, type, amount, date, note, fromAccount, toAccount, category, creator } =
       this.resource
+    const attachments = this.resource.attachments.map((file) => ({
+      id: file.id,
+      name: file.originalName,
+      type: file.mimeType,
+      size: file.size,
+    }))
 
     return {
       id,
@@ -17,6 +26,7 @@ export default class TransactionTransformer extends BaseTransformer<Transaction>
       amount,
       date,
       note,
+      attachments,
       fromAccount: account(fromAccount ?? null),
       toAccount: account(toAccount ?? null),
       category: category

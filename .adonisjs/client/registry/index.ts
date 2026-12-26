@@ -62,6 +62,12 @@ const routes = {
     tokens: [[0,"transactions"],[1,"id"]],
     types: placeholder as Registry['transactions.destroy']['types'],
   },
+  'attachments.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/attachments/:id',
+    tokens: [[0,"attachments"],[1,"id"]],
+    types: placeholder as Registry['attachments.show']['types'],
+  },
   'accounts.index': {
     methods: ["GET","HEAD"],
     pattern: '/accounts',

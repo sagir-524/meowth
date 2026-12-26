@@ -40,6 +40,9 @@ export default await Env.create(new URL('../', import.meta.url), {
   REDIS_PASSWORD: Env.schema.secret.optional(),
   REDIS_KEY_PREFIX: Env.schema.string(),
 
+  // Attached files. An absolute path, or one under the app root
+  ATTACHMENTS_PATH: Env.schema.string.optional(),
+
   // Rate limiting
   LIMITER_STORE: Env.schema.enum(['redis', 'memory'] as const),
 })

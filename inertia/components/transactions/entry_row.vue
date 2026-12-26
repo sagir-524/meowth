@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** One entry of the list. Tapping it opens it for changes. */
 import { computed } from 'vue'
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, HandCoins } from '@lucide/vue'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, HandCoins, Paperclip } from '@lucide/vue'
 import type { Data } from '@generated/data'
 import { archivedLabel, categoryLabel } from '~/lib/entries'
 import { taka } from '~/lib/money'
@@ -53,7 +53,17 @@ const details = computed(() => {
       <span class="grid min-w-0 flex-1 gap-0.5">
         <span class="sr-only">{{ kind.label }}:</span>
         <span class="font-medium wrap-anywhere">{{ title }}</span>
-        <span class="text-muted-foreground text-sm wrap-anywhere">{{ details }}</span>
+        <span class="text-muted-foreground text-sm wrap-anywhere">
+          {{ details }}
+          <span v-if="entry.attachments.length" class="ml-1 inline-flex items-center gap-0.5">
+            <Paperclip class="size-3.5" aria-hidden="true" />
+            <span aria-hidden="true">{{ entry.attachments.length }}</span>
+            <span class="sr-only">
+              , {{ entry.attachments.length }}
+              {{ entry.attachments.length === 1 ? 'attachment' : 'attachments' }}
+            </span>
+          </span>
+        </span>
         <span v-if="entry.note" class="line-clamp-2 text-sm wrap-anywhere">{{ entry.note }}</span>
       </span>
       <span class="shrink-0 font-semibold whitespace-nowrap tabular-nums" :class="kind.amount">

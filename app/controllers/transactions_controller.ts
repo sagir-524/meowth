@@ -3,6 +3,7 @@ import CategoryOptionTransformer from '#transformers/category_option_transformer
 import TransactionTransformer from '#transformers/transaction_transformer'
 import UserTransformer from '#transformers/user_transformer'
 import { createEntry, deleteEntry, LedgerError, updateEntry } from '#services/ledger'
+import { AttachmentError, removeFiles, saveWithAttachments } from '#services/attachments'
 import { currentMonth } from '#services/dates'
 import { formatTaka } from '#services/money'
 import {
@@ -11,7 +12,7 @@ import {
   findEntryOrFail,
   listEntries,
 } from '#services/transactions'
-import { readFilters, validateEntry } from '#validators/transaction'
+import { readFilters, validateEntry, validateRemovals } from '#validators/transaction'
 import { errors as vineErrors } from '@vinejs/vine'
 import type { HttpContext } from '@adonisjs/core/http'
 
@@ -20,7 +21,7 @@ async function asFieldError<T>(write: () => Promise<T>): Promise<T> {
   try {
     return await write()
   } catch (error) {
-    if (!(error instanceof LedgerError)) throw error
+    if (!(error instanceof LedgerError || error instanceof AttachmentError)) throw error
     throw new vineErrors.E_VALIDATION_ERROR([
       { field: error.field, message: error.message, rule: 'ledger' },
     ])
@@ -49,20 +50,35 @@ export default class TransactionsController {
   async store(ctx: HttpContext) {
     const { request, session, auth } = ctx
     const input = await validateEntry(request)
+    const user = auth.getUserOrFail()
 
-    await asFieldError(() => createEntry(input, auth.getUserOrFail()))
+    await asFieldError(() =>
+      saveWithAttachments(
+        (client) => createEntry(input, user, { client }),
+        { add: ctx.uploads ?? [], removeIds: [] },
+        user
+      )
+    )
 
     session.flash('success', `Added ${input.type} of ৳${formatTaka(input.amount)}`)
     this.#back(ctx)
   }
 
   async update(ctx: HttpContext) {
-    const { params, request, session } = ctx
+    const { params, request, session, auth } = ctx
     const before = await findEntryOrFail(params.id)
     const accounts = [before.fromAccountId, before.toAccountId]
     const input = await validateEntry(request)
 
-    const entry = await asFieldError(() => updateEntry(before.id, input))
+    const changes = { add: ctx.uploads ?? [], removeIds: await validateRemovals(request) }
+
+    const entry = await asFieldError(() =>
+      saveWithAttachments(
+        (client) => updateEntry(before.id, input, { client }),
+        changes,
+        auth.getUserOrFail()
+      )
+    )
 
     session.flash('success', `Saved ${input.type} of ৳${formatTaka(input.amount)}`)
     await this.#warn(ctx, [...accounts, entry.fromAccountId, entry.toAccountId])
@@ -75,6 +91,7 @@ export default class TransactionsController {
 
     try {
       const entry = await deleteEntry(id)
+      await removeFiles(entry.attachments.map((attachment) => attachment.storagePath))
       session.flash('success', `Deleted ${entry.type} of ৳${formatTaka(entry.amount)}`)
       await this.#warn(ctx, [entry.fromAccountId, entry.toAccountId])
     } catch (error) {

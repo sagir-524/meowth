@@ -30,12 +30,17 @@ router
     router.post('logout', [controllers.Session, 'destroy'])
 
     router.get('transactions', [controllers.Transactions, 'index'])
-    router.post('transactions', [controllers.Transactions, 'store'])
+    router.post('transactions', [controllers.Transactions, 'store']).use(middleware.entryUploads())
     router
       .put('transactions/:id', [controllers.Transactions, 'update'])
       .where('id', router.matchers.number())
+      .use(middleware.entryUploads())
     router
       .delete('transactions/:id', [controllers.Transactions, 'destroy'])
+      .where('id', router.matchers.number())
+
+    router
+      .get('attachments/:id', [controllers.Attachments, 'show'])
       .where('id', router.matchers.number())
 
     router.get('accounts', [controllers.Accounts, 'index'])

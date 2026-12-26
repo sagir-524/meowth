@@ -1,0 +1,216 @@
+import app from '@adonisjs/core/services/app'
+import logger from '@adonisjs/core/services/logger'
+import db from '@adonisjs/lucid/services/db'
+import env from '#start/env'
+import Attachment from '#models/attachment'
+import { detectType } from '#services/file_type'
+import {
+  attachmentMessages,
+  MAX_ATTACHMENTS,
+  MAX_ATTACHMENT_SIZE,
+} from '#services/attachment_rules'
+import { randomUUID } from 'node:crypto'
+import { mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises'
+import { basename, join, resolve } from 'node:path'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+
+/**
+ * The only place that stores, reads and removes attached files. It knows
+ * nothing about the kind of entry, so anything that writes a "transactions" row
+ * can use it.
+ *
+ * A file is written before its row is committed and removed after its row is
+ * gone, so a row never points at nothing.
+ */
+
+/** A file as it arrived, not yet checked */
+export type Upload = {
+  /** Where its content is for now. Null if it was too big or too many to keep */
+  tmpPath: string | null
+  /** As the browser sent it */
+  name: string
+  /** Bytes */
+  size: number
+}
+
+export type AttachmentChanges = { add: Upload[]; removeIds: number[] }
+
+/** Thrown for a file that cannot be attached. The message can be shown. */
+export class AttachmentError extends Error {
+  name = 'AttachmentError'
+  readonly field = 'attachments'
+}
+
+const MAX_NAME = 200
+const MAX_ID = 2_147_483_647
+
+/** An absolute path is used as it is, any other is under the app root */
+export function attachmentsPath() {
+  return resolve(app.makePath(), env.get('ATTACHMENTS_PATH') || 'storage/attachments')
+}
+
+/** Stored names are random, and "basename" keeps them inside the folder */
+const filePath = (storagePath: string) => join(attachmentsPath(), basename(storagePath))
+
+/**
+ * The name to show and to download as: without folders or control characters,
+ * including those that reverse the direction of text, and not too long
+ */
+export function cleanName(name: string) {
+  const base = name.toWellFormed().split(/[/\\]/).pop()!
+  const clean = base.replace(/[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '').trim()
+  if (!clean || clean === '.' || clean === '..') return 'file'
+
+  const characters = [...clean]
+  if (characters.length <= MAX_NAME) return clean
+
+  const extension = [...(clean.match(/\.[^.]{1,10}$/)?.[0] ?? '')]
+  return [...characters.slice(0, MAX_NAME - extension.length), ...extension].join('')
+}
+
+/** Checks every file before any is stored */
+async function check(uploads: Upload[]) {
+  if (uploads.length > MAX_ATTACHMENTS) {
+    const extra = cleanName(uploads[MAX_ATTACHMENTS].name)
+    throw new AttachmentError(attachmentMessages.tooMany(extra))
+  }
+
+  const files = []
+  for (const { tmpPath, size, name: given } of uploads) {
+    const name = cleanName(given)
+    if (size === 0) throw new AttachmentError(attachmentMessages.empty(name))
+    if (size > MAX_ATTACHMENT_SIZE || !tmpPath) {
+      throw new AttachmentError(attachmentMessages.tooLarge(name))
+    }
+
+    const type = detectType(await readFile(tmpPath))
+    if (!type) throw new AttachmentError(attachmentMessages.wrongType(name))
+
+    files.push({ tmpPath, name, size, type, storagePath: randomUUID() })
+  }
+
+  return files
+}
+
+/**
+ * Writes an entry and changes its attachments, in one database transaction.
+ *
+ * "write" creates or changes the entry with the client it is given. It has to
+ * leave the entry's row locked (the ledger does), so that two changes at once
+ * cannot go over the limit together.
+ */
+export async function saveWithAttachments<T extends { id: number }>(
+  write: (client: TransactionClientContract) => Promise<T>,
+  { add, removeIds }: AttachmentChanges,
+  user: { id: number }
+): Promise<T> {
+  const files = await check(add)
+  const written: string[] = []
+  let removed: string[] = []
+  let entry: T
+
+  try {
+    if (files.length) await mkdir(attachmentsPath(), { recursive: true, mode: 0o700 })
+    for (const file of files) {
+      written.push(file.storagePath)
+      await writeFile(filePath(file.storagePath), await readFile(file.tmpPath), {
+        flag: 'wx',
+        mode: 0o600,
+      })
+    }
+
+    entry = await db.transaction(async (client) => {
+      const saved = await write(client)
+      removed = await removeRows(saved.id, removeIds, client)
+
+      if (files.length) {
+        const [{ count }] = await client
+          .from('attachments')
+          .where('transaction_id', saved.id)
+          .count('* as count')
+        const room = MAX_ATTACHMENTS - count
+        if (files.length > room) {
+          throw new AttachmentError(attachmentMessages.tooMany(files[Math.max(0, room)].name))
+        }
+
+        await Attachment.createMany(
+          files.map((file) => ({
+            transactionId: saved.id,
+            originalName: file.name,
+            mimeType: file.type,
+            size: file.size,
+            storagePath: file.storagePath,
+            uploadedBy: user.id,
+          })),
+          { client }
+        )
+      }
+
+      return saved
+    })
+  } catch (error) {
+    await removeFiles(written)
+    throw error
+  }
+
+  await removeFiles(removed)
+  return entry
+}
+
+/**
+ * Deletes the rows of an entry's own attachments, and says which files they
+ * had. One that is already gone is passed over.
+ */
+async function removeRows(entryId: number, ids: number[], client: TransactionClientContract) {
+  const safeIds = ids.filter((id) => Number.isInteger(id) && id > 0 && id <= MAX_ID)
+  if (safeIds.length === 0) return []
+
+  const rows = await Attachment.query({ client }).whereIn('id', safeIds)
+  if (rows.some((row) => row.transactionId !== entryId)) {
+    throw new AttachmentError('That file is not attached to this entry')
+  }
+  await Attachment.query({ client })
+    .whereIn(
+      'id',
+      rows.map((row) => row.id)
+    )
+    .delete()
+
+  return rows.map((row) => row.storagePath)
+}
+
+/**
+ * Removes stored files. Call it only once their rows are gone for good. A file
+ * that cannot be removed is logged and left behind.
+ */
+export async function removeFiles(storagePaths: string[]) {
+  for (const storagePath of storagePaths) {
+    try {
+      await unlink(filePath(storagePath))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
+      logger.error({ err: error, storagePath }, 'Could not remove an attached file')
+    }
+  }
+}
+
+/**
+ * An attachment with its content, or null if there is no such attachment or its
+ * file is missing
+ */
+export async function openAttachment(id: number) {
+  if (!Number.isInteger(id) || id <= 0 || id > MAX_ID) return null
+
+  const attachment = await Attachment.find(id)
+  if (!attachment) return null
+
+  try {
+    const handle = await open(filePath(attachment.storagePath))
+    const { size } = await handle.stat()
+    return { attachment, size, stream: handle.createReadStream() }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    logger.warn({ attachmentId: id }, 'The file of an attachment is missing')
+    return null
+  }
+}

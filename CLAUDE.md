@@ -104,7 +104,18 @@ The theme preference (`light`, `dark` or `system`, the default) is in the `app_t
 - The list's filters are in the URL and read by `readFilters`, which ignores bad values.
 - Flash `warning` is a second toast that does not replace `success`.
 - A drawer's swipe gesture swallows taps on elements that are not buttons or inputs: put `data-reka-swipe-ignore` on custom lists inside `ResponsiveDialog`.
-- **Attachments (2.6):** the field goes where `entry_form.vue` says so. Add the files to the `useForm` data and to the object its `transform` returns (Inertia then sends multipart, which the body parser also reads on `PUT`), reset them in "Save and add another", validate them in `validateEntry`'s controller path, and add them to `TransactionTransformer` (preload in `listEntries`). `deleteEntry` returns the entry with its attachments loaded, for removing files.
+- `deleteEntry` returns the entry with its attachments loaded; pass their `storagePath`s to `removeFiles` after the commit.
+
+## Attachments
+
+Files of an entry (any `transactions` row, loan repayments included) are handled only by `app/services/attachments.ts`. They are stored under a random name in `ATTACHMENTS_PATH` (default `storage/attachments` under the app root, ignored by git; set an absolute path on a persistent volume in production), with details in `attachments`.
+
+- To save: `saveWithAttachments((client) => ledgerWrite(..., { client }), { add, removeIds }, user)`. The write must leave the entry's row locked, which enforces the limit of 10. Files are written before the commit and removed if anything fails; removed ones are unlinked after it. It throws `AttachmentError` for the `attachments` field.
+- Uploads: `multipart.autoProcess` is off in `config/bodyparser.ts`, because the body parser runs before auth. A route that takes files must be inside the `auth` group and use `middleware.entryUploads()`, which sets `ctx.uploads`; elsewhere a multipart body is ignored. The CSRF token has to be in the header.
+- The type comes from the content (`app/services/file_type.ts`), never the name or the browser. Limits and messages are shared with the browser in `app/services/attachment_rules.ts`, so keep it free of server imports.
+- `GET /attachments/:id` needs sign-in and sends a sandbox CSP and `no-store`; images and PDFs open inline, the rest download.
+- The form field is `inertia/components/transactions/attachment_field.vue`; loan screens can reuse it.
+- Tests get their own temporary folder (`tests/suite_env.ts`).
 
 ## Architecture
 

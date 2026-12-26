@@ -4,12 +4,15 @@
 |--------------------------------------------------------------------------
 |
 | Imported by "bin/test.ts" before the app boots. It gives each suite its own
-| database, ports and Redis key prefix so that suites can run at the same time.
+| database, ports, Redis key prefix and
+| attachments folder so that suites can run at the same time.
 | Variables set here win over every ".env" file and over the shell, which keeps
 | tests away from the development database.
 |
 */
 
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 
 const SUITES = {
@@ -50,3 +53,5 @@ process.env.REDIS_KEY_PREFIX = `meowth_test:${suite}:`
 process.env.HOST = 'localhost'
 process.env.PORT = String(SUITES[suite].port)
 process.env.VITE_HMR_PORT = String(SUITES[suite].hmrPort)
+// A folder of this run's own, removed when it ends (see "bootstrap.ts")
+process.env.ATTACHMENTS_PATH = join(tmpdir(), `meowth-test-attachments-${suite}-${process.pid}`)

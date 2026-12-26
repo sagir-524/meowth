@@ -20,7 +20,7 @@ export function browser({ ip }: { ip?: string } = {}) {
    */
   async function visit(
     path: string,
-    body?: Record<string, string>,
+    body?: Record<string, string> | FormData,
     method = body ? 'POST' : 'GET',
     from = path
   ) {
@@ -29,7 +29,8 @@ export function browser({ ip }: { ip?: string } = {}) {
     }
     if (ip) headers['x-forwarded-for'] = ip
     if (body) {
-      headers['content-type'] = 'application/json'
+      // "fetch" writes the content type of a multipart body itself
+      if (!(body instanceof FormData)) headers['content-type'] = 'application/json'
       headers['referer'] = `${baseUrl()}${from}`
       headers['x-xsrf-token'] = decodeURIComponent(cookies.get('XSRF-TOKEN') ?? '')
     }
@@ -38,7 +39,7 @@ export function browser({ ip }: { ip?: string } = {}) {
       method,
       redirect: 'manual',
       headers,
-      body: body ? JSON.stringify(body) : undefined,
+      body: body instanceof FormData ? body : body && JSON.stringify(body),
     })
 
     setCookies = response.headers.getSetCookie()
