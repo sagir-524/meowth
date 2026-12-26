@@ -1,4 +1,5 @@
 import env from '#start/env'
+import queue from '@adonisjs/queue/services/main'
 import { rm } from 'node:fs/promises'
 import { attachmentsPath } from '#services/attachments'
 import { assert } from '@japa/assert'
@@ -48,6 +49,10 @@ export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
       }
     },
     () => testUtils.db().migrate(),
+    () => {
+      // Jobs stay in memory, or tests would leave them in Redis. No worker runs.
+      queue.fake()
+    },
   ],
   teardown: [
     async () => {

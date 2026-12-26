@@ -18,6 +18,11 @@ export function currentMonth(now: Date = new Date()): string {
   return inDhaka(now).toFormat(MONTH)
 }
 
+/** The month of a "YYYY-MM-DD" date */
+export function monthOf(date: string): string {
+  return date.slice(0, 7)
+}
+
 export function previousDay(date: string): string {
   return read(date, DATE).minus({ days: 1 }).toFormat(DATE)
 }

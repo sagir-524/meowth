@@ -4,6 +4,7 @@ import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import { findBalance } from '#services/balances'
 import { isDate, today } from '#services/dates'
+import { queueLimitCheck, spendingOf } from '#services/limit_check_queue'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -15,6 +16,9 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * wait. Foreign keys alone are not enough, because editing only the amount and
  * deleting take no lock on the account. The order is always the entry, then
  * accounts by id, then the category, so that two writes cannot block each other.
+ *
+ * Limits: every write that adds or changes an expense ends with
+ * "queueLimitCheck", so that people are alerted once a limit is reached.
  */
 
 /**
@@ -84,7 +88,10 @@ export async function createEntry(
   return inTransaction(options, async (client) => {
     await checkReferences(row, null, client)
 
-    return Transaction.create({ ...row, createdBy: user.id }, { client })
+    const entry = await Transaction.create({ ...row, createdBy: user.id }, { client })
+    await queueLimitCheck(entry, null, client)
+
+    return entry
   })
 }
 
@@ -102,7 +109,11 @@ export async function updateEntry(
     const entry = await lockEntry(id, client)
     await checkReferences(row, entry, client)
 
-    return entry.merge(row).save()
+    const before = spendingOf(entry)
+    await entry.merge(row).save()
+    await queueLimitCheck(entry, before, client)
+
+    return entry
   })
 }
 
@@ -187,6 +198,7 @@ export async function countCash(
       },
       { client }
     )
+    await queueLimitCheck(entry, null, client)
 
     return { expected, difference, entry }
   })

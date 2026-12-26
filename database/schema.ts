@@ -116,6 +116,67 @@ export class CategoryLimitSchema extends BaseModel {
   declare updatedAt: DateTime
 }
 
+export class LimitCheckSchema extends BaseModel {
+  static $columns = ['createdAt', 'doneAt', 'id', 'previousAmount', 'previousCategoryId', 'previousMonth', 'transactionId'] as const
+  $columns = LimitCheckSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column.dateTime()
+  declare doneAt: DateTime | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare previousAmount: number | null
+  @column()
+  declare previousCategoryId: number | null
+  @column()
+  declare previousMonth: string | null
+  @column()
+  declare transactionId: number
+}
+
+export class NotificationRecipientSchema extends BaseModel {
+  static $columns = ['id', 'notificationId', 'readAt', 'userId'] as const
+  $columns = NotificationRecipientSchema.$columns
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare notificationId: number
+  @column.dateTime()
+  declare readAt: DateTime | null
+  @column()
+  declare userId: number
+}
+
+export class NotificationSchema extends BaseModel {
+  static $columns = ['amount', 'categoryId', 'categoryName', 'createdAt', 'createdBy', 'expenseCategoryName', 'id', 'limitAmount', 'limitCheckId', 'month', 'total', 'transactionId'] as const
+  $columns = NotificationSchema.$columns
+  @column()
+  declare amount: number
+  @column()
+  declare categoryId: number | null
+  @column()
+  declare categoryName: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: number
+  @column()
+  declare expenseCategoryName: string
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare limitAmount: number
+  @column()
+  declare limitCheckId: number | null
+  @column()
+  declare month: string
+  @column()
+  declare total: number
+  @column()
+  declare transactionId: number | null
+}
+
 export class RememberMeTokenSchema extends BaseModel {
   static $columns = ['createdAt', 'expiresAt', 'hash', 'id', 'tokenableId', 'updatedAt'] as const
   $columns = RememberMeTokenSchema.$columns
