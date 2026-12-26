@@ -1,57 +1,67 @@
 <script setup lang="ts">
-import AuthLayout from '~/layouts/auth.vue'
+import { Head } from '@inertiajs/vue3'
 import { Form, Link } from '@adonisjs/inertia/vue'
+import AuthLayout from '~/layouts/auth.vue'
+import { Button } from '~/components/ui/button'
+import { Input } from '~/components/ui/input'
+import { Label } from '~/components/ui/label'
 
 defineOptions({ layout: AuthLayout })
 </script>
 
 <template>
-  <h1 class="auth__title">Welcome back</h1>
-  <p class="auth__sub">Sign in to continue building.</p>
+  <Head title="Sign in" />
+  <div class="mb-6 text-center">
+    <h1 class="text-xl font-semibold tracking-tight">Sign in</h1>
+    <p class="text-muted-foreground mt-1 text-sm">Use your household account.</p>
+  </div>
 
   <Form v-slot="{ processing, errors }" route="session.store">
-    <div class="auth__form">
-      <div class="field">
-        <label class="field__label" for="email">Email</label>
-        <input
+    <div class="grid gap-4">
+      <div class="grid gap-2">
+        <Label for="email">Email</Label>
+        <Input
           id="email"
           name="email"
           type="email"
-          class="field__input"
+          class="h-11 md:h-9"
           autocomplete="username"
-          placeholder="you@example.com"
           :aria-invalid="errors.email ? 'true' : 'false'"
+          :aria-describedby="errors.email ? 'email-error' : undefined"
         />
-        <span v-if="errors.email" class="field__error">{{ errors.email }}</span>
+        <p v-if="errors.email" id="email-error" class="text-destructive text-sm">
+          {{ errors.email }}
+        </p>
       </div>
-
-      <div class="field">
-        <label class="field__label" for="password">Password</label>
-        <input
+      <div class="grid gap-2">
+        <Label for="password">Password</Label>
+        <Input
           id="password"
           name="password"
           type="password"
-          class="field__input"
+          class="h-11 md:h-9"
           autocomplete="current-password"
-          placeholder="••••••••"
           :aria-invalid="errors.password ? 'true' : 'false'"
+          :aria-describedby="errors.password ? 'password-error' : undefined"
         />
-        <span v-if="errors.password" class="field__error">{{ errors.password }}</span>
+        <p v-if="errors.password" id="password-error" class="text-destructive text-sm">
+          {{ errors.password }}
+        </p>
       </div>
 
-      <button
-        type="submit"
-        class="btn btn--primary btn--block"
-        :disabled="processing"
-        :style="{ marginTop: '4px' }"
-      >
+      <Button type="submit" class="mt-1 h-11 w-full md:h-9" :disabled="processing">
         {{ processing ? 'One moment…' : 'Sign in' }}
-      </button>
+      </Button>
     </div>
   </Form>
 
-  <p class="auth__foot">
+  <p class="text-muted-foreground mt-4 text-center text-sm">
     New here?
-    <Link route="new_account.create" class="il">Create an account</Link>
+    <Link
+      route="new_account.create"
+      class="text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center rounded-sm underline underline-offset-4 outline-none focus-visible:ring-[3px] md:min-h-0"
+    >
+      Create an account
+    </Link>
   </p>
 </template>

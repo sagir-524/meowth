@@ -9,7 +9,7 @@ import { resolvePageComponent } from '@adonisjs/inertia/helpers'
 
 initTheme()
 
-const appName = import.meta.env.VITE_APP_NAME || 'AdonisJS'
+const appName = import.meta.env.VITE_APP_NAME || 'Meowth'
 
 createInertiaApp({
   title: (title) => (title ? `${title} - ${appName}` : appName),
@@ -25,6 +25,6 @@ createInertiaApp({
       .mount(el)
   },
   progress: {
-    color: '#4B5563',
+    color: 'var(--primary)',
   },
 })

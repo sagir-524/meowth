@@ -1,0 +1,28 @@
+import type { Component } from 'vue'
+import { House } from '@lucide/vue'
+import type { urlFor } from '~/client'
+
+export interface NavItem {
+  route: Parameters<typeof urlFor>[0]
+  label: string
+  icon: Component
+}
+
+/**
+ * Every top-level area of the app, in menu order. The sidebar, the tablet rail
+ * and the phone bottom bar are all drawn from this list. Items that do not fit
+ * in the bottom bar move into its "More" sheet.
+ */
+export const navItems: NavItem[] = [{ route: 'dashboard', label: 'Dashboard', icon: House }]
+
+export interface AddAction {
+  /** Accessible name, such as "Add transaction". */
+  label: string
+  onSelect: () => void
+}
+
+/**
+ * The primary "Add" button: in the centre of the phone bottom bar and at the
+ * top of the sidebar. It is not rendered while this is `null`.
+ */
+export const addAction: AddAction | null = null

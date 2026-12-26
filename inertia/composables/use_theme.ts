@@ -1,7 +1,14 @@
 import { readonly, ref } from 'vue'
+import { Monitor, Moon, Sun } from '@lucide/vue'
 import type { Data } from '@generated/data'
 
 export type ThemePreference = Data.SharedProps['preferences']['theme']
+
+export const themeOptions = [
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
+  { value: 'system', label: 'System', icon: Monitor },
+] as const
 
 const COOKIE = 'app_theme'
 const ONE_YEAR = 60 * 60 * 24 * 365

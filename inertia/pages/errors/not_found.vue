@@ -1,24 +1,22 @@
 <script setup lang="ts">
-import MarketingLayout from '~/layouts/marketing.vue'
+import { Head } from '@inertiajs/vue3'
+import { Link } from '@adonisjs/inertia/vue'
+import AuthLayout from '~/layouts/auth.vue'
+import { Button } from '~/components/ui/button'
 
-defineOptions({ layout: MarketingLayout })
+defineOptions({ layout: AuthLayout })
 </script>
 
 <template>
-  <div class="home">
-    <article class="prose-card">
-      <div class="pc-top">
-        <span class="pc-status mono tag" :style="{ color: 'var(--subtle)' }">
-          <span class="dot" /> 404
-        </span>
-      </div>
-      <div class="pc-lead">
-        <span>Not found.</span>
-        <em>That route hasn't been built yet.</em>
-      </div>
-      <p class="pc-para">
-        The page you tried to reach doesn't exist. Check the URL or head back home.
-      </p>
-    </article>
+  <Head title="Page not found" />
+  <div class="flex flex-col gap-3 text-center">
+    <p class="text-muted-foreground text-sm">Error 404</p>
+    <h1 class="text-xl font-semibold tracking-tight">Page not found</h1>
+    <p class="text-muted-foreground text-sm">
+      There is nothing at this address. Check the link, or go back to the start.
+    </p>
+    <Button as-child class="mt-2 h-11 md:h-9">
+      <Link route="home">Go to Meowth</Link>
+    </Button>
   </div>
 </template>

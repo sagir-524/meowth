@@ -11,7 +11,11 @@ import { middleware } from '#start/kernel'
 import { controllers } from '#generated/controllers'
 import router from '@adonisjs/core/services/router'
 
-router.on('/').renderInertia('home', {}).as('home')
+router
+  .get('/', ({ auth, response }) => {
+    return response.redirect().toRoute(auth.user ? 'dashboard' : 'session.create')
+  })
+  .as('home')
 
 router
   .group(() => {

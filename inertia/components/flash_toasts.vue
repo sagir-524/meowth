@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { watch } from 'vue'
 import { usePage } from '@inertiajs/vue3'
-import { toast, Toaster } from 'vue-sonner'
-import { CircleAlert, CircleCheck } from '@lucide/vue'
+import { toast } from 'vue-sonner'
+import { useTheme } from '~/composables/use_theme'
+import { Toaster } from '~/components/ui/sonner'
 
 const page = usePage()
+const { preference } = useTheme()
 
 watch(
   () => page.url,
@@ -22,12 +24,9 @@ watch(
 </script>
 
 <template>
-  <Toaster position="top-center" :toast-options="{ unstyled: true }">
-    <template #success-icon>
-      <CircleCheck :size="18" :stroke-width="1.8" />
-    </template>
-    <template #error-icon>
-      <CircleAlert :size="18" :stroke-width="1.8" />
-    </template>
-  </Toaster>
+  <Toaster
+    position="top-center"
+    :theme="preference"
+    :mobile-offset="{ top: 'calc(env(safe-area-inset-top) + 16px)' }"
+  />
 </template>

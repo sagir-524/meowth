@@ -45,7 +45,7 @@ npm uninstall cn
 
 The last two lines are required: the registry imports from the `cn` package, which this project does not use. Also check `git diff package.json` for dependencies you did not expect.
 
-The theme preference (`light`, `dark` or `system`, the default) is in the `app_theme` cookie. The server validates it (`app/services/theme.ts`), an inline script in `inertia_layout.edge` sets the `.dark` class before first paint, and `inertia/composables/use_theme.ts` handles changes. The `legacy` CSS layer holds the starter's styles until the pages are rebuilt.
+The theme preference (`light`, `dark` or `system`, the default) is in the `app_theme` cookie. The server validates it (`app/services/theme.ts`), an inline script in `inertia_layout.edge` sets the `.dark` class before first paint, and `inertia/composables/use_theme.ts` handles changes.
 
 ## Architecture
 
@@ -54,7 +54,7 @@ The theme preference (`light`, `dark` or `system`, the default) is in the `app_t
 - `.adonisjs/server/pages.d.ts`, `.adonisjs/client/*` — typed Inertia page names, shared props (`Data.SharedProps`) and the Tuyau route registry.
 - `database/schema.ts` — Lucid schema classes (e.g. `UserSchema`) generated from the migrated DB. Models extend these instead of declaring columns themselves (`app/models/user.ts` does `compose(UserSchema, withAuthFinder(hash))`). To change columns: write a migration, run `migration:run`, and the schema class updates. Column-type overrides go in `database/schema_rules.ts`.
 
-**Request flow.** `start/kernel.ts` registers server middleware (static, cors, vite, inertia) and router middleware (bodyparser, session, shield/CSRF, auth init, `silent_auth`), plus named `auth`/`guest` middleware. `start/routes.ts` groups guest-only routes (signup/login) and auth-only routes (dashboard/logout). Routes get names automatically from controller + method (e.g. `session.store`, `new_account.create`).
+**Request flow.** `start/kernel.ts` registers server middleware (static, cors, vite, inertia) and router middleware (bodyparser, session, shield/CSRF, auth init, `silent_auth`), plus named `auth`/`guest` middleware. `start/routes.ts` groups guest-only routes (signup/login) and auth-only routes (dashboard/logout); `/` only redirects. Routes get names automatically from controller + method (e.g. `session.store`, `new_account.create`).
 
 **Inertia bridge.**
 - Controllers return `inertia.render('<page path>', props)`; pages live in `inertia/pages/**` and are resolved by path (`auth/login` → `inertia/pages/auth/login.vue`).
@@ -65,7 +65,9 @@ The theme preference (`light`, `dark` or `system`, the default) is in the `app_t
 
 **Imports.** Server code uses Node subpath aliases from `package.json` (`#models/*`, `#controllers/*`, `#validators/*`, `#start/*`, `#generated/*`, etc.) and imports with `.js` extensions resolved to `.ts`. Frontend code uses `~/` → `inertia/` and `@generated/` → `.adonisjs/client/`.
 
-**Navigation.** New top-level app areas get a `NavLink` in `inertia/layouts/app.vue`.
+**Layouts.** `inertia/layouts/app.vue` is the signed-in shell: a sidebar from 1024 px, a narrow rail from 768 px, and on phones a top bar and a fixed bottom bar. `inertia/layouts/auth.vue` is the centred card used by login and the error pages. Pages wrap their content in `inertia/components/page.vue`. `/` only redirects, to the dashboard or the login page.
+
+**Navigation.** A new top-level app area gets one entry in `navItems` in `inertia/lib/navigation.ts`, and only once its route exists. All menus are drawn from that list; the phone bottom bar moves what does not fit into a "More" sheet. The "Add" button (centre of the bottom bar, top of the sidebar) is hidden until `addAction` in the same file is set to `{ label, onSelect }`, for example to open the add-transaction form.
 
 
 ## Family budgeting app
