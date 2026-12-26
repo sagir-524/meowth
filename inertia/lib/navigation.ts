@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { House } from '@lucide/vue'
+import { House, Wallet } from '@lucide/vue'
 import type { urlFor } from '~/client'
 
 export interface NavItem {
@@ -13,7 +13,10 @@ export interface NavItem {
  * and the phone bottom bar are all drawn from this list. Items that do not fit
  * in the bottom bar move into its "More" sheet.
  */
-export const navItems: NavItem[] = [{ route: 'dashboard', label: 'Dashboard', icon: House }]
+export const navItems: NavItem[] = [
+  { route: 'dashboard', label: 'Dashboard', icon: House },
+  { route: 'accounts.index', label: 'Accounts', icon: Wallet },
+]
 
 export interface AddAction {
   /** Accessible name, such as "Add transaction". */

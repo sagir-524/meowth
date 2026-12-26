@@ -14,7 +14,12 @@ export function browser({ ip }: { ip?: string } = {}) {
   /** The "Set-Cookie" headers of the latest response */
   let setCookies: string[] = []
 
-  async function visit(path: string, body?: Record<string, string>) {
+  /** A GET, or a POST when there is a body, unless "method" says otherwise */
+  async function visit(
+    path: string,
+    body?: Record<string, string>,
+    method = body ? 'POST' : 'GET'
+  ) {
     const headers: Record<string, string> = {
       cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; '),
     }
@@ -26,7 +31,7 @@ export function browser({ ip }: { ip?: string } = {}) {
     }
 
     const response = await fetch(`${baseUrl()}${path}`, {
-      method: body ? 'POST' : 'GET',
+      method,
       redirect: 'manual',
       headers,
       body: body ? JSON.stringify(body) : undefined,

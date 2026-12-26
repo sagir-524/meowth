@@ -1,4 +1,6 @@
 import User from '#models/user'
+import Account from '#models/account'
+import db from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
 import hash from '@adonisjs/core/services/hash'
@@ -6,6 +8,7 @@ import { errors } from '@vinejs/vine'
 import UserCreate from '../../commands/user_create.js'
 import UserResetPassword from '../../commands/user_reset_password.js'
 import { createUser, findUserByEmail, resetPassword } from '#services/user_accounts'
+import { createCashAccountFor } from '#services/accounts'
 
 const email = 'accounts@example.com'
 const valid = {
@@ -27,8 +30,15 @@ async function messagesOf(promise: Promise<unknown>) {
   return []
 }
 
+/** Their cash accounts first, which would otherwise keep them */
 async function deleteTestUser() {
-  await User.query().where('email', email).delete()
+  await Account.query().delete()
+  await User.query().where('email', email).orWhereILike('email', 'cash-%@example.com').delete()
+}
+
+async function cashAccountName(userId: number) {
+  const account = await Account.findByOrFail('userId', userId)
+  return account.name
 }
 
 test.group('User accounts', (group) => {
@@ -41,6 +51,48 @@ test.group('User accounts', (group) => {
     assert.equal(user.fullName, 'Account Test')
     assert.notEqual(user.password, valid.password)
     assert.isTrue(await hash.verify(user.password, valid.password))
+  })
+
+  test("creates the person's cash account, named after the first name", async ({ assert }) => {
+    const user = await createUser({ ...valid, fullName: 'Sagir Ahmed Khan' })
+
+    const account = await Account.findByOrFail('userId', user.id)
+
+    assert.equal(account.name, "Sagir's cash")
+    assert.equal(account.type, 'cash')
+    assert.equal(account.openingBalance, 0)
+  })
+
+  test('adds a number when the name is taken', async ({ assert }) => {
+    await Account.create({ name: "SAGIR'S CASH", type: 'bank' })
+    const one = await createUser({ ...valid, fullName: 'Sagir One' })
+    const two = await createUser({
+      ...valid,
+      fullName: 'sagir Two',
+      email: 'cash-two@example.com',
+    })
+
+    assert.equal(await cashAccountName(one.id), "Sagir's cash 2")
+    assert.equal(await cashAccountName(two.id), "sagir's cash 3")
+  })
+
+  test('names the account after the email for a person without a name', async ({ assert }) => {
+    const person = await User.create({ email: 'cash-nameless@example.com', password: 'password' })
+
+    const account = await db.transaction((client) => createCashAccountFor(person, client))
+
+    assert.equal(account.name, "cash-nameless's cash")
+  })
+
+  test('creates no user when the cash account fails', async ({ assert, cleanup }) => {
+    await db.rawQuery(
+      `alter table accounts add constraint test_refuses_cash check (name <> 'Account''s cash')`
+    )
+    cleanup(() => db.rawQuery('alter table accounts drop constraint test_refuses_cash'))
+
+    await assert.rejects(() => createUser(valid))
+
+    assert.isNull(await User.findBy('email', email))
   })
 
   test('refuses a duplicate email in any case', async ({ assert }) => {

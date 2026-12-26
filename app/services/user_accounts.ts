@@ -1,4 +1,5 @@
 import User from '#models/user'
+import { createCashAccountFor } from '#services/accounts'
 import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
 import { SessionCollection } from '@adonisjs/session'
@@ -17,7 +18,13 @@ export async function createUser(data: {
 }) {
   const { fullName, email, password } = await createUserValidator.validate(data)
 
-  return User.create({ fullName, email, password })
+  // Nobody is left without a cash account if the second insert fails
+  return db.transaction(async (client) => {
+    const user = await User.create({ fullName, email, password }, { client })
+    await createCashAccountFor(user, client)
+
+    return user
+  })
 }
 
 export async function findUserByEmail(value: string) {

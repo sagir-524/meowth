@@ -1,0 +1,115 @@
+import User from '#models/user'
+import AccountTransformer from '#transformers/account_transformer'
+import UserTransformer from '#transformers/user_transformer'
+import { countCash, LedgerError, type CashCount } from '#services/ledger'
+import { formatTaka } from '#services/money'
+import {
+  AccountError,
+  accountOverview,
+  archiveAccount,
+  createAccount,
+  deleteAccount,
+  findAccountOrFail,
+  restoreAccount,
+  updateAccount,
+} from '#services/accounts'
+import { accountTypeValidator, countCashValidator, validateAccount } from '#validators/account'
+import { errors as vineErrors } from '@vinejs/vine'
+import type { HttpContext } from '@adonisjs/core/http'
+
+function fieldError(field: string, message: string) {
+  return new vineErrors.E_VALIDATION_ERROR([{ field, message, rule: 'account' }])
+}
+
+/** For forms: shows a business rule error next to its field */
+async function asFieldError<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write()
+  } catch (error) {
+    if (error instanceof AccountError) throw fieldError(error.field, error.message)
+    // The only input of a count is the amount
+    if (error instanceof LedgerError) throw fieldError('countedAmount', error.message)
+    throw error
+  }
+}
+
+function countMessage({ difference }: CashCount) {
+  if (difference === 0) return 'The balance already matches. Nothing was recorded'
+
+  const what = difference < 0 ? 'spending' : 'income'
+  return `Recorded ৳${formatTaka(Math.abs(difference))} as ${what} under Unrecorded cash`
+}
+
+export default class AccountsController {
+  async index({ inertia }: HttpContext) {
+    const { accounts, totals } = await accountOverview()
+    const people = await User.query().orderBy('id')
+
+    return inertia.render('accounts/index', {
+      accounts: AccountTransformer.transform(accounts),
+      people: UserTransformer.transform(people),
+      totals,
+    })
+  }
+
+  async store({ request, response, session }: HttpContext) {
+    const { type } = await request.validateUsing(accountTypeValidator)
+    const input = await validateAccount(request, type, 'create')
+
+    const account = await asFieldError(() => createAccount(type, input))
+
+    session.flash('success', `Added "${account.name}"`)
+    response.redirect().toRoute('accounts.index')
+  }
+
+  async update({ params, request, response, session }: HttpContext) {
+    const { type } = await findAccountOrFail(params.id)
+    const input = await validateAccount(request, type, 'update')
+
+    const account = await asFieldError(() => updateAccount(params.id, input))
+
+    session.flash('success', `Saved "${account.name}"`)
+    response.redirect().toRoute('accounts.index')
+  }
+
+  async archive(ctx: HttpContext) {
+    await this.#act(ctx, archiveAccount, 'Archived')
+  }
+
+  async restore(ctx: HttpContext) {
+    await this.#act(ctx, restoreAccount, 'Restored')
+  }
+
+  async destroy(ctx: HttpContext) {
+    await this.#act(ctx, deleteAccount, 'Deleted')
+  }
+
+  async count({ params, request, response, session, auth }: HttpContext) {
+    const { id } = await findAccountOrFail(params.id)
+    const { countedAmount } = await request.validateUsing(countCashValidator)
+
+    const result = await asFieldError(() =>
+      countCash({ accountId: id, countedAmount }, auth.getUserOrFail())
+    )
+
+    session.flash('success', countMessage(result))
+    response.redirect().toRoute('accounts.index')
+  }
+
+  /** A button without a form, so a refusal is shown as a toast */
+  async #act(
+    { params, response, session }: HttpContext,
+    action: typeof archiveAccount,
+    done: string
+  ) {
+    try {
+      const account = await action(params.id)
+      session.flash('success', `${done} "${account.name}"`)
+    } catch (error) {
+      if (!(error instanceof AccountError)) throw error
+      session.flash('error', error.message)
+    }
+
+    response.redirect().toRoute('accounts.index')
+  }
+}

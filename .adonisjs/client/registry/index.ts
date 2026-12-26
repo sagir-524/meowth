@@ -38,6 +38,48 @@ const routes = {
     tokens: [[0,"logout"]],
     types: placeholder as Registry['session.destroy']['types'],
   },
+  'accounts.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/accounts',
+    tokens: [[0,"accounts"]],
+    types: placeholder as Registry['accounts.index']['types'],
+  },
+  'accounts.store': {
+    methods: ["POST"],
+    pattern: '/accounts',
+    tokens: [[0,"accounts"]],
+    types: placeholder as Registry['accounts.store']['types'],
+  },
+  'accounts.update': {
+    methods: ["PUT"],
+    pattern: '/accounts/:id',
+    tokens: [[0,"accounts"],[1,"id"]],
+    types: placeholder as Registry['accounts.update']['types'],
+  },
+  'accounts.destroy': {
+    methods: ["DELETE"],
+    pattern: '/accounts/:id',
+    tokens: [[0,"accounts"],[1,"id"]],
+    types: placeholder as Registry['accounts.destroy']['types'],
+  },
+  'accounts.archive': {
+    methods: ["POST"],
+    pattern: '/accounts/:id/archive',
+    tokens: [[0,"accounts"],[1,"id"],[0,"archive"]],
+    types: placeholder as Registry['accounts.archive']['types'],
+  },
+  'accounts.restore': {
+    methods: ["POST"],
+    pattern: '/accounts/:id/restore',
+    tokens: [[0,"accounts"],[1,"id"],[0,"restore"]],
+    types: placeholder as Registry['accounts.restore']['types'],
+  },
+  'accounts.count': {
+    methods: ["POST"],
+    pattern: '/accounts/:id/count',
+    tokens: [[0,"accounts"],[1,"id"],[0,"count"]],
+    types: placeholder as Registry['accounts.count']['types'],
+  },
 } as const satisfies Record<string, AdonisEndpoint>
 
 export { routes }

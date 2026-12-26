@@ -28,5 +28,23 @@ router
   .group(() => {
     router.on('/dashboard').renderInertia('dashboard', {}).as('dashboard')
     router.post('logout', [controllers.Session, 'destroy'])
+
+    router.get('accounts', [controllers.Accounts, 'index'])
+    router.post('accounts', [controllers.Accounts, 'store'])
+    router
+      .put('accounts/:id', [controllers.Accounts, 'update'])
+      .where('id', router.matchers.number())
+    router
+      .delete('accounts/:id', [controllers.Accounts, 'destroy'])
+      .where('id', router.matchers.number())
+    router
+      .post('accounts/:id/archive', [controllers.Accounts, 'archive'])
+      .where('id', router.matchers.number())
+    router
+      .post('accounts/:id/restore', [controllers.Accounts, 'restore'])
+      .where('id', router.matchers.number())
+    router
+      .post('accounts/:id/count', [controllers.Accounts, 'count'])
+      .where('id', router.matchers.number())
   })
   .use(middleware.auth())

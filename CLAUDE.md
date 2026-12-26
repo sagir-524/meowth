@@ -38,7 +38,7 @@ Test suites (defined in `adonisrc.ts`): `tests/unit/`, `tests/functional/`, `tes
 
 There is no public sign-up. Accounts are managed on the server, and passwords are only typed at hidden prompts (never add them as arguments or flags):
 
-- `node ace user:create` — prompts for full name, email and password
+- `node ace user:create` — prompts for full name, email and password, and creates the person's cash account in the same transaction
 - `node ace user:reset-password` — prompts for the email and a new password, and signs that person out everywhere
 - In a production build, run them from `build/` as `node ace.js user:create`, with the same environment variables as the server
 
@@ -65,6 +65,20 @@ A card's debt is a negative balance. Accounts, categories and users with entries
 Write entries only through `app/services/ledger.ts` (`createEntry`, `updateEntry`, `deleteEntry`, `countCash`) and read balances from `app/services/balances.ts`. Bad input throws `LedgerError` with a `field` and a message for people. Pass `{ client }` to join a larger transaction. Any new code that writes `transactions` rows, such as loans, must first lock the entry it changes, then the affected accounts `for share` in id order, or a cash count can miss it. Amounts, including opening balances and limits, should not exceed `MAX_AMOUNT`. Do not allow archiving built-in categories.
 
 New columns limited to a few values get a union type through `oneOf` in `database/schema_rules.ts`.
+
+## Account screens and shared form pieces
+
+`app/services/accounts.ts` is the only place that creates, changes, archives, restores and deletes accounts; it throws `AccountError` with a `field`. Only an empty account can be archived, archived ones cannot be edited, and only one without entries can be deleted. The ledger still lets an old entry on an archived account be changed or deleted, which gives that account a balance that the totals leave out, so entry screens must deal with this. `inertia/pages/accounts/index.vue` is the pattern for a page with forms in dialogs; its controller shows how service errors become field errors (forms) or an error toast (buttons).
+
+Reuse these for money forms:
+
+- `taka({ allowNegative? })` (`app/validators/money.ts`): a VineJS field that takes taka text and gives paisa, capped at `MAX_AMOUNT`. Zero passes; the ledger refuses it for entries. Add `.optional()` if needed
+- `<MoneyInput v-model="text" name="amount" allow-negative?>`: the text field, with `id` and `aria-*` passed to the input
+- `<Money :paisa>` and `taka(paisa)` / `parseTaka` from `~/lib/money`
+- `<FormField id label error? hint? v-slot="{ attrs }">`: label, hint and error around a control
+- `<ResponsiveDialog v-model:open title description?>`: dialog from 768 px, drawer on phones; returns focus to whatever had it
+
+A form's `errors` are typed from the first validator its controller calls, so cast them when a form has more fields.
 
 ## UI
 
