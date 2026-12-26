@@ -57,6 +57,25 @@ export class AttachmentSchema extends BaseModel {
   declare uploadedBy: number
 }
 
+export class BudgetSchema extends BaseModel {
+  static $columns = ['amount', 'categoryId', 'createdAt', 'id', 'kind', 'month', 'updatedAt'] as const
+  $columns = BudgetSchema.$columns
+  @column()
+  declare amount: number | null
+  @column()
+  declare categoryId: number
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare kind: 'expense'
+  @column()
+  declare month: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+}
+
 export class CategorySchema extends BaseModel {
   static $columns = ['archivedAt', 'createdAt', 'id', 'kind', 'name', 'parentId', 'systemKey', 'updatedAt'] as const
   $columns = CategorySchema.$columns
@@ -78,6 +97,25 @@ export class CategorySchema extends BaseModel {
   declare updatedAt: DateTime
 }
 
+export class CategoryLimitSchema extends BaseModel {
+  static $columns = ['amount', 'categoryId', 'createdAt', 'fromMonth', 'id', 'kind', 'updatedAt'] as const
+  $columns = CategoryLimitSchema.$columns
+  @column()
+  declare amount: number | null
+  @column()
+  declare categoryId: number
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare fromMonth: string
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare kind: 'expense'
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+}
+
 export class RememberMeTokenSchema extends BaseModel {
   static $columns = ['createdAt', 'expiresAt', 'hash', 'id', 'tokenableId', 'updatedAt'] as const
   $columns = RememberMeTokenSchema.$columns
@@ -91,6 +129,21 @@ export class RememberMeTokenSchema extends BaseModel {
   declare id: number
   @column()
   declare tokenableId: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+}
+
+export class SavingsTargetSchema extends BaseModel {
+  static $columns = ['amount', 'createdAt', 'fromMonth', 'id', 'updatedAt'] as const
+  $columns = SavingsTargetSchema.$columns
+  @column()
+  declare amount: number | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare fromMonth: string
+  @column({ isPrimary: true })
+  declare id: number
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime
 }

@@ -310,7 +310,7 @@ function lockAccounts(ids: (number | null | undefined)[], client: TransactionCli
  * Whether a value fits an id column. Others would be a database error, which
  * also ends the transaction around it.
  */
-function isId(id: unknown): id is number {
+export function isId(id: unknown): id is number {
   return Number.isInteger(id) && Number(id) > 0 && Number(id) <= MAX_ID
 }
 

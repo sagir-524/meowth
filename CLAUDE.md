@@ -121,6 +121,15 @@ Files of an entry (any `transactions` row, loan repayments included) are handled
 
 Read month and category figures only from `app/services/reports.ts` (`monthTotals`, `monthSeries`, `categoryTotals`, `compareMonths`), so every screen agrees. Only income and expense count. Categories roll up to their current parent, and archived ones stay in, flagged. Percentages are left to the screen; `previous` can be 0.
 
+## Limits and savings
+
+`app/services/budgets.ts` is the only place that reads or writes limits and the savings target; it throws `BudgetError` with a `field`. Spending comes from the report service.
+
+- `category_limits` and `savings_targets` hold a row for each month in which the default changed (`from_month`), valid until the next row. So never update an older row, and record a removed default as a row with a null `amount`. `budgets` holds the overrides of single months; null there is "no limit this month".
+- `setDefaultLimit` and `setSavingsTarget` always start in the current month. Only `setMonthLimit` can change another month.
+- Totals count a parent's limit instead of its subcategories' limits, so do not add up the rows of `budgetOverview` on a screen.
+- `limitStatuses(categoryId, month, { client })` gives what an expense counts toward: the category, then its parent, only those with a limit.
+
 ## Dashboard and reports
 
 - Figures come from `app/services/reports.ts` (income and expense entries only) and the accounts service. Pages do not add up money; changes between months come from the services too.

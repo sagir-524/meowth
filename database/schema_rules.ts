@@ -25,6 +25,12 @@ export default {
         system_key: oneOf('bank_charges', 'unrecorded_cash_expense', 'unrecorded_cash_income'),
       },
     },
+    category_limits: {
+      columns: { kind: oneOf('expense') },
+    },
+    budgets: {
+      columns: { kind: oneOf('expense') },
+    },
     transactions: {
       columns: { type: oneOf('income', 'expense', 'transfer', 'loan') },
     },
