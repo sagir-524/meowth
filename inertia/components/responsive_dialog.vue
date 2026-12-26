@@ -1,12 +1,16 @@
 <script setup lang="ts">
 /**
  * A dialog from 768 px up and a drawer from the bottom on phones, for forms.
- * The slot's content scrolls when it is taller than the screen. When it closes,
- * focus returns to whatever had it before.
+ * The slot's content scrolls when it is taller than the screen, and the drawer
+ * stays above the on-screen keyboard. When it closes, focus returns to whatever
+ * had it before, or to the page if that is gone.
+ *
+ * "openAutoFocus" can be prevented to focus something other than the first
+ * control.
  */
 import { ref, watch } from 'vue'
 import { X } from '@lucide/vue'
-import { useMediaQuery } from '@vueuse/core'
+import { useEventListener, useMediaQuery } from '@vueuse/core'
 import { Button } from '~/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '~/components/ui/dialog'
 import {
@@ -18,6 +22,7 @@ import {
 } from '~/components/ui/drawer'
 
 defineProps<{ title: string; description?: string }>()
+defineEmits<{ openAutoFocus: [event: Event] }>()
 
 const open = defineModel<boolean>('open', { required: true })
 
@@ -37,10 +42,27 @@ watch(
 )
 
 function restoreFocus(event: Event) {
-  if (!opener?.isConnected) return
+  if (!opener) return
   event.preventDefault()
-  opener.focus()
+  const target = opener.isConnected ? opener : document.getElementById('main')
+  target?.focus()
 }
+
+/**
+ * The keyboard of a phone covers the bottom of the page without making it
+ * shorter, so the drawer is moved up by what the keyboard covers.
+ */
+const aboveKeyboard = ref<Record<string, string>>()
+const viewport = typeof window === 'undefined' ? null : window.visualViewport
+
+function fitToViewport() {
+  const covered = window.innerHeight - viewport!.height - viewport!.offsetTop
+  // Small differences come from the browser's own bars
+  aboveKeyboard.value =
+    covered > 80 ? { 'bottom': `${covered}px`, '--visible': `${viewport!.height}px` } : undefined
+}
+
+useEventListener(viewport, ['resize', 'scroll'], fitToViewport)
 </script>
 
 <template>
@@ -48,6 +70,7 @@ function restoreFocus(event: Event) {
     <DialogContent
       class="flex max-h-[90dvh] flex-col gap-4 p-0"
       :aria-describedby="description ? undefined : ''"
+      @open-auto-focus="$emit('openAutoFocus', $event)"
       @close-auto-focus="restoreFocus"
     >
       <div class="grid gap-1.5 px-6 pt-6 pr-12">
@@ -64,8 +87,10 @@ function restoreFocus(event: Event) {
 
   <Drawer v-else v-model:open="open">
     <DrawerContent
-      class="max-h-[92dvh]!"
+      class="max-h-[min(92dvh,var(--visible,92dvh))]!"
+      :style="aboveKeyboard"
       :aria-describedby="description ? undefined : ''"
+      @open-auto-focus="$emit('openAutoFocus', $event)"
       @close-auto-focus="restoreFocus"
     >
       <div class="flex items-start justify-between gap-2 py-2 pr-2 pl-4">

@@ -18,6 +18,10 @@ export function currentMonth(now: Date = new Date()): string {
   return inDhaka(now).toFormat(MONTH)
 }
 
+export function previousDay(date: string): string {
+  return read(date, DATE).minus({ days: 1 }).toFormat(DATE)
+}
+
 export function isDate(text: string): boolean {
   return /^[1-9]\d{3}-\d{2}-\d{2}$/.test(text) && read(text, DATE).isValid
 }

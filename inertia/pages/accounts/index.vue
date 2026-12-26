@@ -2,9 +2,11 @@
 import { computed, nextTick, ref } from 'vue'
 import { ChevronRight, Plus, Wallet } from '@lucide/vue'
 import { router } from '@inertiajs/vue3'
+import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { accountTypes, personName } from '~/lib/accounts'
+import { entriesHref } from '~/lib/entries'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
 import Money from '~/components/money.vue'
@@ -196,7 +198,15 @@ function runConfirmed() {
                 <Money :paisa="account.balance" />
               </p>
             </div>
-            <div class="ml-auto flex gap-2">
+            <div class="ml-auto flex flex-wrap justify-end gap-2">
+              <Button v-if="account.hasEntries" as-child variant="ghost" class="h-11 md:h-9">
+                <Link
+                  :href="entriesHref(account.id)"
+                  :aria-label="`View entries of ${account.name}`"
+                >
+                  View entries
+                </Link>
+              </Button>
               <Button
                 variant="outline"
                 class="h-11 md:h-9"

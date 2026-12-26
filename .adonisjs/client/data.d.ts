@@ -6,19 +6,34 @@
 /// <reference path="./manifest.d.ts" />
 import type { InferData, InferVariants } from '@adonisjs/core/types/transformers'
 import type { InferSharedProps, InferFlashData } from '@adonisjs/inertia/types'
+import type AccountOptionTransformer from '#transformers/account_option_transformer'
 import type AccountTransformer from '#transformers/account_transformer'
+import type CategoryOptionTransformer from '#transformers/category_option_transformer'
 import type CategoryTransformer from '#transformers/category_transformer'
+import type TransactionTransformer from '#transformers/transaction_transformer'
 import type UserTransformer from '#transformers/user_transformer'
 import type InertiaMiddleware from '#middleware/inertia_middleware'
 
 export namespace Data {
+  export type AccountOption = InferData<AccountOptionTransformer>
+  export namespace AccountOption {
+    export type Variants = InferVariants<AccountOptionTransformer>
+  }
   export type Account = InferData<AccountTransformer>
   export namespace Account {
     export type Variants = InferVariants<AccountTransformer>
   }
+  export type CategoryOption = InferData<CategoryOptionTransformer>
+  export namespace CategoryOption {
+    export type Variants = InferVariants<CategoryOptionTransformer>
+  }
   export type Category = InferData<CategoryTransformer>
   export namespace Category {
     export type Variants = InferVariants<CategoryTransformer>
+  }
+  export type Transaction = InferData<TransactionTransformer>
+  export namespace Transaction {
+    export type Variants = InferVariants<TransactionTransformer>
   }
   export type User = InferData<UserTransformer>
   export namespace User {

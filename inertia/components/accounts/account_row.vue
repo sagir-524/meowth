@@ -3,9 +3,11 @@
 import { computed } from 'vue'
 import { TriangleAlert } from '@lucide/vue'
 import type { Data } from '@generated/data'
+import { Link } from '@adonisjs/inertia/vue'
 import Money from '~/components/money.vue'
 import { Button } from '~/components/ui/button'
 import { taka } from '~/lib/money'
+import { entriesHref } from '~/lib/entries'
 
 const props = defineProps<{ account: Data.Account; ownerName?: string }>()
 defineEmits<{ edit: []; count: [] }>()
@@ -62,6 +64,11 @@ const overLimit = computed(() =>
     </template>
 
     <div class="flex flex-wrap justify-end gap-2">
+      <Button as-child variant="ghost" class="h-11 md:h-9">
+        <Link :href="entriesHref(account.id)" :aria-label="`View entries of ${account.name}`">
+          View entries
+        </Link>
+      </Button>
       <Button
         v-if="account.type === 'cash'"
         variant="outline"

@@ -1,6 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { readThemePreference } from '#services/theme'
+import { entryFormOptions } from '#services/transactions'
 import UserTransformer from '#transformers/user_transformer'
 import BaseInertiaMiddleware from '@adonisjs/inertia/inertia_middleware'
 
@@ -17,6 +18,7 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
     const { auth, request } = ctx as Partial<HttpContext>
 
     const theme = readThemePreference(request)
+    const signedIn = auth?.user
 
     /**
      * Data shared with all Inertia pages. Make sure you are using
@@ -26,6 +28,8 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
       errors: ctx.inertia.always(this.getValidationErrors(ctx)),
       user: ctx.inertia.always(auth?.user ? UserTransformer.transform(auth.user) : undefined),
       preferences: ctx.inertia.always({ theme }),
+      // What the "Add" form offers on every page. Only read when a page renders.
+      entryForm: signedIn ? () => entryFormOptions(signedIn.id) : undefined,
     }
   }
 
@@ -39,8 +43,9 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
 
     const success: string | undefined = session?.flashMessages.get('success')
     const error: string | undefined = session?.flashMessages.get('error')
+    const warning: string | undefined = session?.flashMessages.get('warning')
 
-    return { success, error }
+    return { success, error, warning }
   }
 
   async handle(ctx: HttpContext, next: NextFn) {

@@ -14,11 +14,15 @@ export function browser({ ip }: { ip?: string } = {}) {
   /** The "Set-Cookie" headers of the latest response */
   let setCookies: string[] = []
 
-  /** A GET, or a POST when there is a body, unless "method" says otherwise */
+  /**
+   * A GET, or a POST when there is a body, unless "method" says otherwise. The
+   * body is sent as if from "from", or from "path" itself.
+   */
   async function visit(
     path: string,
     body?: Record<string, string>,
-    method = body ? 'POST' : 'GET'
+    method = body ? 'POST' : 'GET',
+    from = path
   ) {
     const headers: Record<string, string> = {
       cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; '),
@@ -26,7 +30,7 @@ export function browser({ ip }: { ip?: string } = {}) {
     if (ip) headers['x-forwarded-for'] = ip
     if (body) {
       headers['content-type'] = 'application/json'
-      headers['referer'] = `${baseUrl()}${path}`
+      headers['referer'] = `${baseUrl()}${from}`
       headers['x-xsrf-token'] = decodeURIComponent(cookies.get('XSRF-TOKEN') ?? '')
     }
 

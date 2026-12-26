@@ -1,0 +1,102 @@
+import db from '@adonisjs/lucid/services/db'
+import { DateTime } from 'luxon'
+import { test } from '@japa/runner'
+import testUtils from '@adonisjs/core/services/test_utils'
+import { previousDay, today } from '#services/dates'
+import { createEntry } from '#services/ledger'
+import { archivedBalanceWarnings, entryFormOptions, listEntries } from '#services/transactions'
+import { readFilters } from '#validators/transaction'
+import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+
+const all = readFilters({ month: 'all' })
+
+test.group('Transaction list service', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  test('leaves transfers and loans out of the totals', async ({ assert }) => {
+    const person = await createPerson()
+    const bank = await createAccount()
+    const cash = await createAccount({ type: 'cash' })
+    const food = await createCategory()
+    const details = { date: today(), note: null }
+    await createEntry(
+      { ...details, type: 'expense', amount: 100, fromAccountId: cash.id, categoryId: food.id },
+      person
+    )
+    await createEntry(
+      { ...details, type: 'transfer', amount: 900, fromAccountId: bank.id, toAccountId: cash.id },
+      person
+    )
+    await db.table('transactions').insert({
+      type: 'loan',
+      amount: 700,
+      date: today(),
+      from_account_id: bank.id,
+      created_by: person.id,
+      created_at: new Date(),
+      updated_at: new Date(),
+    })
+
+    const list = await listEntries(all)
+
+    assert.equal(list.pagination.total, 3)
+    assert.deepEqual(list.totals, { income: 0, expense: 100 })
+  })
+
+  test('uses the same number of queries for one entry as for many', async ({ assert }) => {
+    const person = await createPerson()
+    const cash = await createAccount({ type: 'cash' })
+    const parent = await createCategory()
+    const child = await createCategory({ parentId: parent.id })
+    const add = () =>
+      createEntry(
+        {
+          type: 'expense',
+          amount: 1,
+          date: today(),
+          note: null,
+          fromAccountId: cash.id,
+          categoryId: child.id,
+        },
+        person
+      )
+    const count = async () => {
+      let queries = 0
+      const knex = db.connection().getWriteClient()
+      const listener = () => queries++
+      knex.on('query', listener)
+      await listEntries(all)
+      knex.off('query', listener)
+      return queries
+    }
+
+    await add()
+    const one = await count()
+    for (let number = 0; number < 5; number++) await add()
+
+    assert.isAbove(one, 0)
+    assert.equal(await count(), one)
+  })
+
+  test('reads the form options without balances', async ({ assert }) => {
+    const person = await createPerson()
+    const cash = await createAccount({ type: 'cash', userId: person.id })
+
+    const options = await entryFormOptions(person.id)
+
+    assert.equal(options.ownCashAccountId, cash.id)
+    assert.deepEqual(Object.keys(options.accounts[0]), ['id', 'name', 'type'])
+  })
+
+  test('warns about no active or empty account', async ({ assert }) => {
+    const active = await createAccount({ openingBalance: 500 })
+    const empty = await createAccount({ archivedAt: DateTime.now() })
+
+    assert.deepEqual(await archivedBalanceWarnings([active.id, empty.id, null]), [])
+  })
+
+  test('finds the day before across months and years', ({ assert }) => {
+    assert.equal(previousDay('2026-03-01'), '2026-02-28')
+    assert.equal(previousDay('2027-01-01'), '2026-12-31')
+  })
+})

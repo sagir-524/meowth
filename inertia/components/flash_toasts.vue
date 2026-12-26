@@ -18,6 +18,8 @@ watch(
   (flash) => {
     if (flash.error) toast.error(flash.error, { id: 'flash' })
     if (flash.success) toast.success(flash.success, { id: 'flash' })
+    // Its own toast, so that it does not replace the success message
+    if (flash.warning) toast.warning(flash.warning, { id: 'warning', duration: 10_000 })
   },
   { immediate: true }
 )

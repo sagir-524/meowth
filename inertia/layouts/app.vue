@@ -7,6 +7,7 @@ import { addAction, navItems, type NavItem } from '~/lib/navigation'
 import Logo from '~/components/logo.vue'
 import FlashToasts from '~/components/flash_toasts.vue'
 import NavLink from '~/components/nav_link.vue'
+import EntryDialog from '~/components/transactions/entry_dialog.vue'
 import UserMenu from '~/components/user_menu.vue'
 import { Button } from '~/components/ui/button'
 import {
@@ -57,7 +58,7 @@ const sideLink =
   'text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-ring aria-[current=page]:bg-primary/10 aria-[current=page]:text-foreground flex min-h-14 flex-col items-center justify-center gap-1 rounded-md px-1 text-center text-xs outline-none focus-visible:ring-[3px] aria-[current=page]:font-semibold lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-sm'
 
 const tab =
-  'group text-muted-foreground focus-visible:ring-ring aria-[current=page]:text-foreground flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-xs outline-none max-[359px]:text-[10px] focus-visible:ring-[3px] focus-visible:ring-inset aria-[current=page]:font-semibold'
+  'group text-muted-foreground focus-visible:ring-ring aria-[current=page]:text-foreground flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-xs outline-none max-[399px]:text-[11px] max-[399px]:tracking-tight max-[359px]:text-[10px] focus-visible:ring-[3px] focus-visible:ring-inset aria-[current=page]:font-semibold'
 
 const tabIcon =
   'group-aria-[current=page]:bg-primary/10 flex h-7 w-12 items-center justify-center rounded-full'
@@ -189,5 +190,6 @@ const tabIcon =
     </div>
   </nav>
 
+  <EntryDialog />
   <FlashToasts />
 </template>

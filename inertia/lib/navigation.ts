@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
-import { House, Tags, Wallet } from '@lucide/vue'
+import { ArrowLeftRight, House, Tags, Wallet } from '@lucide/vue'
 import type { urlFor } from '~/client'
+import { openNewEntry } from '~/lib/entry_form'
 
 export interface NavItem {
   route: Parameters<typeof urlFor>[0]
@@ -15,6 +16,7 @@ export interface NavItem {
  */
 export const navItems: NavItem[] = [
   { route: 'dashboard', label: 'Dashboard', icon: House },
+  { route: 'transactions.index', label: 'Transactions', icon: ArrowLeftRight },
   { route: 'accounts.index', label: 'Accounts', icon: Wallet },
   { route: 'categories.index', label: 'Categories', icon: Tags },
 ]
@@ -29,4 +31,4 @@ export interface AddAction {
  * The primary "Add" button: in the centre of the phone bottom bar and at the
  * top of the sidebar. It is not rendered while this is `null`.
  */
-export const addAction: AddAction | null = null
+export const addAction: AddAction | null = { label: 'Add transaction', onSelect: openNewEntry }
