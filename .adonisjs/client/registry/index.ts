@@ -80,6 +80,48 @@ const routes = {
     tokens: [[0,"accounts"],[1,"id"],[0,"count"]],
     types: placeholder as Registry['accounts.count']['types'],
   },
+  'categories.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/categories',
+    tokens: [[0,"categories"]],
+    types: placeholder as Registry['categories.index']['types'],
+  },
+  'categories.store': {
+    methods: ["POST"],
+    pattern: '/categories',
+    tokens: [[0,"categories"]],
+    types: placeholder as Registry['categories.store']['types'],
+  },
+  'categories.starter': {
+    methods: ["POST"],
+    pattern: '/categories/starter',
+    tokens: [[0,"categories"],[0,"starter"]],
+    types: placeholder as Registry['categories.starter']['types'],
+  },
+  'categories.update': {
+    methods: ["PUT"],
+    pattern: '/categories/:id',
+    tokens: [[0,"categories"],[1,"id"]],
+    types: placeholder as Registry['categories.update']['types'],
+  },
+  'categories.destroy': {
+    methods: ["DELETE"],
+    pattern: '/categories/:id',
+    tokens: [[0,"categories"],[1,"id"]],
+    types: placeholder as Registry['categories.destroy']['types'],
+  },
+  'categories.archive': {
+    methods: ["POST"],
+    pattern: '/categories/:id/archive',
+    tokens: [[0,"categories"],[1,"id"],[0,"archive"]],
+    types: placeholder as Registry['categories.archive']['types'],
+  },
+  'categories.restore': {
+    methods: ["POST"],
+    pattern: '/categories/:id/restore',
+    tokens: [[0,"categories"],[1,"id"],[0,"restore"]],
+    types: placeholder as Registry['categories.restore']['types'],
+  },
 } as const satisfies Record<string, AdonisEndpoint>
 
 export { routes }

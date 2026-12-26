@@ -16,7 +16,7 @@ async function check(amount: unknown, options?: { allowNegative?: boolean }) {
 }
 
 test.group('Money rule', () => {
-  test('turns "{$self.text}" into {$self.paisa} paisa')
+  test('turns "{text}" into {paisa} paisa')
     .with([
       { text: '0', paisa: 0 },
       { text: '1,23,456.7', paisa: 12_345_670 },

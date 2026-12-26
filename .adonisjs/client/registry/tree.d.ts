@@ -18,4 +18,13 @@ export interface ApiDefinition {
     restore: typeof routes['accounts.restore']
     count: typeof routes['accounts.count']
   }
+  categories: {
+    index: typeof routes['categories.index']
+    store: typeof routes['categories.store']
+    starter: typeof routes['categories.starter']
+    update: typeof routes['categories.update']
+    destroy: typeof routes['categories.destroy']
+    archive: typeof routes['categories.archive']
+    restore: typeof routes['categories.restore']
+  }
 }

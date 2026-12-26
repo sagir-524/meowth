@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { House, Wallet } from '@lucide/vue'
+import { House, Tags, Wallet } from '@lucide/vue'
 import type { urlFor } from '~/client'
 
 export interface NavItem {
@@ -16,6 +16,7 @@ export interface NavItem {
 export const navItems: NavItem[] = [
   { route: 'dashboard', label: 'Dashboard', icon: House },
   { route: 'accounts.index', label: 'Accounts', icon: Wallet },
+  { route: 'categories.index', label: 'Categories', icon: Tags },
 ]
 
 export interface AddAction {

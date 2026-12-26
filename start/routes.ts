@@ -46,5 +46,21 @@ router
     router
       .post('accounts/:id/count', [controllers.Accounts, 'count'])
       .where('id', router.matchers.number())
+
+    router.get('categories', [controllers.Categories, 'index'])
+    router.post('categories', [controllers.Categories, 'store'])
+    router.post('categories/starter', [controllers.Categories, 'starter'])
+    router
+      .put('categories/:id', [controllers.Categories, 'update'])
+      .where('id', router.matchers.number())
+    router
+      .delete('categories/:id', [controllers.Categories, 'destroy'])
+      .where('id', router.matchers.number())
+    router
+      .post('categories/:id/archive', [controllers.Categories, 'archive'])
+      .where('id', router.matchers.number())
+    router
+      .post('categories/:id/restore', [controllers.Categories, 'restore'])
+      .where('id', router.matchers.number())
   })
   .use(middleware.auth())

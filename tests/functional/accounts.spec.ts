@@ -84,7 +84,7 @@ const cardForm = {
 test.group('Accounts, signed out', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
 
-  test('sends {$self.method} {$self.path} to the login page and changes nothing')
+  test('sends {method} {path} to the login page and changes nothing')
     .with([
       { method: 'GET', path: '' },
       { method: 'POST', path: '' },
@@ -301,7 +301,7 @@ test.group('Accounts', (group) => {
     assert.isNotNull(await Account.find(used.id))
   })
 
-  test('records a cash count that is {$self.result}')
+  test('records a cash count that is {result}')
     .with([
       {
         result: 'short',
@@ -352,7 +352,7 @@ test.group('Accounts', (group) => {
     assert.lengthOf(await Transaction.all(), 0)
   })
 
-  test('answers 404 for {$self.method} {$self.path}')
+  test('answers 404 for {method} {path}')
     .with([
       { method: 'PUT', path: '999999' },
       { method: 'DELETE', path: '999999' },
