@@ -4,20 +4,34 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Stack
 
-AdonisJS 7 (TypeScript, ESM, Node >= 24) full-stack app with Inertia.js + Vue 3 on the frontend, Lucid ORM on SQLite (`better-sqlite3`, file at `tmp/<DB_DATABASE>`), VineJS validation, session-based auth, and Tuyau for typed routes on the client. Tests use Japa.
+AdonisJS 7 (TypeScript, ESM, Node >= 24) full-stack app with Inertia.js + Vue 3 on the frontend, Lucid ORM on PostgreSQL, Redis, VineJS validation, session-based auth (sessions stored in Redis), and Tuyau for typed routes on the client. Tests use Japa.
+
+## Setup
+
+```sh
+npm install
+cp .env.example .env && node ace generate:key
+npm run services:up
+node ace migration:run
+npm run dev
+```
+
+PostgreSQL and Redis run in Docker (`compose.yaml`) on `127.0.0.1:5433` and `127.0.0.1:6380`; the app runs on the host. Ports 5432 and 6379 belong to other software on this machine, so don't use or touch them. The test databases are created by `docker/postgres/init.sql`, which only runs when the data volume is empty.
 
 ## Commands
 
+- `npm run services:up` / `npm run services:down` — start (and wait for health) or stop PostgreSQL and Redis; data volumes are kept
 - `npm run dev` — dev server with HMR (`node ace serve --hmr`); hot-hook reloads controllers and middleware without a restart
 - `npm run build` / `npm start` — production build into `build/`, then run `bin/server.js`
 - `npm run lint` / `npm run format`
 - `npm run typecheck` — runs `tsc` for the server **and** `vue-tsc` for `inertia/`; both must pass
-- `npm test` — all suites; `node ace test unit` (or `functional`, `browser`) for one suite
+- `npm test` — all suites, one after another
+- `npm run test:unit` / `test:functional` / `test:browser` — one suite; these can run at the same time as each other. They don't regenerate `.adonisjs/`, so run `node ace test <suite>` after adding a controller, page or route
 - Single test: `node ace test --files=tests/functional/foo.spec.ts` or `node ace test --tests="test title"`; add `--watch` to rerun on change
 - `node ace migration:run` — runs migrations **and regenerates `database/schema.ts`**
 - `node ace make:<controller|model|migration|validator|...>` for scaffolding
 
-Test suites (defined in `adonisrc.ts`): `tests/unit/`, `tests/functional/`, `tests/browser/` with `*.spec.ts` files. The runner migrates the DB in setup and starts the HTTP server for functional/browser suites. `.env.test` overrides env for tests.
+Test suites (defined in `adonisrc.ts`): `tests/unit/`, `tests/functional/`, `tests/browser/` with `*.spec.ts` files. The runner migrates the DB in setup and starts the HTTP server for functional/browser suites. `.env.test` overrides env for tests, and `tests/suite_env.ts` gives each suite its own database (`meowth_test_<suite>`), ports and Redis key prefix. A run without exactly one suite name uses the functional suite's. Tests use the in-memory session store.
 
 ## Architecture
 

@@ -12,6 +12,7 @@
 
 process.env.NODE_ENV = 'test'
 
+import '../tests/suite_env.js'
 import 'reflect-metadata'
 import { Ignitor, prettyPrintError } from '@adonisjs/core/ignitor'
 import { configure, processCLIArgs, run } from '@japa/runner'

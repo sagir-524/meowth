@@ -1,3 +1,4 @@
+import env from '#start/env'
 import { assert } from '@japa/assert'
 import app from '@adonisjs/core/services/app'
 import type { Config } from '@japa/runner/types'
@@ -33,7 +34,19 @@ export const plugins: Config['plugins'] = [
  * The teardown functions are executed after all the tests
  */
 export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
-  setup: [() => testUtils.db().migrate()],
+  setup: [
+    () => {
+      /**
+       * Migrations are rolled back after the run, so refuse to touch anything
+       * that is not a test database.
+       */
+      const database = env.get('DB_DATABASE')
+      if (!database.startsWith('meowth_test_')) {
+        throw new Error(`Refusing to run tests against the "${database}" database`)
+      }
+    },
+    () => testUtils.db().migrate(),
+  ],
   teardown: [],
 }
 

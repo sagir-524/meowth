@@ -59,19 +59,13 @@ const sessionConfig = defineConfig({
   store: env.get('SESSION_DRIVER'),
 
   /**
-   * List of configured stores. Refer documentation to see
-   * list of available stores and their config.
+   * List of configured stores. The "memory" store used by tests is built in.
    */
   stores: {
     /**
-     * Store session data inside encrypted cookies.
+     * Store session data in Redis.
      */
-    cookie: stores.cookie(),
-
-    /**
-     * Store session data inside the configured database.
-     */
-    database: stores.database(),
+    redis: stores.redis({ connection: 'main' }),
   },
 })
 

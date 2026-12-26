@@ -1,0 +1,52 @@
+/*
+|--------------------------------------------------------------------------
+| Per-suite test environment
+|--------------------------------------------------------------------------
+|
+| Imported by "bin/test.ts" before the app boots. It gives each suite its own
+| database, ports and Redis key prefix so that suites can run at the same time.
+| Variables set here win over every ".env" file and over the shell, which keeps
+| tests away from the development database.
+|
+*/
+
+import { parseArgs } from 'node:util'
+
+const SUITES = {
+  unit: { port: 3401, hmrPort: 24701 },
+  functional: { port: 3402, hmrPort: 24702 },
+  browser: { port: 3403, hmrPort: 24703 },
+}
+
+const stringFlag = { type: 'string' } as const
+
+const { positionals } = parseArgs({
+  args: process.argv.slice(2),
+  strict: false,
+  allowPositionals: true,
+  options: {
+    files: stringFlag,
+    groups: stringFlag,
+    tags: stringFlag,
+    tests: stringFlag,
+    reporters: stringFlag,
+    timeout: stringFlag,
+    retries: stringFlag,
+  },
+})
+
+/**
+ * A run without exactly one suite name (for example "node ace test") shares the
+ * functional suite's resources.
+ */
+const [first, ...others] = positionals
+const suite =
+  others.length === 0 && first && Object.hasOwn(SUITES, first)
+    ? (first as keyof typeof SUITES)
+    : 'functional'
+
+process.env.DB_DATABASE = `meowth_test_${suite}`
+process.env.REDIS_KEY_PREFIX = `meowth_test:${suite}:`
+process.env.HOST = 'localhost'
+process.env.PORT = String(SUITES[suite].port)
+process.env.VITE_HMR_PORT = String(SUITES[suite].hmrPort)
