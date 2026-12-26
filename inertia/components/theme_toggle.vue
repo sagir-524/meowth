@@ -1,39 +1,48 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { usePage } from '@inertiajs/vue3'
-import { Moon, Sun } from '@lucide/vue'
+import { computed } from 'vue'
+import { Monitor, Moon, Sun } from '@lucide/vue'
+import { useTheme, type ThemePreference } from '~/composables/use_theme'
+import { Button } from '~/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '~/components/ui/dropdown-menu'
 
-const COOKIE = 'app_theme'
-const ONE_YEAR = 60 * 60 * 24 * 365
+const options = [
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
+  { value: 'system', label: 'System', icon: Monitor },
+] as const
 
-const page = usePage()
-const theme = ref<'light' | 'dark'>(page.props.preferences?.theme ?? 'light')
-
-function toggle() {
-  const next = theme.value === 'dark' ? 'light' : 'dark'
-  theme.value = next
-  document.documentElement.setAttribute('data-theme', next)
-  document.cookie = `${COOKIE}=${next}; path=/; max-age=${ONE_YEAR}; samesite=lax`
-}
+const { preference, setPreference } = useTheme()
+const current = computed(() => options.find((option) => option.value === preference.value)!)
 </script>
 
 <template>
-  <button
-    type="button"
-    class="iconbtn"
-    :aria-label="theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
-    :title="theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
-    @click="toggle"
-  >
-    <Sun
-      :size="16"
-      class="themetoggle__icon"
-      :class="{ 'themetoggle__icon--on': theme === 'dark' }"
-    />
-    <Moon
-      :size="16"
-      class="themetoggle__icon"
-      :class="{ 'themetoggle__icon--on': theme !== 'dark' }"
-    />
-  </button>
+  <DropdownMenu>
+    <DropdownMenuTrigger as-child>
+      <Button
+        variant="outline"
+        size="icon"
+        :aria-label="`Theme: ${current.label}`"
+        :title="`Theme: ${current.label}`"
+      >
+        <component :is="current.icon" />
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end">
+      <DropdownMenuRadioGroup
+        :model-value="preference"
+        @update:model-value="(value) => setPreference(value as ThemePreference)"
+      >
+        <DropdownMenuRadioItem v-for="option in options" :key="option.value" :value="option.value">
+          <component :is="option.icon" />
+          {{ option.label }}
+        </DropdownMenuRadioItem>
+      </DropdownMenuRadioGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>
 </template>

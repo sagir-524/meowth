@@ -1,5 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
+import { readThemePreference } from '#services/theme'
 import UserTransformer from '#transformers/user_transformer'
 import BaseInertiaMiddleware from '@adonisjs/inertia/inertia_middleware'
 
@@ -15,11 +16,7 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
      */
     const { auth, request } = ctx as Partial<HttpContext>
 
-    const theme: 'light' | 'dark' =
-      request?.plainCookie('app_theme', {
-        defaultValue: 'light',
-        encoded: false,
-      }) ?? 'light'
+    const theme = readThemePreference(request)
 
     /**
      * Data shared with all Inertia pages. Make sure you are using

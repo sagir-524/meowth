@@ -1,10 +1,13 @@
 import './css/app.css'
 import 'vue-sonner/style.css'
 import { client } from '~/client'
+import { initTheme } from '~/composables/use_theme'
 import { createInertiaApp } from '@inertiajs/vue3'
 import { TuyauProvider } from '@adonisjs/inertia/vue'
 import { createApp, type DefineComponent, h } from 'vue'
 import { resolvePageComponent } from '@adonisjs/inertia/helpers'
+
+initTheme()
 
 const appName = import.meta.env.VITE_APP_NAME || 'AdonisJS'
 

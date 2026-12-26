@@ -1,7 +1,22 @@
 <!DOCTYPE html>
-<html data-theme="{{ request.plainCookie('app_theme', { defaultValue: 'light', encoded: false }) }}">
+<html
+  data-theme-preference="{{ page.props.preferences.theme }}"
+  class="{{ page.props.preferences.theme === 'dark' ? 'dark' : '' }}"
+>
   <head>
     <meta charset="utf-8" />
+    <script>
+      // Applies the theme before the first paint. Keep in step with use_theme.ts.
+      ;(function () {
+        var root = document.documentElement
+        var preference = root.dataset.themePreference
+        var dark =
+          preference === 'dark' ||
+          (preference !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        root.classList.toggle('dark', dark)
+        root.style.colorScheme = dark ? 'dark' : 'light'
+      })()
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title data-inertia>
       AdonisJS
