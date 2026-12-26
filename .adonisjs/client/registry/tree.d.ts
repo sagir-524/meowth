@@ -30,6 +30,15 @@ export interface ApiDefinition {
     restore: typeof routes['accounts.restore']
     count: typeof routes['accounts.count']
   }
+  budgets: {
+    index: typeof routes['budgets.index']
+    updateLimit: typeof routes['budgets.update_limit']
+    removeUsualLimit: typeof routes['budgets.remove_usual_limit']
+    noLimitThisMonth: typeof routes['budgets.no_limit_this_month']
+    useUsualLimit: typeof routes['budgets.use_usual_limit']
+    updateSavings: typeof routes['budgets.update_savings']
+    removeSavings: typeof routes['budgets.remove_savings']
+  }
   categories: {
     index: typeof routes['categories.index']
     store: typeof routes['categories.store']

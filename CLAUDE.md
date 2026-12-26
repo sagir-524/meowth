@@ -130,6 +130,14 @@ Read month and category figures only from `app/services/reports.ts` (`monthTotal
 - Totals count a parent's limit instead of its subcategories' limits, so do not add up the rows of `budgetOverview` on a screen.
 - `limitStatuses(categoryId, month, { client })` gives what an expense counts toward: the category, then its parent, only those with a limit.
 
+## Budgets
+
+- `app/services/budgets.ts` owns limits and the savings target; `/budgets` reads `budgetOverview(month)` only. The screen's month is `readBudgetMonth` (up to 12 months ahead, else this month).
+- A usual limit always starts this month, so past months get only their own limit (`limit_form.vue` offers no usual-limit change there). The form prefills the usual limit from this month's overview, not the viewed month's.
+- `router.delete(url, options)` takes its options second, unlike `post` and `put`; with `{}` there, `onSuccess` never runs.
+- After changing routes, start `npm run dev` once: only the dev server rewrites the client's route list (`.adonisjs/client/registry`), not `build` or the tests.
+- `MonthSwitcher` (`components/month_switcher.vue`) is shared with `/reports`.
+
 ## Dashboard and reports
 
 - Figures come from `app/services/reports.ts` (income and expense entries only) and the accounts service. Pages do not add up money; changes between months come from the services too.

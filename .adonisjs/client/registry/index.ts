@@ -116,6 +116,48 @@ const routes = {
     tokens: [[0,"accounts"],[1,"id"],[0,"count"]],
     types: placeholder as Registry['accounts.count']['types'],
   },
+  'budgets.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/budgets',
+    tokens: [[0,"budgets"]],
+    types: placeholder as Registry['budgets.index']['types'],
+  },
+  'budgets.update_limit': {
+    methods: ["PUT"],
+    pattern: '/budgets/categories/:id/limit',
+    tokens: [[0,"budgets"],[0,"categories"],[1,"id"],[0,"limit"]],
+    types: placeholder as Registry['budgets.update_limit']['types'],
+  },
+  'budgets.remove_usual_limit': {
+    methods: ["DELETE"],
+    pattern: '/budgets/categories/:id/default',
+    tokens: [[0,"budgets"],[0,"categories"],[1,"id"],[0,"default"]],
+    types: placeholder as Registry['budgets.remove_usual_limit']['types'],
+  },
+  'budgets.no_limit_this_month': {
+    methods: ["POST"],
+    pattern: '/budgets/categories/:id/months/:month/none',
+    tokens: [[0,"budgets"],[0,"categories"],[1,"id"],[0,"months"],[1,"month"],[0,"none"]],
+    types: placeholder as Registry['budgets.no_limit_this_month']['types'],
+  },
+  'budgets.use_usual_limit': {
+    methods: ["DELETE"],
+    pattern: '/budgets/categories/:id/months/:month',
+    tokens: [[0,"budgets"],[0,"categories"],[1,"id"],[0,"months"],[1,"month"]],
+    types: placeholder as Registry['budgets.use_usual_limit']['types'],
+  },
+  'budgets.update_savings': {
+    methods: ["PUT"],
+    pattern: '/budgets/savings',
+    tokens: [[0,"budgets"],[0,"savings"]],
+    types: placeholder as Registry['budgets.update_savings']['types'],
+  },
+  'budgets.remove_savings': {
+    methods: ["DELETE"],
+    pattern: '/budgets/savings',
+    tokens: [[0,"budgets"],[0,"savings"]],
+    types: placeholder as Registry['budgets.remove_savings']['types'],
+  },
   'categories.index': {
     methods: ["GET","HEAD"],
     pattern: '/categories',

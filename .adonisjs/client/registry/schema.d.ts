@@ -242,6 +242,97 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['count']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'budgets.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/budgets'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['index']>>>
+    }
+  }
+  'budgets.update_limit': {
+    methods: ["PUT"]
+    pattern: '/budgets/categories/:id/limit'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/budget').limitValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/budget').limitValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['updateLimit']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['updateLimit']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['updateLimit']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'budgets.remove_usual_limit': {
+    methods: ["DELETE"]
+    pattern: '/budgets/categories/:id/default'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['removeUsualLimit']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['removeUsualLimit']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['removeUsualLimit']>>>
+    }
+  }
+  'budgets.no_limit_this_month': {
+    methods: ["POST"]
+    pattern: '/budgets/categories/:id/months/:month/none'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { id: ParamValue; month: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['noLimitThisMonth']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['noLimitThisMonth']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['noLimitThisMonth']>>>
+    }
+  }
+  'budgets.use_usual_limit': {
+    methods: ["DELETE"]
+    pattern: '/budgets/categories/:id/months/:month'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { id: ParamValue; month: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['useUsualLimit']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['useUsualLimit']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['useUsualLimit']>>>
+    }
+  }
+  'budgets.update_savings': {
+    methods: ["PUT"]
+    pattern: '/budgets/savings'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/budget').savingsValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/budget').savingsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['updateSavings']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['updateSavings']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['updateSavings']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'budgets.remove_savings': {
+    methods: ["DELETE"]
+    pattern: '/budgets/savings'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['removeSavings']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['removeSavings']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/budgets_controller').default['removeSavings']>>>
+    }
+  }
   'categories.index': {
     methods: ["GET","HEAD"]
     pattern: '/categories'

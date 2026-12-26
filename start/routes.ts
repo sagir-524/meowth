@@ -62,6 +62,22 @@ router
       .post('accounts/:id/count', [controllers.Accounts, 'count'])
       .where('id', router.matchers.number())
 
+    router.get('budgets', [controllers.Budgets, 'index'])
+    router
+      .put('budgets/categories/:id/limit', [controllers.Budgets, 'updateLimit'])
+      .where('id', router.matchers.number())
+    router
+      .delete('budgets/categories/:id/default', [controllers.Budgets, 'removeUsualLimit'])
+      .where('id', router.matchers.number())
+    router
+      .post('budgets/categories/:id/months/:month/none', [controllers.Budgets, 'noLimitThisMonth'])
+      .where('id', router.matchers.number())
+    router
+      .delete('budgets/categories/:id/months/:month', [controllers.Budgets, 'useUsualLimit'])
+      .where('id', router.matchers.number())
+    router.put('budgets/savings', [controllers.Budgets, 'updateSavings'])
+    router.delete('budgets/savings', [controllers.Budgets, 'removeSavings'])
+
     router.get('categories', [controllers.Categories, 'index'])
     router.post('categories', [controllers.Categories, 'store'])
     router.post('categories/starter', [controllers.Categories, 'starter'])

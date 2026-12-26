@@ -1,17 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ChevronLeft, ChevronRight } from '@lucide/vue'
 import { Link } from '@adonisjs/inertia/vue'
 import { urlFor } from '~/client'
-import { monthName, shiftMonth } from '~/lib/months'
+import { monthName } from '~/lib/months'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
 import Money from '~/components/money.vue'
+import MonthSwitcher from '~/components/month_switcher.vue'
 import CategoryChart from '~/components/reports/category_chart.vue'
 import CategoryTable from '~/components/reports/category_table.vue'
 import ChangeNote from '~/components/reports/change_note.vue'
 import MonthsChart from '~/components/reports/months_chart.vue'
-import { Button } from '~/components/ui/button'
 import { Card, CardContent } from '~/components/ui/card'
 
 defineOptions({ layout: AppLayout })
@@ -69,35 +68,11 @@ const bars = computed(() =>
 <template>
   <Page title="Reports">
     <div class="flex flex-col gap-2">
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="flex items-center gap-1">
-          <Button as-child variant="outline" class="size-11 md:size-9">
-            <Link :href="href(shiftMonth(month, -1))" aria-label="Previous month">
-              <ChevronLeft />
-            </Link>
-          </Button>
-          <h2 class="min-w-32 text-center font-semibold" aria-live="polite">
-            {{ monthName(month) }}
-          </h2>
-          <Button v-if="month < currentMonth" as-child variant="outline" class="size-11 md:size-9">
-            <Link :href="href(shiftMonth(month, 1))" aria-label="Next month">
-              <ChevronRight />
-            </Link>
-          </Button>
-          <Button
-            v-else
-            variant="outline"
-            class="size-11 md:size-9"
-            aria-label="Next month"
-            disabled
-          >
-            <ChevronRight />
-          </Button>
-        </div>
-        <Button v-if="month !== currentMonth" as-child variant="ghost" class="h-11 md:h-9">
-          <Link :href="href(currentMonth)">This month</Link>
-        </Button>
-      </div>
+      <MonthSwitcher
+        :month="month"
+        :current-month="currentMonth"
+        :href-for="(target) => href(target)"
+      />
       <p class="text-muted-foreground text-sm">
         Transfers, card payments and loans are not counted.
         <template v-if="month === currentMonth">

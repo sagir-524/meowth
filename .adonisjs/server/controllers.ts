@@ -6,6 +6,7 @@
 export const controllers = {
   Accounts: () => import('#controllers/accounts_controller'),
   Attachments: () => import('#controllers/attachments_controller'),
+  Budgets: () => import('#controllers/budgets_controller'),
   Categories: () => import('#controllers/categories_controller'),
   Dashboard: () => import('#controllers/dashboard_controller'),
   Reports: () => import('#controllers/reports_controller'),
