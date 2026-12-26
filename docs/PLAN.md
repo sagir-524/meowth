@@ -32,7 +32,7 @@ Seven features cover the goals, and a few accounting rules keep their totals hon
 - Moving money between your own accounts is a transfer, counted once in neither income nor expense.
 - A scheduled cost becomes an expense only when you mark it paid.
 - Savings for a category are its limit minus what was spent. Overspending shows as a negative figure.
-- **Safe to spend** is bank, wallet and cash balances minus unpaid scheduled costs this month, card amounts due and your savings target.
+- **Safe to spend** is bank, wallet and cash balances minus unpaid scheduled costs this month, the full amount owed on cards and your savings target.
 
 ## Cash and credit cards
 
@@ -49,7 +49,7 @@ Cash and credit cards are accounts of their own, so money moving between them is
 | Pay withdrawal fees, card fees or interest | Expense under Bank charges |
 
 - The entry screen preselects the cash account of the person logging, and they can change it.
-- To check cash, enter the amount counted. Any shortfall is recorded as an expense under Unrecorded cash.
+- To check cash, enter the amount counted. Any shortfall is recorded as an expense under Unrecorded cash, and any extra as income under the same name.
 - Each card has a credit limit, statement date and due date. It shows the amount owed and the credit still available.
 - A reminder is sent by web push before a card payment is due.
 - A card’s credit limit is separate from the category limits.
@@ -59,9 +59,10 @@ Cash and credit cards are accounts of their own, so money moving between them is
 A limit warns but never blocks: expenses can still be logged, and each one at or over the limit notifies everyone.
 
 1. Each expense category has a default limit that applies every month unless you override it.
-2. Adding or editing an expense queues a check of that month’s total for its category.
-3. If an added or increased expense leaves the total at or over the limit, all users are notified, including the one who logged it.
-4. The alert is saved, shown on open screens and sent by web push to every subscribed device, even with the app closed.
+2. An expense in a subcategory counts toward its own limit and its parent’s. Each limit alerts separately.
+3. Adding or editing an expense queues a check of that month’s total for its category.
+4. If an added or increased expense leaves the total at or over the limit, all users are notified, including the one who logged it.
+5. The alert is saved, shown on open screens and sent by web push to every subscribed device, even with the app closed.
 
 Each person allows notifications once on each device. On iPhone and iPad (iOS 16.4 or later), the app must first be added to the Home Screen.
 
@@ -70,7 +71,7 @@ Each person allows notifications once on each device. On iPhone and iPad (iOS 16
 Any log entry, including a loan repayment, can carry images or documents, and none are required.
 
 - A phone user can take a photo of a receipt or choose a file.
-- Files are stored on a persistent volume on the VPS, with their details in PostgreSQL.
+- Files are stored in a folder set by an environment variable, on a persistent volume in production, with their details in PostgreSQL.
 - Only signed-in users can open them.
 - Proposed limits: images and PDF or office documents, up to 10 MB each.
 
@@ -79,7 +80,7 @@ Any log entry, including a loan repayment, can carry images or documents, and no
 Family members sign in with email and password, using server sessions stored in Redis.
 
 - There is no public sign-up, so the starter kit’s signup page is removed.
-- Accounts are created, and passwords reset, with a command run on the VPS.
+- Accounts are created, and passwords reset, with a command run on the server.
 - Passwords are stored only as hashes. The session cookie is secure and HTTP-only.
 - Forms have CSRF protection, repeated failed logins are limited, and “Remember me” is available.
 - Attachments and the live alert channel require a signed-in user.
@@ -87,7 +88,7 @@ Family members sign in with email and password, using server sessions stored in 
 
 ## Architecture
 
-One AdonisJS v7 codebase serves the Vue screens and runs the background jobs, deployed to a VPS with Docker Compose.
+One AdonisJS v7 codebase serves the Vue screens and runs the background jobs. A worker process runs limit checks, web push and reminders through [AdonisJS Queue](https://docs.adonisjs.com/guides/digging-deeper/queues). Live alerts reach open screens as server-sent events through [Transmit](https://docs.adonisjs.com/guides/digging-deeper/transmit).
 
 Money calculations sit in services, so every screen gets the same figures.
 
@@ -106,19 +107,18 @@ Money calculations sit in services, so every screen gets the same figures.
 
 The household shares these records. Amounts are stored as whole paisa to avoid rounding errors.
 
-## Deployment
+## Development and Docker
 
-Docker Compose runs five containers on the VPS.
+- Locally, Docker Compose runs PostgreSQL and Redis. The web app and worker run on the host with hot reload.
+- One Dockerfile builds an image that can run as the web app or the worker.
+- Passwords and keys, including the web push (VAPID) keys, stay in environment variables outside the code.
+- Deployment is out of scope for now. Web push needs HTTPS outside localhost, and a reverse proxy must not compress the live event stream.
 
-| Container | Job |
-| --- | --- |
-| Reverse proxy (Caddy or Nginx) | HTTPS. Compression stays off for the live event stream |
-| Web app | Pages, login and live alerts through [Transmit](https://docs.adonisjs.com/guides/digging-deeper/transmit) |
-| Worker | Limit checks, web push and due-date reminders through [AdonisJS Queue](https://docs.adonisjs.com/guides/digging-deeper/queues) |
-| PostgreSQL | All records, on a persistent volume |
-| Redis | Job queue and sessions, and passes the worker’s alerts to the web app |
+## Interface
 
-Back up PostgreSQL and the attachment files daily to somewhere off the VPS, and keep passwords and keys, including the web push (VAPID) keys, in environment variables outside the code. Web push needs HTTPS.
+- Components come from shadcn-vue, styled with Tailwind.
+- Light, dark and system themes are available. System is the default until the user changes it.
+- Every screen is responsive, from phones to desktops.
 
 ## Build steps
 
@@ -130,7 +130,7 @@ Build in seven steps, so the family can start logging real entries after the sec
 4. **Limits, savings and alerts.** Done when every expense at or over a limit reaches a second device, with the app open or closed.
 5. **Scheduled costs.** Done when a daily job sends reminders for scheduled costs and card payments, and marking an item paid records an expense.
 6. **Loans.** Done when repayments reduce the outstanding amount without affecting spending reports.
-7. **Deploy to the VPS.** Done when the family can sign in over HTTPS and a backup has been restored once.
+7. **Docker image.** Done when one image runs both the web app and the worker against PostgreSQL and Redis.
 
 Before relying on it, test the balance, limit, loan and credit card calculations.
 

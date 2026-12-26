@@ -49,5 +49,6 @@ The full requirements are in docs/PLAN.md. Read it before planning any feature.
 - Keep money calculations in services, with tests.
 - No public sign-up. All signed-in users see and change everything.
 - Change the database only through new migrations.
+- The task breakdown and the rules every task follows are in docs/TASKS.md.
 - Work on one build step from docs/PLAN.md at a time.
 - Ask before adding a dependency or departing from the plan.
