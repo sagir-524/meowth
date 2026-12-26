@@ -8,11 +8,35 @@ export type { Route, Path } from './schema.d.ts'
 const placeholder: any = {}
 
 const routes = {
+  'event_stream': {
+    methods: ["GET","HEAD"],
+    pattern: '/__transmit/events',
+    tokens: [[0,"__transmit"],[0,"events"]],
+    types: placeholder as Registry['event_stream']['types'],
+  },
+  'subscribe': {
+    methods: ["POST"],
+    pattern: '/__transmit/subscribe',
+    tokens: [[0,"__transmit"],[0,"subscribe"]],
+    types: placeholder as Registry['subscribe']['types'],
+  },
+  'unsubscribe': {
+    methods: ["POST"],
+    pattern: '/__transmit/unsubscribe',
+    tokens: [[0,"__transmit"],[0,"unsubscribe"]],
+    types: placeholder as Registry['unsubscribe']['types'],
+  },
   'home': {
     methods: ["GET","HEAD"],
     pattern: '/',
     tokens: [[0,"/"]],
     types: placeholder as Registry['home']['types'],
+  },
+  'notifications.unread': {
+    methods: ["GET","HEAD"],
+    pattern: '/notifications/unread',
+    tokens: [[0,"notifications"],[0,"unread"]],
+    types: placeholder as Registry['notifications.unread']['types'],
   },
   'session.create': {
     methods: ["GET","HEAD"],
@@ -115,6 +139,24 @@ const routes = {
     pattern: '/accounts/:id/count',
     tokens: [[0,"accounts"],[1,"id"],[0,"count"]],
     types: placeholder as Registry['accounts.count']['types'],
+  },
+  'notifications.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/notifications',
+    tokens: [[0,"notifications"]],
+    types: placeholder as Registry['notifications.index']['types'],
+  },
+  'notifications.mark_all_read': {
+    methods: ["POST"],
+    pattern: '/notifications/read',
+    tokens: [[0,"notifications"],[0,"read"]],
+    types: placeholder as Registry['notifications.mark_all_read']['types'],
+  },
+  'notifications.mark_read': {
+    methods: ["POST"],
+    pattern: '/notifications/:id/read',
+    tokens: [[0,"notifications"],[1,"id"],[0,"read"]],
+    types: placeholder as Registry['notifications.mark_read']['types'],
   },
   'budgets.index': {
     methods: ["GET","HEAD"],

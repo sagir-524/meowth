@@ -2,7 +2,16 @@
 import type { routes } from './index.ts'
 
 export interface ApiDefinition {
+  eventStream: typeof routes['event_stream']
+  subscribe: typeof routes['subscribe']
+  unsubscribe: typeof routes['unsubscribe']
   home: typeof routes['home']
+  notifications: {
+    unread: typeof routes['notifications.unread']
+    index: typeof routes['notifications.index']
+    markAllRead: typeof routes['notifications.mark_all_read']
+    markRead: typeof routes['notifications.mark_read']
+  }
   session: {
     create: typeof routes['session.create']
     store: typeof routes['session.store']

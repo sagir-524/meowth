@@ -8,18 +8,37 @@ import { Toaster } from '~/components/ui/sonner'
 const page = usePage()
 const { preference } = useTheme()
 
+// Only these leave with their page: a limit alert may arrive during a visit.
+// Each has its own id, or a late dismissal would take the next one with it.
+let shown: string[] = []
+let count = 0
+
+function flashId() {
+  const id = `flash-${++count}`
+  shown.push(id)
+  return id
+}
+
 watch(
   () => page.url,
-  () => toast.dismiss()
+  () => {
+    shown.forEach((id) => toast.dismiss(id))
+    shown = []
+  }
 )
 
 watch(
   () => page.flash,
   (flash) => {
-    if (flash.error) toast.error(flash.error, { id: 'flash' })
-    if (flash.success) toast.success(flash.success, { id: 'flash' })
+    // A new message replaces the ones before it
+    if (flash.error || flash.success || flash.warning) {
+      shown.forEach((id) => toast.dismiss(id))
+      shown = []
+    }
+    if (flash.error) toast.error(flash.error, { id: flashId() })
+    if (flash.success) toast.success(flash.success, { id: flashId() })
     // Its own toast, so that it does not replace the success message
-    if (flash.warning) toast.warning(flash.warning, { id: 'warning', duration: 10_000 })
+    if (flash.warning) toast.warning(flash.warning, { id: flashId(), duration: 10_000 })
   },
   { immediate: true }
 )
@@ -28,6 +47,7 @@ watch(
 <template>
   <Toaster
     position="top-center"
+    expand
     :theme="preference"
     :mobile-offset="{ top: 'calc(env(safe-area-inset-top) + 16px)' }"
   />

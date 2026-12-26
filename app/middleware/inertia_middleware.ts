@@ -1,6 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { readThemePreference } from '#services/theme'
+import { unreadCount } from '#services/notifications'
 import { entryFormOptions } from '#services/transactions'
 import UserTransformer from '#transformers/user_transformer'
 import BaseInertiaMiddleware from '@adonisjs/inertia/inertia_middleware'
@@ -30,6 +31,8 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
       preferences: ctx.inertia.always({ theme }),
       // What the "Add" form offers on every page. Only read when a page renders.
       entryForm: signedIn ? () => entryFormOptions(signedIn.id) : undefined,
+      // The badge on the bell
+      unreadNotifications: signedIn ? () => unreadCount(signedIn) : undefined,
     }
   }
 

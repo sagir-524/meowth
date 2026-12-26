@@ -10,6 +10,7 @@ import type AccountOptionTransformer from '#transformers/account_option_transfor
 import type AccountTransformer from '#transformers/account_transformer'
 import type CategoryOptionTransformer from '#transformers/category_option_transformer'
 import type CategoryTransformer from '#transformers/category_transformer'
+import type NotificationTransformer from '#transformers/notification_transformer'
 import type TransactionTransformer from '#transformers/transaction_transformer'
 import type UserTransformer from '#transformers/user_transformer'
 import type InertiaMiddleware from '#middleware/inertia_middleware'
@@ -30,6 +31,10 @@ export namespace Data {
   export type Category = InferData<CategoryTransformer>
   export namespace Category {
     export type Variants = InferVariants<CategoryTransformer>
+  }
+  export type Notification = InferData<NotificationTransformer>
+  export namespace Notification {
+    export type Variants = InferVariants<NotificationTransformer>
   }
   export type Transaction = InferData<TransactionTransformer>
   export namespace Transaction {

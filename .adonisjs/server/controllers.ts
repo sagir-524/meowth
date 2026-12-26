@@ -9,6 +9,7 @@ export const controllers = {
   Budgets: () => import('#controllers/budgets_controller'),
   Categories: () => import('#controllers/categories_controller'),
   Dashboard: () => import('#controllers/dashboard_controller'),
+  Notifications: () => import('#controllers/notifications_controller'),
   Reports: () => import('#controllers/reports_controller'),
   Session: () => import('#controllers/session_controller'),
   Transactions: () => import('#controllers/transactions_controller'),

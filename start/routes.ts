@@ -17,6 +17,9 @@ router
   })
   .as('home')
 
+// Asked for by screens themselves, so refused without the "Remember me" sign-in
+router.get('notifications/unread', [controllers.Notifications, 'unread']).use(middleware.liveAuth())
+
 router
   .group(() => {
     router.get('login', [controllers.Session, 'create'])
@@ -60,6 +63,12 @@ router
       .where('id', router.matchers.number())
     router
       .post('accounts/:id/count', [controllers.Accounts, 'count'])
+      .where('id', router.matchers.number())
+
+    router.get('notifications', [controllers.Notifications, 'index'])
+    router.post('notifications/read', [controllers.Notifications, 'markAllRead'])
+    router
+      .post('notifications/:id/read', [controllers.Notifications, 'markRead'])
       .where('id', router.matchers.number())
 
     router.get('budgets', [controllers.Budgets, 'index'])

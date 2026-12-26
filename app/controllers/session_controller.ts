@@ -1,6 +1,7 @@
 import User from '#models/user'
 import { loginValidator } from '#validators/user'
 import { throttleLogin } from '#services/login_throttle'
+import { closeStreamsOf } from '#services/live_streams'
 import { errors as authErrors } from '@adonisjs/auth'
 import { errors as limiterErrors } from '@adonisjs/limiter'
 import { errors as vineErrors } from '@vinejs/vine'
@@ -43,8 +44,10 @@ export default class SessionController {
   }
 
   async destroy({ auth, response, session }: HttpContext) {
-    await session.untag(String(auth.use('web').getUserOrFail().id))
+    const { id } = auth.use('web').getUserOrFail()
+    await session.untag(String(id))
     await auth.use('web').logout()
+    closeStreamsOf(id)
     response.redirect().toRoute('session.create')
   }
 }

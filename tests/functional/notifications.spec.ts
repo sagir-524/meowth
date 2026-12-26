@@ -1,0 +1,348 @@
+import { test } from '@japa/runner'
+import testUtils from '@adonisjs/core/services/test_utils'
+import transmit from '@adonisjs/transmit/services/main'
+import type User from '#models/user'
+import Category from '#models/category'
+import Notification from '#models/notification'
+import { setMonthLimit } from '#services/budgets'
+import { currentMonth, today } from '#services/dates'
+import { createEntry, deleteEntry } from '#services/ledger'
+import { closeOutdatedStreams } from '#services/live_streams'
+import { sweepLimitChecks } from '#services/limit_checks'
+import { listNotifications, markRead, PER_PAGE, unreadCount } from '#services/notifications'
+import { resetPassword } from '#services/user_accounts'
+import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
+import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+
+const SUBSCRIBE = '/__transmit/subscribe'
+const UNSUBSCRIBE = '/__transmit/unsubscribe'
+
+/** The HTTP status of a request */
+async function statusOf(response: Promise<Response>) {
+  const { status } = await response
+  return status
+}
+
+async function signedIn(person?: User, extra: Record<string, string> = {}) {
+  const user = person ?? (await createPerson())
+  const visit = browser()
+  await visit('/login')
+  await visit('/login', { email: user.email, password: 'password', ...extra })
+
+  return { visit, user }
+}
+
+/** Food with a limit of ৳100.00 and Groceries under it with ৳50.00 */
+async function limits() {
+  const food = await createCategory({ name: 'Food' })
+  const groceries = await createCategory({ name: 'Groceries', parentId: food.id })
+  await setMonthLimit(food.id, currentMonth(), 100_00)
+  await setMonthLimit(groceries.id, currentMonth(), 50_00)
+  const cash = await createAccount({ type: 'cash' })
+
+  return { food, groceries, cash }
+}
+
+/** Saves an expense and checks it, as the worker does */
+async function spend(user: User, amount: number, category: Category, accountId: number) {
+  const entry = await createEntry(
+    {
+      type: 'expense',
+      fromAccountId: accountId,
+      categoryId: category.id,
+      amount,
+      date: today(),
+      note: null,
+    },
+    user
+  )
+  await sweepLimitChecks()
+
+  return entry
+}
+
+/** An open event stream, read one message at a time */
+async function openStream(visit: Browser, uid: string) {
+  const response = await visit(`/__transmit/events?uid=${uid}`)
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+
+  /** The next message on a channel, or null once the server ends the stream */
+  async function next(): Promise<{ channel: string; payload: any } | null> {
+    while (true) {
+      const found = buffer.match(/data: (.*)\n\n/)
+      if (found) {
+        buffer = buffer.slice(found.index! + found[0].length)
+        return JSON.parse(found[1])
+      }
+
+      // A destroyed connection ends the read with an error
+      const chunk = await reader.read().catch(() => ({ done: true, value: undefined }))
+      if (chunk.done) return null
+      buffer += chunk.value
+    }
+  }
+
+  return { response, next, close: () => reader.cancel().catch(() => {}) }
+}
+
+test.group('Live channel', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  test('every route of it refuses a signed-out request without redirecting', async ({ assert }) => {
+    const visit = browser()
+    await visit('/login')
+
+    const answers = [
+      await visit('/__transmit/events?uid=nobody'),
+      await visit(SUBSCRIBE, { uid: 'nobody', channel: 'alerts' }),
+      await visit(UNSUBSCRIBE, { uid: 'nobody', channel: 'alerts' }),
+      await visit('/notifications/unread'),
+    ]
+
+    assert.deepEqual(
+      answers.map((response) => response.status),
+      [401, 401, 401, 401]
+    )
+    assert.isTrue(transmit.getSubscribersFor('alerts').length === 0)
+  })
+
+  test('its POST routes need the CSRF token', async ({ assert }) => {
+    const { visit } = await signedIn()
+    const stream = await openStream(visit, 'csrf')
+    visit.cookies.delete('XSRF-TOKEN')
+
+    const response = await visit(SUBSCRIBE, { uid: 'csrf', channel: 'alerts' })
+
+    assert.notEqual(response.status, 204)
+    assert.notInclude(transmit.getSubscribersFor('alerts'), 'csrf')
+    await stream.close()
+  })
+
+  test('a signed-in screen receives the alerts of an expense in one message', async ({
+    assert,
+  }) => {
+    const { visit, user } = await signedIn()
+    const { food, groceries, cash } = await limits()
+    const stream = await openStream(visit, 'screen')
+    assert.equal(stream.response.headers.get('content-type'), 'text/event-stream')
+    assert.equal(await statusOf(visit(SUBSCRIBE, { uid: 'screen', channel: 'alerts' })), 204)
+
+    await spend(user, 120_00, groceries, cash.id)
+
+    const message = await stream.next()
+    const [first, second] = await Notification.query().orderBy('id')
+    const shared = {
+      expenseCategoryName: 'Groceries',
+      amount: 120_00,
+      total: 120_00,
+      month: currentMonth(),
+      creatorName: 'Ledger',
+    }
+    assert.deepEqual(message, {
+      channel: 'alerts',
+      payload: {
+        alerts: [
+          {
+            id: first.id,
+            categoryId: groceries.id,
+            categoryName: 'Groceries',
+            limitAmount: 50_00,
+            ...shared,
+          },
+          {
+            id: second.id,
+            categoryId: food.id,
+            categoryName: 'Food',
+            limitAmount: 100_00,
+            ...shared,
+          },
+        ],
+      },
+    })
+    await stream.close()
+  })
+
+  test("logging out ends the person's open streams", async ({ assert }) => {
+    const { visit } = await signedIn()
+    const stream = await openStream(visit, 'leaving')
+
+    await visit('/logout', {})
+
+    assert.isNull(await stream.next())
+    assert.equal(await statusOf(visit('/__transmit/events?uid=leaving')), 401)
+  })
+
+  test('a password reset ends the open streams at the next check', async ({ assert }) => {
+    const { visit, user } = await signedIn()
+    const other = await signedIn()
+    const stream = await openStream(visit, 'reset')
+    const kept = await openStream(other.visit, 'kept')
+    await other.visit(SUBSCRIBE, { uid: 'kept', channel: 'alerts' })
+
+    await resetPassword(user, { password: 'another-one', passwordConfirmation: 'another-one' })
+    await closeOutdatedStreams()
+
+    assert.isNull(await stream.next())
+    transmit.broadcast('alerts', { still: 'here' })
+    assert.deepEqual(await kept.next(), { channel: 'alerts', payload: { still: 'here' } })
+    await kept.close()
+  })
+
+  test('it never signs a person in from "Remember me"', async ({ assert }) => {
+    const { visit } = await signedIn(undefined, { remember: 'on' })
+    const remembered = visit.cookies.get('remember_web')
+    visit.cookies.delete('adonis-session')
+
+    assert.equal(await statusOf(visit('/__transmit/events?uid=idle')), 401)
+    assert.equal(await statusOf(visit('/notifications/unread')), 401)
+    assert.equal(visit.cookies.get('remember_web'), remembered)
+
+    // The next page does
+    assert.equal(await statusOf(visit('/dashboard')), 200)
+  })
+
+  test('its requests leave a waiting flash message for the page', async ({ assert }) => {
+    const { visit } = await signedIn()
+    await visit('/notifications/read', {})
+
+    const stream = await openStream(visit, 'flash')
+    await visit(SUBSCRIBE, { uid: 'flash', channel: 'alerts' })
+    await visit('/notifications/unread')
+
+    const page = await inertiaPage(visit, '/notifications')
+    assert.equal(page.flash?.success, 'All notifications marked as read')
+    await stream.close()
+  })
+})
+
+test.group('Notifications page', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  type Item = { id: number; read: boolean; categoryName: string; categoryId: number | null }
+
+  async function listed(visit: Browser, query = '') {
+    const { props, component } = await inertiaPage(visit, `/notifications${query}`)
+    assert(component === 'notifications/index')
+
+    return {
+      items: props.notifications as Item[],
+      pagination: props.pagination as { page: number; lastPage: number; total: number },
+      unread: props.unreadNotifications as number,
+    }
+  }
+
+  function assert(value: boolean) {
+    if (!value) throw new Error('Not the notifications page')
+  }
+
+  test('needs sign-in', async ({ assert: check }) => {
+    const visit = browser()
+    await visit('/login')
+
+    for (const response of [
+      await visit('/notifications'),
+      await visit('/notifications/read', {}),
+      await visit('/notifications/1/read', {}),
+    ]) {
+      check.equal(response.status, 302)
+      check.equal(response.headers.get('location'), '/login')
+    }
+  })
+
+  test('lists alerts newest first, and marks nothing by being opened', async ({
+    assert: check,
+  }) => {
+    const { visit, user } = await signedIn()
+    const { groceries, cash } = await limits()
+    await spend(user, 50_00, groceries, cash.id)
+    await spend(user, 50_00, groceries, cash.id)
+
+    const first = await listed(visit)
+    const second = await listed(visit)
+
+    check.deepEqual(
+      first.items.map((item) => item.categoryName),
+      ['Food', 'Groceries', 'Groceries']
+    )
+    check.equal(second.unread, 3)
+    check.isTrue(second.items.every((item) => !item.read))
+    const response = await visit('/notifications/unread')
+    check.deepEqual(await response.json(), { unread: 3 })
+  })
+
+  test('one or all are read for one person only', async ({ assert: check }) => {
+    const { visit, user } = await signedIn()
+    const { visit: otherVisit, user: other } = await signedIn()
+    const { groceries, cash } = await limits()
+    await spend(user, 100_00, groceries, cash.id)
+    const { items } = await listed(visit)
+    const [latest] = items
+
+    await visit(`/notifications/${latest.id}/read`, {})
+    const after = await listed(visit)
+    check.deepEqual(
+      after.items.map((item) => item.read),
+      [true, false]
+    )
+    check.equal(after.unread, 1)
+    const theirs = await listed(otherVisit)
+    check.equal(theirs.unread, 2)
+
+    await visit('/notifications/read', {})
+    const done = await listed(visit)
+    check.equal(done.unread, 0)
+    check.equal(await unreadCount(other), 2)
+  })
+
+  test('someone who never got an alert cannot change it', async ({ assert: check }) => {
+    const user = await createPerson()
+    const { groceries, cash } = await limits()
+    await spend(user, 50_00, groceries, cash.id)
+    const { visit, user: newcomer } = await signedIn()
+    const { items } = await listNotifications(user)
+    const [{ notification }] = items
+
+    await visit(`/notifications/${notification.id}/read`, {})
+    await visit('/notifications/read', {})
+    await markRead(newcomer, notification.id)
+
+    const { pagination } = await listed(visit)
+    check.equal(pagination.total, 0)
+    check.equal(await unreadCount(user), 1)
+  })
+
+  test('comes in pages', async ({ assert: check }) => {
+    const { visit, user } = await signedIn()
+    const { groceries, cash } = await limits()
+    await spend(user, 50_00, groceries, cash.id)
+    for (let index = 0; index < PER_PAGE; index++) {
+      await spend(user, 1_00, groceries, cash.id)
+    }
+
+    // Groceries is reached by every expense, Food by none: the total stays under ৳100.00
+    const total = await unreadCount(user)
+    const first = await listed(visit)
+    const last = await listed(visit, '?page=99')
+
+    check.equal(total, PER_PAGE + 1)
+    check.lengthOf(first.items, PER_PAGE)
+    check.deepEqual(last.pagination, { page: 2, lastPage: 2, total })
+    check.lengthOf(last.items, 1)
+  })
+
+  test('keeps an alert whose expense and categories are gone', async ({ assert: check }) => {
+    const { visit, user } = await signedIn()
+    const { food, groceries, cash } = await limits()
+    const entry = await spend(user, 50_00, groceries, cash.id)
+
+    await deleteEntry(entry.id)
+    await Category.query().where('id', groceries.id).delete()
+    await Category.query().where('id', food.id).delete()
+
+    const { items } = await listed(visit)
+    const [item] = items
+    check.equal(item.categoryName, 'Groceries')
+    check.isNull(item.categoryId)
+  })
+})

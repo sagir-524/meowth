@@ -153,6 +153,15 @@ An expense that reaches a limit goes through these steps:
 - `config/queue.ts` uses the main Redis connection and its key prefix. `queue:work` is not registered, because it has no sweep. `@adonisjs/queue` is experimental, so keep its version exact.
 - Tests replace the queue with `queue.fake()` (`tests/bootstrap.ts`), and nothing is dispatched inside a global transaction. Call `runLimitCheck` or `sweepLimitChecks` to do the worker's part.
 
+## Live alerts and notifications
+
+- The worker saves alerts, then `deliverAlerts` (`app/services/alert_delivery.ts`) sends them through each entry of `CHANNELS`. Their words come from `app/services/alert_text.ts`, shared with the browser.
+- Live messages use Transmit over Redis: the worker publishes, the web server holds the streams. ioredis does not prefix pub/sub names, so `config/transmit.ts` puts `REDIS_KEY_PREFIX` in the channel. Import from `@adonisjs/transmit/transports/redis`; `/transports` also loads MQTT, which is not installed. A message published while either side has no Redis is lost; the saved alert is not.
+- `start/transmit.ts` (web and tests only) has the routes, all behind `middleware.liveAuth()` (401, never a redirect). Requests that screens make by themselves must be listed in `isQuietRequest`, which keeps them from saving the session or using "Remember me".
+- Open streams are ended on logout, and within 30 seconds of a password change (`app/services/live_streams.ts`). A session that only expires keeps its open stream.
+- In the browser, `inertia/lib/alerts.ts` holds the one stream and the unread count, started by the app layout. Do not `toast.dismiss()` everything: that would remove alert toasts.
+- The bell is deliberately not in `navItems`, so that it does not take a bottom bar slot.
+
 ## Dashboard and reports
 
 - Figures come from `app/services/reports.ts` (income and expense entries only) and the accounts service. Pages do not add up money; changes between months come from the services too.

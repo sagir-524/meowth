@@ -62,6 +62,7 @@ export default defineConfig({
     () => import('#providers/api_provider'),
     () => import('@adonisjs/limiter/limiter_provider'),
     () => import('@adonisjs/queue/queue_provider'),
+    () => import('@adonisjs/transmit/transmit_provider'),
   ],
 
   /*
@@ -76,6 +77,11 @@ export default defineConfig({
     () => import('#start/routes'),
     () => import('#start/kernel'),
     () => import('#start/validator'),
+    {
+      // Not for ace commands: it connects to Redis, and the worker only needs to publish
+      file: () => import('#start/transmit'),
+      environment: ['web', 'test'],
+    },
   ],
 
   /*

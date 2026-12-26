@@ -9,6 +9,8 @@ import FlashToasts from '~/components/flash_toasts.vue'
 import NavLink from '~/components/nav_link.vue'
 import EntryDialog from '~/components/transactions/entry_dialog.vue'
 import UserMenu from '~/components/user_menu.vue'
+import NotificationBell from '~/components/notification_bell.vue'
+import { useLiveAlerts } from '~/lib/alerts'
 import { Button } from '~/components/ui/button'
 import {
   Sheet,
@@ -38,6 +40,8 @@ const rightItems = visible.slice(half)
 
 /** Without an "Add" button the groups dissolve, so all slots share the width. */
 const slotGroup = addAction ? 'flex min-w-0 flex-1' : 'contents'
+
+useLiveAlerts()
 
 const page = usePage()
 const moreOpen = ref(false)
@@ -97,7 +101,8 @@ const tabIcon =
       </NavLink>
     </nav>
 
-    <div class="flex justify-center">
+    <div class="flex flex-col items-center gap-1">
+      <NotificationBell expanded />
       <UserMenu expanded />
     </div>
   </aside>
@@ -112,7 +117,10 @@ const tabIcon =
         class="flex h-14 items-center justify-between pr-[calc(0.75rem+env(safe-area-inset-right))] pl-[calc(0.75rem+env(safe-area-inset-left))]"
       >
         <Logo />
-        <UserMenu />
+        <div class="flex items-center gap-1">
+          <NotificationBell />
+          <UserMenu />
+        </div>
       </div>
     </header>
 
