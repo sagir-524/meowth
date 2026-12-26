@@ -13,6 +13,7 @@ npm install
 cp .env.example .env && node ace generate:key
 npm run services:up
 node ace migration:run
+node ace user:create
 npm run dev
 ```
 
@@ -32,6 +33,20 @@ PostgreSQL and Redis run in Docker (`compose.yaml`) on `127.0.0.1:5433` and `127
 - `node ace make:<controller|model|migration|validator|...>` for scaffolding
 
 Test suites (defined in `adonisrc.ts`): `tests/unit/`, `tests/functional/`, `tests/browser/` with `*.spec.ts` files. The runner migrates the DB in setup and starts the HTTP server for functional/browser suites. `.env.test` overrides env for tests, and `tests/suite_env.ts` gives each suite its own database (`meowth_test_<suite>`), ports and Redis key prefix. A run without exactly one suite name uses the functional suite's. Tests use the in-memory session store.
+
+## Accounts and sign-in
+
+There is no public sign-up. Accounts are managed on the server, and passwords are only typed at hidden prompts (never add them as arguments or flags):
+
+- `node ace user:create` — prompts for full name, email and password
+- `node ace user:reset-password` — prompts for the email and a new password, and signs that person out everywhere
+- In a production build, run them from `build/` as `node ace.js user:create`, with the same environment variables as the server
+
+The logic is in `app/services/user_accounts.ts`. Emails are stored in lower case. Passwords are 8 to 32 characters with no space at either end (the web forms trim input).
+
+**Remember me** uses the session guard's tokens (`remember_me_tokens` table, 30 days). Logging out deletes that device's token. A password reset deletes all of the person's tokens and destroys their sessions, which are found by session tag: **any new way of signing someone in must call `session.tag(String(user.id))`**, as `session_controller.ts` and `silent_auth_middleware.ts` do.
+
+**Rate limiting** (`@adonisjs/limiter`, `app/services/login_throttle.ts`): only failed logins count, 5 per 15 minutes per email and address and 20 per address. `LIMITER_STORE` is `redis`, or `memory` in tests. The address comes from `request.ip()`, so behind a proxy that is not on the same machine set `http.trustProxy` in `config/app.ts`.
 
 ## UI
 
@@ -54,7 +69,7 @@ The theme preference (`light`, `dark` or `system`, the default) is in the `app_t
 - `.adonisjs/server/pages.d.ts`, `.adonisjs/client/*` — typed Inertia page names, shared props (`Data.SharedProps`) and the Tuyau route registry.
 - `database/schema.ts` — Lucid schema classes (e.g. `UserSchema`) generated from the migrated DB. Models extend these instead of declaring columns themselves (`app/models/user.ts` does `compose(UserSchema, withAuthFinder(hash))`). To change columns: write a migration, run `migration:run`, and the schema class updates. Column-type overrides go in `database/schema_rules.ts`.
 
-**Request flow.** `start/kernel.ts` registers server middleware (static, cors, vite, inertia) and router middleware (bodyparser, session, shield/CSRF, auth init, `silent_auth`), plus named `auth`/`guest` middleware. `start/routes.ts` groups guest-only routes (signup/login) and auth-only routes (dashboard/logout); `/` only redirects. Routes get names automatically from controller + method (e.g. `session.store`, `new_account.create`).
+**Request flow.** `start/kernel.ts` registers server middleware (static, cors, vite, inertia) and router middleware (bodyparser, session, shield/CSRF, auth init, `silent_auth`), plus named `auth`/`guest` middleware. `start/routes.ts` groups guest-only routes (login) and auth-only routes (dashboard/logout); `/` only redirects. Routes get names automatically from controller + method (e.g. `session.store`, `session.destroy`).
 
 **Inertia bridge.**
 - Controllers return `inertia.render('<page path>', props)`; pages live in `inertia/pages/**` and are resolved by path (`auth/login` → `inertia/pages/auth/login.vue`).

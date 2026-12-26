@@ -19,6 +19,18 @@ export const http = defineConfig({
   allowMethodSpoofing: false,
 
   /**
+   * Which proxies may set the client's address through "X-Forwarded-For".
+   * The login rate limit is keyed on that address.
+   *
+   * The default trusts only a proxy on the same machine. A proxy reaching the
+   * app from elsewhere (such as another container) must be listed here by its
+   * address or subnet, for example 'loopback,172.18.0.0/16'. Otherwise
+   * everybody shares the proxy's address. Never use "true": clients could
+   * then fake their address.
+   */
+  trustProxy: 'loopback',
+
+  /**
    * Enabling async local storage will let you access HTTP context
    * from anywhere inside your application.
    */

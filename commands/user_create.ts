@@ -1,0 +1,31 @@
+import { BaseCommand } from '@adonisjs/core/ace'
+import type { CommandOptions } from '@adonisjs/core/types/ace'
+import { errors } from '@vinejs/vine'
+
+export default class UserCreate extends BaseCommand {
+  static commandName = 'user:create'
+  static description = 'Create an account for a family member'
+  static options: CommandOptions = { startApp: true }
+
+  async run() {
+    // Imported here because models and services need the booted app
+    const { createUser } = await import('#services/user_accounts')
+
+    // Passwords are only ever read from hidden prompts, never from arguments
+    const data = {
+      fullName: await this.prompt.ask('Full name'),
+      email: await this.prompt.ask('Email'),
+      password: await this.prompt.secure('Password'),
+      passwordConfirmation: await this.prompt.secure('Confirm password'),
+    }
+
+    try {
+      const user = await createUser(data)
+      this.logger.success(`Created the account ${user.email}`)
+    } catch (error) {
+      if (!(error instanceof errors.E_VALIDATION_ERROR)) throw error
+      for (const { message } of error.messages) this.logger.error(message)
+      this.exitCode = 1
+    }
+  }
+}

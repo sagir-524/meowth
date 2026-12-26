@@ -11,6 +11,15 @@ export default class SilentAuthMiddleware {
   async handle(ctx: HttpContext, next: NextFn) {
     await ctx.auth.check()
 
+    /**
+     * A "Remember me" cookie just started a new session. Tag it, so that a
+     * password reset can end it.
+     */
+    const guard = ctx.auth.use('web')
+    if (guard.viaRemember && guard.user) {
+      await ctx.session.tag(String(guard.user.id))
+    }
+
     return next()
   }
 }

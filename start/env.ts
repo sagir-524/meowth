@@ -39,4 +39,7 @@ export default await Env.create(new URL('../', import.meta.url), {
   REDIS_PORT: Env.schema.number(),
   REDIS_PASSWORD: Env.schema.secret.optional(),
   REDIS_KEY_PREFIX: Env.schema.string(),
+
+  // Rate limiting
+  LIMITER_STORE: Env.schema.enum(['redis', 'memory'] as const),
 })

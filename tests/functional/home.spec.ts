@@ -1,41 +1,7 @@
-import env from '#start/env'
 import User from '#models/user'
 import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
-
-const baseUrl = () => `http://${env.get('HOST')}:${env.get('PORT')}`
-
-/**
- * A minimal cookie jar around "fetch", which does not keep cookies by itself.
- */
-function browser() {
-  const cookies = new Map<string, string>()
-
-  return async function visit(path: string, body?: Record<string, string>) {
-    const headers: Record<string, string> = {
-      cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; '),
-    }
-    if (body) {
-      headers['content-type'] = 'application/json'
-      headers['x-xsrf-token'] = decodeURIComponent(cookies.get('XSRF-TOKEN') ?? '')
-    }
-
-    const response = await fetch(`${baseUrl()}${path}`, {
-      method: body ? 'POST' : 'GET',
-      redirect: 'manual',
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
-    })
-
-    for (const cookie of response.headers.getSetCookie()) {
-      const [pair] = cookie.split(';')
-      const separator = pair.indexOf('=')
-      cookies.set(pair.slice(0, separator), pair.slice(separator + 1))
-    }
-
-    return response
-  }
-}
+import { browser } from '#tests/helpers/browser'
 
 function assertRedirect(assert: Assert, response: Response, to: string) {
   assert.equal(response.status, 302)

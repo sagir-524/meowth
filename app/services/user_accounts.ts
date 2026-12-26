@@ -1,0 +1,57 @@
+import User from '#models/user'
+import app from '@adonisjs/core/services/app'
+import db from '@adonisjs/lucid/services/db'
+import { SessionCollection } from '@adonisjs/session'
+import { createUserValidator, emailValidator, newPasswordValidator } from '#validators/user'
+
+/**
+ * Account management used by the "user:*" ace commands. There is no public
+ * sign-up.
+ */
+
+export async function createUser(data: {
+  fullName: string
+  email: string
+  password: string
+  passwordConfirmation: string
+}) {
+  const { fullName, email, password } = await createUserValidator.validate(data)
+
+  return User.create({ fullName, email, password })
+}
+
+export async function findUserByEmail(value: string) {
+  const { email } = await emailValidator.validate({ email: value })
+
+  return User.findBy('email', email)
+}
+
+/**
+ * Sets a new password and signs the person out everywhere.
+ */
+export async function resetPassword(
+  user: User,
+  data: { password: string; passwordConfirmation: string }
+) {
+  const { password } = await newPasswordValidator.validate(data)
+
+  await db.transaction(async (trx) => {
+    user.useTransaction(trx)
+    user.password = password
+    await user.save()
+    await trx.from('remember_me_tokens').where('tokenable_id', user.id).delete()
+  })
+
+  await endSessions(user)
+}
+
+/**
+ * Destroys every session tagged with the user. Sessions are tagged at sign-in.
+ */
+async function endSessions(user: User) {
+  const sessions = await app.container.make(SessionCollection)
+
+  for (const session of await sessions.tagged(String(user.id))) {
+    await sessions.destroy(session.id)
+  }
+}
