@@ -140,3 +140,185 @@ Models: **Haiku** for repetitive work with a pattern to copy, **Sonnet** for nor
 - If a cash count finds *more* than expected, the extra is recorded as income under Unrecorded cash. The original plan covers only shortfalls.
 - Reminders go out at 08:00 Bangladesh time, 3 days before and on the due date.
 - The existing `tmp/db.sqlite3` is left alone, and its data is not moved to PostgreSQL.
+
+# Part 2: open the app to the public
+
+The rules are under "Households and permissions" in `docs/PLAN.md`. Steps 1 to 5 here are separate from the steps of part 1.
+
+**The user's decisions**
+- A person can belong to several households. Inviting an existing member of *this* household is an error.
+- Accounts belong to the person, work in all their households, and have one real balance.
+- Three separate switches per member and account: see balance, add expenses, manage.
+- A contribution belongs to the owner of the account that paid.
+- Members see every expense of their household. Income and transfers on accounts they cannot view are hidden.
+- Email goes out by SMTP, with `@adonisjs/mail`. Approving this plan approves that package, `nodemailer` and a Mailpit container.
+- Accepting or declining an invitation, and inviting someone who is registered, sends in-app, live and push notifications.
+
+## How the lead runs this
+
+1. Work on the branch `households`. Run tasks in order, **one subagent at a time**: they share the working tree, the test databases and `database/schema.ts`.
+2. Start each with the Agent tool, `subagent_type: general-purpose` and the `model` in the table. Tell it to read "Households and permissions" in `docs/PLAN.md`, the code rules and its own task here, `CLAUDE.md`, and the files named. Add: do not commit, do not start other agents, do not touch later tasks, and report what was changed, tested and left open.
+3. **Validate it yourself, not from the report:**
+   - read the full diff, looking for queries without a household or access check
+   - `npm run lint`, `npm run typecheck`, then unit, functional and browser tests
+   - every "Done when" point of the task
+   - for screens: Playwright at 375, 768 and 1280 px, light and dark, no console errors or sideways scrolling
+   - for money: a small scenario worked out by hand
+4. If something fails, send the specific failures to the same agent (SendMessage). After two failed attempts, use a stronger model or fix it yourself.
+5. Make one local commit per validated task. Push nothing. Tick the task in `docs/TASKS.md`.
+6. Continue without pausing, with a short update after each step. Stop only for a decision these rules do not cover.
+
+The app must not be opened to the public before task 5.2 is done.
+
+## Code rules for every task
+
+- Every service read and write of household data takes a required `member: { id, householdId }`. An id from another household gives a 404 on pages, or the service's own "does not exist" error.
+- Change the database only with new migrations, and keep `down()` working: the test run rolls back.
+- Private figures are left out of the response, never only hidden on screen.
+- Lock order stays: entry, scheduled item or loan, accounts by id, category. Check permissions after the account lock.
+- Each task leaves all tests passing, adds its own, and updates the parts of `CLAUDE.md` it makes wrong.
+
+## Tasks
+
+**Haiku** follows a pattern that exists, **Sonnet** does normal features, **Opus** does work where a subtle mistake leaks data or corrupts money.
+
+| # | Task | Model | Done |
+| --- | --- | --- | --- |
+| 1.1 | Branch and docs | Lead | Yes |
+| 1.2 | Households, members, switching | Opus |  |
+| 1.3 | Categories and limits per household | Sonnet |  |
+| 1.4 | Entries, balances and reports per household | Opus |  |
+| 1.5 | Scheduled costs and loans per household | Opus |  |
+| 1.6 | Personal savings and Safe to spend | Sonnet |  |
+| 1.7 | Alerts, reminders and push per recipient | Opus |  |
+| 1.8 | Isolation test over every route | Opus |  |
+| 2.1 | Email, registration, verification | Opus |  |
+| 2.2 | Forgotten password | Sonnet |  |
+| 2.3 | Invitations | Opus |  |
+| 2.4 | Invitation notifications | Opus |  |
+| 3.1 | Permissions on writes | Opus |  |
+| 3.2 | Privacy on reads | Opus |  |
+| 3.3 | Access dialog and private balances on screen | Sonnet |  |
+| 4.1 | Household or personal: data and services | Sonnet |  |
+| 4.2 | Household or personal: forms and list | Sonnet |  |
+| 4.3 | "Who paid" on reports and dashboard | Haiku |  |
+| 5.1 | README, Docker and configuration check | Haiku |  |
+| 5.2 | Final security and money pass | Lead |  |
+
+### Step 1: Households and isolation
+
+**1.1 Branch and docs.** Create the branch. Put these rules in `docs/PLAN.md`, and this task list and working method in `docs/TASKS.md`. Correct the "Family budgeting app" rules in `CLAUDE.md`.
+
+**1.2 Households, members, switching**
+- Tables `households` (name, `owner_id`) and `household_members` (unique household and user). `users.current_household_id` must be one of the person's households.
+- Existing users all join one household named "Home", owned by the first user. With no users, create none.
+- `app/services/households.ts`: `createHousehold`, `joinHousehold`, `switchHousehold`, `householdsOf`. A person's first household gives them a cash account through `createCashAccountFor`, which moves out of `createUser`.
+- `household` middleware puts the member on the context and sends people without a household to a "create household" page. Notifications, push, live routes and logout stay outside it.
+- Requests that write carry the household their page was opened in. If it is no longer the current one, refuse and ask to reload.
+- Switcher in the sidebar and phone top bar (`inertia/layouts/app.vue`). `user:create` makes a user without a household; the seeder puts its people in one. Test helpers in `tests/helpers/` get a default household.
+- *Done when:* a person can create two households and switch, a form from a tab with the old household is refused, and the migration works with zero and with two users.
+
+**1.3 Categories and limits per household**
+- `household_id` on `categories`, with names and `system_key` unique per household. `category_limits` and `budgets` inherit it.
+- Built-in categories are created by `createHousehold`. Existing ones go to "Home", or are removed if there are no users.
+- `member` in `categories.ts` and `budgets.ts`, and in the ledger's category checks and `countCash`. The starter set's lock and check become per household.
+- *Done when:* two households can use the same category names and limits without affecting each other.
+
+**1.4 Entries, balances and reports per household**
+- `household_id`, `from_owner_id` and `to_owner_id` on `transactions`. Composite foreign keys: category and creator belong to the household, each owner matches the account and is a member. An account's owner never changes.
+- Account names become unique per owner. `accounts` gets no household.
+- `member` in `ledger.ts`, `transactions.ts`, `accounts.ts`, `reports.ts`, `attachments.ts` and `entryFormOptions`. Accounts of a household are those its members own. `balances.ts` keeps summing every entry of an account.
+- Pickers show the owner's name beside the account, since names can repeat.
+- *Done when:* one account used in two households has one correct balance, each household reports only its own entries, attachments of another household give a 404, and PostgreSQL itself refuses links between households.
+
+**1.5 Scheduled costs and loans per household**
+- `household_id` on `scheduled_items` and `loans`, with the same kind of composite keys, also from `transactions` to `loans`. Keep deleting an account clearing it from scheduled costs.
+- `member` in `scheduled_items.ts`, `scheduled_payments.ts`, `loans.ts`, `card_bills.ts` and `upcoming.ts`.
+- *Done when:* paying a cost and repaying a loan work only in their own household.
+
+**1.6 Personal savings and Safe to spend**
+- `savings_targets` belongs to a person; the existing target goes to the first user. `safe_to_spend.ts`, the savings part of `budgets.ts`, and their screens follow the rule above and say that they cover your own accounts.
+- *Done when:* Safe to spend is the same in both households of one person, checked by hand.
+
+**1.7 Alerts, reminders and push per recipient**
+- `notifications.household_id`, null for card reminders. `saveAlert` takes its recipients.
+- **Fix `queuePushes` in `push_delivery.ts`: it now queues every alert for every subscribed device.** Use only the recipients' devices.
+- One live channel per user instead of `alerts`: `alert_text.ts`, `alert_delivery.ts`, `start/transmit.ts`, `inertia/lib/alerts.ts`. Nobody may listen to another person's.
+- `limit_checks.ts` takes the household from the entry. `reminders.ts` runs costs per household and cards once, with `reminder_days` to match, so one failure does not stop the others.
+- A notification's link opens its household first.
+- *Done when:* with the worker running, an alert reaches every member and no one else, in the app, live and in queued pushes.
+
+**1.8 Isolation test over every route**
+- A functional test with two separate households. It reads the route list and calls each signed-in route with the other household's ids, expecting a refusal and no change. A route without a case fails the test, so later tasks must add theirs.
+- *Done when:* it passes, and removing one household check from a service makes it fail.
+
+### Step 2: Registration, email and invitations
+
+**2.1 Email, registration, verification**
+- `@adonisjs/mail` over SMTP. Mailpit in `compose.yaml` on free loopback ports. `SMTP_*` and `MAIL_FROM_*` in `start/env.ts` and `.env.example`. Tests use the package's fake.
+- `users.email_verified_at` (existing users are verified) and `email_tokens`. Store only token hashes and add them to `SECRET` in `query_log.ts`. Tokens go in the query string, which production logs omit. Links open a page with a button, so that mail scanners cannot use them up.
+- Register and verify pages. An unverified person can only verify, resend or log out.
+- One sign-in helper from `session_controller.ts` (login, `session.tag`, `recogniseDevice`), used by registration too. Rate limits as in `login_throttle.ts`.
+- *Done when:* a new person registers, verifies through Mailpit and creates a household, and used or expired links are refused.
+
+**2.2 Forgotten password**
+- Forgot and reset pages with `email_tokens` and the existing `resetPassword`. The answer and its timing are the same whether or not the email exists. Rate limited.
+- *Done when:* a reset signs the person out everywhere and the link works once.
+
+**2.3 Invitations**
+- `invitations`: household, email, token hash, inviter, expiry, and accepted, declined or cancelled. One open invitation per household and email.
+- `/household` page: members, invitations with their status, invite, resend, cancel, with an entry in `navItems`. Errors: "This person is already in this household" and "already invited", with resend. Otherwise the message is the same whether or not the email has an account.
+- Accept or decline from the email link and from the setup page. Signing in or registering first returns to the invitation. Registering through the link verifies the email. Accepting opens the household.
+- The row is locked, so it gets one answer. Repeating it changes nothing; a different answer is refused. A declined person can be invited again.
+- *Done when:* tests cover: already a member, member of another household (allowed), expired, cancelled, used, wrong email, unverified email, and accept and decline at once.
+
+**2.4 Invitation notifications**
+- Kinds `invited`, `invite_accepted` and `invite_declined` with `invitation_id` and copied names: the shape check on `notifications`, `schema_rules.ts`, the `AlertMessage` union and wording in `alert_text.ts`, the list and toasts.
+- `saveAlert` in the transaction that creates or answers the invitation; `deliverAlerts` after the commit, not waited for. Verifying an email notifies about its open invitations.
+- `deliverAlerts` now also runs in the web server, so prove that a live message from there arrives exactly once.
+- Accept and decline buttons in the list; an answered, cancelled or expired invitation shows its status instead. Pushes are dropped once it is answered, cancelled or expired. Pushes about answers expire after 24 hours. Resending adds no second notification.
+- *Done when:* every row of the notification table holds, for the saved notification and the queued push, and in two browsers both the invitation and its answer appear without a reload, also for someone without a household.
+
+### Step 3: Account permissions and privacy
+
+**3.1 Permissions on writes**
+- `account_permissions` (account, household, user, `can_view`, `can_spend`, `can_manage`). No row means no access. Existing accounts start private.
+- `app/services/account_access.ts` is the only place that decides. Changing access locks the account `for update`.
+- Enforce it in the ledger (`checkAccounts`, `updateEntry`, `deleteEntry`, `countCash`), loan and scheduled cost writes, and `lockOwnAccount`.
+- *Done when:* tests cover all eight switch combinations against each action, and access removed during a write is respected.
+
+**3.2 Privacy on reads**
+- Apply the visibility rules in `entriesQuery`, `listEntries` and its totals, `openAttachment`, `reports.ts`, `cardBills`, `upcoming`, `loans.ts`, `accountOverview` and `archivedBalanceWarnings`, and to recipients of card reminders.
+- `AccountTransformer` leaves out balance, card, opening balance and credit limit. "Other household" rows come from their own query that selects only date, direction and amount.
+- *Done when:* a test searches the page data of every screen, flash messages and error texts for a private balance, income and transfer, and finds none.
+
+**3.3 Access dialog and private balances on screen**
+- "Access" dialog on `accounts/index.vue` with three switches per member of the open household. "Private" instead of a hidden balance. Expense forms offer only accounts you may use; transfer targets offer all. Entries you cannot change open read-only. Reports say when accounts are hidden.
+- *Done when:* two people in two browsers see exactly what each combination allows.
+
+### Step 4: Household or personal, and contributions
+
+**4.1 Data and services**
+- `personal_for_id` on `transactions` and `scheduled_items`: null means household, otherwise a member of it. Only on expenses. Paying a scheduled cost copies it. Cash count shortfalls are household costs.
+- `contributions(member, month)` in `reports.ts`, by `from_owner_id`: per member, household and personal costs paid, their total, and personal costs spent on them. Members with nothing are included.
+- *Done when:* the totals equal the household's expense for the month, checked by hand, including a payment from someone else's account.
+
+**4.2 Forms and list**
+- Household / Personal choice with a member picker in `entry_form.vue` and the scheduled cost form. A label in the list and a filter kept in the URL (`readFilters`).
+- *Done when:* adding, editing and filtering both kinds works on a phone and a desktop.
+
+**4.3 "Who paid"**
+- A section on `/reports` with a chart and a table of the same figures, and a short version on the dashboard. Copy the pattern of `category_chart.vue` and `category_table.vue`. No adding up in pages.
+- *Done when:* the figures equal those of `contributions`.
+
+### Step 5: Finish
+
+**5.1 README, Docker and configuration.** New environment variables, SMTP in production, `.dockerignore` if needed. *Done when:* the image builds and starts web and worker against a test database.
+
+**5.2 Final pass (lead).** Run `/security-review` on the branch. Run the migrations on a scratch copy of a database with two users and entries, and compare balances before and after. Go through the whole flow in two browsers with Mailpit and the worker: register, verify, invite, accept, decline, second household, share an account, household and personal costs, transfer between members, limit alert.
+
+## Not included
+
+- Leaving or deleting a household, removing a member, and passing on ownership. This is the most likely follow-up.
+- Hiding an account's name from one household, and moving an entry between households.
+- Captcha, deleting a user account, terms and privacy pages, and deployment.

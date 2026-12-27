@@ -3,7 +3,7 @@
 
 ## Goals
 
-The app gives a household of two or three people one place to see where money goes and how much can be saved.
+The app gives each household one place to see where money goes and how much can be saved.
 
 1. Record earnings and spending quickly, ideally from a phone.
 2. Group spending by category and compare it month to month.
@@ -12,7 +12,7 @@ The app gives a household of two or three people one place to see where money go
 5. Track money lent to others and money borrowed, until it is settled.
 6. Work well on phones, tablets and desktops through a responsive, English-only interface.
 
-The first version leaves out multiple currencies, bank or bKash syncing, investment tracking, public sign-up, offline entry and other languages.
+The first version leaves out multiple currencies, bank or bKash syncing, investment tracking, offline entry and other languages.
 
 ## Features and money rules
 
@@ -20,11 +20,11 @@ Seven features cover the goals, and a few accounting rules keep their totals hon
 
 | Feature | What you can do |
 | --- | --- |
-| Accounts | Keep balances for bank, mobile wallets and each person’s cash, and amounts owed on credit cards. Everyone sees every account, but only its owner changes it |
+| Accounts | Keep balances for bank, mobile wallets and each person’s cash, and amounts owed on credit cards. Balances are private to the owner, who can give other members access |
 | Transactions | Log income and expenses with amount, date, category, account, note and optional images or documents |
 | Categories | Create your own, with subcategories such as Food → Groceries |
 | Budgets and savings | Set a default monthly limit per category, change it for any month, and see spent, remaining and saved |
-| Limit alerts | Notify everyone, in the app and by web push, for each expense in a category at or over its limit |
+| Limit alerts | Notify every member of the household, in the app and by web push, for each expense in a category at or over its limit |
 | Scheduled costs | Add rent, bills and subscriptions, then mark each one paid |
 | Loans | Record who, how much, which direction, repayments and due date |
 
@@ -56,12 +56,12 @@ Cash and credit cards are accounts of their own, so money moving between them is
 
 ## Limit alerts
 
-A limit warns but never blocks: expenses can still be logged, and each one at or over the limit notifies everyone.
+A limit warns but never blocks: expenses can still be logged, and each one at or over the limit notifies the whole household.
 
 1. Each expense category has a default limit that applies every month unless you override it.
 2. An expense in a subcategory counts toward its own limit and its parent’s. Each limit alerts separately.
 3. Adding or editing an expense queues a check of that month’s total for its category.
-4. If an added or increased expense leaves the total at or over the limit, all users are notified, including the one who logged it.
+4. If an added or increased expense leaves the total at or over the limit, all members of the household are notified, including the one who logged it.
 5. The alert is saved, shown on open screens and sent by web push to every subscribed device, even with the app closed.
 
 Each person allows notifications once on each device. On iPhone and iPad (iOS 16.4 or later), the app must first be added to the Home Screen.
@@ -72,15 +72,15 @@ Any log entry, including a loan repayment, can carry images or documents, and no
 
 - A phone user can take a photo of a receipt or choose a file.
 - Files are stored in a folder set by an environment variable, on a persistent volume in production, with their details in PostgreSQL.
-- Only signed-in users can open them.
+- Only signed-in people who can see the entry can open them.
 - Proposed limits: images and PDF or office documents, up to 10 MB each.
 
 ## Login and security
 
-Family members sign in with email and password, using server sessions stored in Redis.
+People sign in with email and password, using server sessions stored in Redis.
 
-- There is no public sign-up, so the starter kit’s signup page is removed.
-- Accounts are created, and passwords reset, with a command run on the server.
+- Anyone can register. An email address must be verified before it can be used to create or join a household.
+- A forgotten password is reset by email, or with a command run on the server.
 - Passwords are stored only as hashes. The session cookie is secure and HTTP-only.
 - Forms have CSRF protection, repeated failed logins are limited, and “Remember me” is available.
 - Attachments and the live alert channel require a signed-in user.
@@ -94,7 +94,7 @@ Money calculations sit in services, so every screen gets the same figures.
 
 | Data | Holds |
 | --- | --- |
-| Users | Family members and their logins, all with equal access except to each other’s accounts |
+| Users | People and their logins |
 | Accounts | Owner, name, type, opening balance. Cards also have a limit, statement date and due date |
 | Categories | Name, income or expense, parent, default limit |
 | Transactions | Amount, date, type, account, category, who entered it |
@@ -105,7 +105,7 @@ Money calculations sit in services, so every screen gets the same figures.
 | Notifications | Expense, category, month, total, limit, who has read it |
 | Push subscriptions | User and the address of each subscribed device |
 
-The household shares these records. Amounts are stored as whole paisa to avoid rounding errors.
+Members of a household share its records, within the rules under Households and permissions. Amounts are stored as whole paisa to avoid rounding errors.
 
 ## Development and Docker
 
@@ -134,6 +134,39 @@ Build in seven steps, so the family can start logging real entries after the sec
 
 Before relying on it, test the balance, limit, loan and credit card calculations.
 
+## Households and permissions
+
+**What belongs where**
+
+| Person | Household |
+| --- | --- |
+| Accounts, savings target, Safe to spend | Categories, limits, entries, scheduled costs, loans, reports, contributions |
+
+**Permissions** (given per household; the owner always has all three; only the owner deletes the account or changes access)
+
+| Switch | Allows |
+| --- | --- |
+| See balance | Balance, card debt, and the account's income, transfers and loan entries |
+| Add expenses | Recording expenses and income on it, and transfers or loan money out of it |
+| Manage | Edit, archive, restore. Without "See balance", the opening balance is hidden and left unchanged, and cash count is refused, because both reveal the balance |
+
+- **Transfers** need rights on the account the money leaves. They can go to any active account of a member. So members see the names and owners of all accounts, but not balances.
+- **Changing or deleting an entry** needs "Add expenses" on the account the money left, or on the receiving account if it is income. Moving an entry needs it on the old and the new account.
+- **Visible entries in a household:** all its expenses, its entries on accounts you can view, and entries you recorded.
+- **Entries from other households:** the entry list filtered by an account you can view also shows them as "Other household", with only date, direction and amount. If you belong to that household too, you see its name.
+- **Safe to spend and savings are personal.** They cover your own accounts in all households: your money, minus your card debt, your savings target, and unpaid scheduled costs that are set to your accounts or that you added without an account.
+- **Household reports:** net covers only accounts you can view, for income and expenses alike, and says so when some are hidden.
+- **Loans** are visible to whoever added them and to members who can view an account they used. A loan from before the app: only the person who added it.
+- **Alerts:** limit alerts and scheduled costs go to that household's members. Card reminders go once to each person who can view the card. Alerts name their household if you have several.
+- **Personal costs** still count in category limits and total spending. "Household" is preselected. Personal needs a member, who may differ from the payer.
+- **Invitations:** only the household's creator invites. They last 7 days, and only the invited, verified email can answer.
+
+| When | Notified in the app, live and by push | Also by email |
+| --- | --- | --- |
+| Someone with a verified account is invited | The invited person, who can accept or decline there | Yes |
+| Someone without a verified account is invited | Nobody until they verify that email, then as above | Yes |
+| The invitation is accepted or declined | The person who sent it | No |
+
 ## Assumptions
 
-The household shares one budget in BDT, and every member can see everything through their own login. They can change everything too, except the accounts of others: only the owner can edit, archive, restore, delete or cash count an account. Anyone can still record entries on any account.
+Amounts are in BDT. The seven build steps above are done. Opening the app to the public is part 2 of docs/TASKS.md.
