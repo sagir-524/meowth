@@ -32,7 +32,7 @@ export class Id {
 
 export const id = (name: keyof Ids, write?: (id: number) => string) => new Id(name, write)
 
-type Value = string | boolean | Id | Id[] | Record<string, string>
+type Value = string | boolean | Id | Id[] | { [key: string]: Value } | { [key: string]: Value }[]
 
 export type Case = {
   /** A value for every parameter in the path */
@@ -55,7 +55,7 @@ export type ServiceCall = (ids: Ids, member: Member) => Promise<unknown>
 
 type Whose = 'own' | 'theirs' | 'missing'
 
-/** The place of an id in a request, such as "body.accountId" */
+/** The place of an id in a request, such as "body.accountId" or "body.people.userId" */
 type Place = string
 
 const UUID = /[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/g
@@ -558,14 +558,20 @@ function textsOnlyIn(rows: Stored[], others: Stored[]) {
   return new Set(texts)
 }
 
-/** Every place in a case that takes an id */
+/** Every place in a case that takes an id, also in the objects of a list */
 function placesOf({ path = {}, query = {}, body = {} }: Case): Place[] {
-  const taking = (part: string, values: Record<string, Value>) =>
-    Object.entries(values)
-      .filter(([, value]) => value instanceof Id || Array.isArray(value))
-      .map(([key]) => `${part}.${key}`)
+  const taking = (place: Place, value: Value): Place[] => {
+    if (value instanceof Id) return [place]
+    if (Array.isArray(value)) {
+      return value.flatMap((item) => (item instanceof Id ? [place] : taking(place, item)))
+    }
+    if (typeof value !== 'object') return []
 
-  return [...taking('path', path), ...taking('query', query), ...taking('body', body)]
+    return Object.entries(value).flatMap(([key, item]) => taking(`${place}.${key}`, item))
+  }
+
+  const places = [...taking('path', path), ...taking('query', query), ...taking('body', body)]
+  return [...new Set(places)]
 }
 
 /** The request of a case, with one's own ids but for these places */
@@ -585,12 +591,20 @@ function resolve(
     if (from !== 'own') sent.set(number, `#${value.name}`)
     return value.write(number)
   }
+  const written = (value: Value, place: Place): unknown => {
+    if (value instanceof Id) return write(value, place)
+    if (Array.isArray(value)) return value.map((item) => written(item, place))
+    if (typeof value !== 'object') return value
+
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, written(item, `${place}.${key}`)])
+    )
+  }
   const fill = (part: string, values: Record<string, Value>) =>
-    Object.entries(values).map(([key, value]): [string, unknown] => {
-      const place = `${part}.${key}`
-      if (value instanceof Id) return [key, write(value, place)]
-      return [key, Array.isArray(value) ? value.map((item) => write(item, place)) : value]
-    })
+    Object.entries(values).map(([key, value]): [string, unknown] => [
+      key,
+      written(value, `${part}.${key}`),
+    ])
 
   let url = pattern
   for (const [name, value] of fill('path', path)) url = url.replace(`:${name}`, String(value))
@@ -707,7 +721,7 @@ export async function problemsOf(
 ): Promise<string[]> {
   const [method, pattern] = route.split(' ')
   const problems: string[] = []
-  const covered = new Set(cases.flatMap(placesOf).map((place) => place.split('.')[1]))
+  const covered = new Set(cases.flatMap(placesOf).map((place) => place.split('.').at(-1)!))
 
   const fields = await watchingValidators(async () => {
     for (const [index, one] of cases.entries()) {

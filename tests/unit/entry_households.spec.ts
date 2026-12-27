@@ -538,13 +538,17 @@ test.group('Entries of two households', (group) => {
 
     const { accounts } = await entryFormOptions(home)
     assert.deepEqual(accounts, [
-      { id: bank.id, name: 'City Bank', type: 'bank', userId: person.id, owner: 'Sagir' },
+      {
+        ...{ id: bank.id, name: 'City Bank', type: 'bank', userId: person.id, owner: 'Sagir' },
+        canSpend: true,
+      },
       {
         id: same.id,
         name: 'City Bank',
         type: 'bank',
         userId: nameless.id,
         owner: 'shanta@example.com',
+        canSpend: false,
       },
     ])
     await same.merge({ archivedAt: same.createdAt, openingBalance: 100 }).save()

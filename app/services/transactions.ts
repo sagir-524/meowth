@@ -4,6 +4,7 @@ import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import {
   accessTo,
+  accountsToChoose,
   onlyVisibleEntries,
   onlyVisibleLoans,
   viewableAccountIds,
@@ -268,6 +269,8 @@ export type EntryFormOptions = {
     /** Two people can use the same name, so the owner is shown beside it */
     userId: number
     owner: string
+    /** Whether the person can add expenses to it, which others' accounts need leave for */
+    canSpend: boolean
   }[]
   /** Active categories, by name */
   categories: {
@@ -286,15 +289,10 @@ export type EntryFormOptions = {
  * What the entry form offers. It is sent with every page, so it takes two light
  * queries and reads no balances.
  */
-export async function entryFormOptions({
-  id: userId,
-  householdId,
-}: Member): Promise<EntryFormOptions> {
-  const accounts: EntryFormOptions['accounts'] = await db
-    .from('accounts')
-    .join('household_members', 'household_members.user_id', 'accounts.user_id')
+export async function entryFormOptions(member: Member): Promise<EntryFormOptions> {
+  const { id: userId, householdId } = member
+  const accounts: EntryFormOptions['accounts'] = await accountsToChoose(member)
     .join('users', 'users.id', 'accounts.user_id')
-    .where('household_members.household_id', householdId)
     .whereNull('accounts.archived_at')
     .select('accounts.id', 'accounts.name', 'accounts.type', 'accounts.user_id as userId')
     // As "displayName" of the user model

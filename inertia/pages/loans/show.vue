@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ChevronLeft, Paperclip, Pencil, Plus, Trash2 } from '@lucide/vue'
-import { router } from '@inertiajs/vue3'
+import { router, usePage } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
-import { useAccountNames } from '~/lib/accounts'
+import { usableAccounts, useAccountNames } from '~/lib/accounts'
 import { directionLabel, outstandingLabel, repaidShare } from '~/lib/loans'
 import { taka } from '~/lib/money'
 import { longDate } from '~/lib/scheduled'
@@ -35,8 +35,14 @@ const props = defineProps<{
   entries: Data.Transaction[]
   /** By entry id, the most that each repayment can be changed to */
   rooms: Record<number, number>
+  /** What the server would not refuse */
+  may: { change: boolean; delete: boolean }
   today: string
 }>()
+
+const page = usePage()
+/** A repayment needs an account to put it on */
+const canRepay = computed(() => usableAccounts(page.props.entryForm?.accounts ?? []).length > 0)
 
 const opening = computed(() => props.entries.find((entry) => entry.loan?.part === 'opening'))
 const hasRepayments = computed(() => props.loan.repaid > 0)
@@ -132,16 +138,16 @@ const action = 'h-11 md:h-9'
 
     <Page :title="loan.person" :description="`${directionLabel(loan.direction)} money`">
       <template #actions>
-        <Button v-if="!loan.settled" :class="action" @click="openRepayment()">
+        <Button v-if="!loan.settled && canRepay" :class="action" @click="openRepayment()">
           <Plus />
           Add repayment
         </Button>
-        <Button variant="outline" :class="action" @click="openLoan">
+        <Button v-if="may.change" variant="outline" :class="action" @click="openLoan">
           <Pencil />
           Edit loan
         </Button>
         <Button
-          v-if="!hasRepayments"
+          v-if="!hasRepayments && may.delete"
           variant="ghost"
           class="text-destructive hover:text-destructive"
           :class="action"
@@ -152,8 +158,14 @@ const action = 'h-11 md:h-9'
         </Button>
       </template>
 
-      <p v-if="hasRepayments" class="text-muted-foreground -mt-3 text-sm">
+      <p v-if="!may.change" class="text-muted-foreground -mt-3 text-sm">
+        You cannot change this loan, because you cannot add expenses to its account.
+      </p>
+      <p v-else-if="hasRepayments && may.delete" class="text-muted-foreground -mt-3 text-sm">
         To delete this loan, delete its repayments first.
+      </p>
+      <p v-if="!loan.settled && !canRepay" class="text-muted-foreground -mt-3 text-sm">
+        To record a repayment you need an account that you can add expenses to.
       </p>
 
       <Card class="gap-4 py-4">
@@ -233,7 +245,10 @@ const action = 'h-11 md:h-9'
                   </a>
                 </li>
               </ul>
-              <div v-if="entry.loan?.part === 'repayment'" class="flex justify-end gap-2">
+              <div
+                v-if="entry.loan?.part === 'repayment' && entry.canChange"
+                class="flex justify-end gap-2"
+              >
                 <Button
                   variant="outline"
                   :class="action"

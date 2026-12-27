@@ -79,6 +79,7 @@ export interface ApiDefinition {
     destroy: typeof routes['accounts.destroy']
     archive: typeof routes['accounts.archive']
     restore: typeof routes['accounts.restore']
+    updateAccess: typeof routes['accounts.update_access']
     count: typeof routes['accounts.count']
   }
   scheduled: {

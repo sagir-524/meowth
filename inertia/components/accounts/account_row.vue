@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * One account that is in use: what is in it, or owed on it, whose it is, and
- * its actions. Only the owner can count and edit it.
+ * the actions that the person's rights on it allow.
  */
 import { computed } from 'vue'
 import { TriangleAlert } from '@lucide/vue'
@@ -11,9 +11,16 @@ import Money from '~/components/money.vue'
 import { Button } from '~/components/ui/button'
 import { taka } from '~/lib/money'
 import { entriesHref } from '~/lib/entries'
+import { rightsText } from '~/lib/accounts'
 
-const props = defineProps<{ account: Data.Account; ownerName: string; own: boolean }>()
-defineEmits<{ edit: []; count: [] }>()
+const props = defineProps<{
+  account: Data.Account
+  ownerName: string
+  own: boolean
+  /** Whether its owner can give others access to it */
+  shareable: boolean
+}>()
+defineEmits<{ edit: []; count: []; access: [] }>()
 
 const overLimit = computed(() =>
   props.account.card ? Math.max(0, -props.account.card.available) : 0
@@ -26,6 +33,9 @@ const overLimit = computed(() =>
       <div class="min-w-0">
         <h3 class="font-medium break-words">{{ account.name }}</h3>
         <p class="text-muted-foreground text-sm">{{ ownerName }}</p>
+        <p v-if="!own && rightsText(account)" class="text-muted-foreground text-sm">
+          {{ rightsText(account) }}
+        </p>
       </div>
       <p v-if="account.balance === null" class="text-muted-foreground ml-auto">Private</p>
       <p v-else-if="account.card" class="ml-auto text-right">
@@ -75,7 +85,16 @@ const overLimit = computed(() =>
         </Link>
       </Button>
       <Button
-        v-if="own && account.type === 'cash'"
+        v-if="shareable"
+        variant="outline"
+        class="h-11 md:h-9"
+        :aria-label="`Access to ${account.name}`"
+        @click="$emit('access')"
+      >
+        Access
+      </Button>
+      <Button
+        v-if="account.type === 'cash' && account.access.manage && account.access.view"
         variant="outline"
         class="h-11 md:h-9"
         :aria-label="`Count cash: ${account.name}`"
@@ -84,7 +103,7 @@ const overLimit = computed(() =>
         Count cash
       </Button>
       <Button
-        v-if="own"
+        v-if="account.access.manage"
         variant="outline"
         class="h-11 md:h-9"
         :aria-label="`Edit ${account.name}`"

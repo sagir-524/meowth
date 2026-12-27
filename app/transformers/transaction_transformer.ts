@@ -14,9 +14,16 @@ const account = (item: Account | null) =>
 
 /**
  * Needs both accounts with their users, the category with its parent, the creator, the loan and
- * the attachments loaded
+ * the attachments loaded. "changeable" is from "changeableEntries".
  */
 export default class TransactionTransformer extends BaseTransformer<Transaction> {
+  constructor(
+    entry: Transaction,
+    protected changeable: Set<number>
+  ) {
+    super(entry)
+  }
+
   toObject() {
     const { id, type, amount, date, note, fromAccount, toAccount, category, creator, loan } =
       this.resource
@@ -34,6 +41,8 @@ export default class TransactionTransformer extends BaseTransformer<Transaction>
       date,
       note,
       attachments,
+      /** Whether the member can change and delete it */
+      canChange: this.changeable.has(id),
       fromAccount: account(fromAccount ?? null),
       toAccount: account(toAccount ?? null),
       category: category

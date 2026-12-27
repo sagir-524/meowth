@@ -17,8 +17,34 @@ export function personName(person: Data.User) {
   return person.fullName || person.email
 }
 
+/** What someone was given on another's account, or nothing if that is nothing */
+export function rightsText({ access }: Pick<Data.Account, 'access'>) {
+  const parts = [
+    access.view && 'see its balance',
+    access.spend && 'add expenses',
+    access.manage && 'manage it',
+  ].filter((part) => part !== false)
+  if (!parts.length) return ''
+
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]
+  return `You can ${list}.`
+}
+
 /** Any account that is shown by its name. The owner is missing on made-up choices only. */
 export type NamedAccount = { name: string; archived?: boolean; userId?: number; owner?: string }
+
+/**
+ * The accounts that a form offers to take money from: those the person can add
+ * expenses to. "keep" are those already chosen or saved, which stay as the choice
+ * even without that right.
+ */
+export function usableAccounts<T extends { id: number; canSpend?: boolean }>(
+  accounts: T[],
+  ...keep: (string | number | null | undefined)[]
+) {
+  const kept = keep.map(String)
+  return accounts.filter((account) => account.canSpend || kept.includes(String(account.id)))
+}
 
 /**
  * How to name accounts. Two people can use the same name for theirs, so those

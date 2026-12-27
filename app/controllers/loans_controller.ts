@@ -1,5 +1,6 @@
 import LoanTransformer from '#transformers/loan_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
+import { changeableEntries } from '#services/account_access'
 import { AttachmentError, removeFiles, saveWithAttachments } from '#services/attachments'
 import { today } from '#services/dates'
 import { formatTaka } from '#services/money'
@@ -11,6 +12,7 @@ import {
   deleteRepayment,
   findLoan,
   listLoans,
+  loanActions,
   LoanError,
   loanTotals,
   repaymentRoom,
@@ -105,12 +107,15 @@ export default class LoansController {
 
   async show(ctx: HttpContext) {
     const { params, inertia } = ctx
-    const found = await findLoanOrFail(memberOf(ctx), params.id)
+    const member = memberOf(ctx)
+    const found = await findLoanOrFail(member, params.id)
     const { entries } = found
+    const changeable = await changeableEntries(member, entries)
 
     return inertia.render('loans/show', {
       loan: LoanTransformer.transform(found),
-      entries: TransactionTransformer.transform(entries),
+      entries: TransactionTransformer.transform(entries, changeable),
+      may: loanActions(found, changeable),
       /** By entry id, the most that each repayment can be changed to */
       rooms: Object.fromEntries(
         entries

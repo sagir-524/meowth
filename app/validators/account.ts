@@ -56,7 +56,24 @@ const cardWithoutBalance = vine.create({
   dueDay: day(),
 })
 
+/** What other members of the household may do with an account */
+export const accountAccessValidator = vine.create({
+  people: vine
+    .array(
+      vine.object({
+        userId: vine.number().withoutDecimals().positive(),
+        view: vine.boolean(),
+        spend: vine.boolean(),
+        manage: vine.boolean(),
+      })
+    )
+    .minLength(1)
+    .maxLength(500)
+    .distinct('userId'),
+})
+
 for (const validator of [
+  accountAccessValidator,
   accountTypeValidator,
   moneyAccount,
   card,

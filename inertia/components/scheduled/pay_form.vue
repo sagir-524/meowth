@@ -5,6 +5,7 @@ import { useForm, usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { formatTaka } from '~/lib/money'
+import { usableAccounts } from '~/lib/accounts'
 import { longDate } from '~/lib/scheduled'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
@@ -18,13 +19,17 @@ const emit = defineEmits<{ saved: [] }>()
 const page = usePage<Data.SharedProps>()
 const options = computed(() => page.props.entryForm!)
 
-/** The usual account unless it is archived, otherwise the person's own cash */
-const usual = options.value.accounts.find((account) => account.id === props.item.account?.id)
+/** The usual account if the person can pay from it, otherwise their own cash */
+const usual = usableAccounts(options.value.accounts).find(
+  (account) => account.id === props.item.account?.id
+)
 const form = useForm({
   amount: formatTaka(props.item.amount),
   date: options.value.today,
   fromAccountId: String(usual?.id ?? options.value.ownCashAccountId ?? ''),
 })
+/** With the chosen one, should the right to it be taken away while the form is open */
+const accounts = computed(() => usableAccounts(options.value.accounts, form.fromAccountId))
 const errors = computed(() => form.errors as Partial<Record<string, string>>)
 
 watch(
@@ -69,7 +74,7 @@ function pay() {
       />
     </FormField>
     <FormField id="pay-account" v-slot="{ attrs }" label="Paid from" :error="errors.fromAccountId">
-      <AccountSelect v-bind="attrs" v-model="form.fromAccountId" :accounts="options.accounts" />
+      <AccountSelect v-bind="attrs" v-model="form.fromAccountId" :accounts="accounts" />
     </FormField>
 
     <Button type="submit" class="h-11 w-full md:h-9" :disabled="form.processing">

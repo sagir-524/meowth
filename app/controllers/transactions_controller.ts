@@ -3,6 +3,7 @@ import CategoryOptionTransformer from '#transformers/category_option_transformer
 import TransactionTransformer from '#transformers/transaction_transformer'
 import UserTransformer from '#transformers/user_transformer'
 import { createEntry, deleteEntry, LedgerError, updateEntry } from '#services/ledger'
+import { changeableEntries } from '#services/account_access'
 import { AttachmentError, removeFiles, saveWithAttachments } from '#services/attachments'
 import { currentMonth } from '#services/dates'
 import { costPaidBy } from '#services/scheduled_payments'
@@ -42,7 +43,7 @@ export default class TransactionsController {
     const options = await filterOptions(member)
 
     return inertia.render('transactions/index', {
-      entries: TransactionTransformer.transform(entries),
+      entries: TransactionTransformer.transform(entries, await changeableEntries(member, entries)),
       otherEntries,
       filters: { ...filters, page: pagination.page },
       pagination,

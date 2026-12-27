@@ -684,6 +684,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['restore']>>>
     }
   }
+  'accounts.update_access': {
+    methods: ["PUT"]
+    pattern: '/accounts/:id/access'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/account').accountAccessValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/account').accountAccessValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['updateAccess']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['updateAccess']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['updateAccess']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'accounts.count': {
     methods: ["POST"]
     pattern: '/accounts/:id/count'

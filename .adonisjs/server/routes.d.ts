@@ -56,6 +56,7 @@ export type ScannedRoutes = {
     'accounts.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'accounts.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'accounts.restore': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'accounts.update_access': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'accounts.count': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'scheduled.index': { paramsTuple?: []; params?: {} }
     'scheduled.store': { paramsTuple?: []; params?: {} }
@@ -195,6 +196,7 @@ export type ScannedRoutes = {
   PUT: {
     'transactions.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'accounts.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'accounts.update_access': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'scheduled.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'loans.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'loans.update_repayment': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'entryId': ParamValue} }

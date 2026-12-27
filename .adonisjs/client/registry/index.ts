@@ -320,6 +320,12 @@ const routes = {
     tokens: [[0,"accounts"],[1,"id"],[0,"restore"]],
     types: placeholder as Registry['accounts.restore']['types'],
   },
+  'accounts.update_access': {
+    methods: ["PUT"],
+    pattern: '/accounts/:id/access',
+    tokens: [[0,"accounts"],[1,"id"],[0,"access"]],
+    types: placeholder as Registry['accounts.update_access']['types'],
+  },
   'accounts.count': {
     methods: ["POST"],
     pattern: '/accounts/:id/count',

@@ -4,6 +4,7 @@ import { computed, watch } from 'vue'
 import { useForm, usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
+import { usableAccounts } from '~/lib/accounts'
 import { formatTaka, taka } from '~/lib/money'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
@@ -48,11 +49,31 @@ watch(
   }
 )
 
-const accounts = computed(() => [...options.value.accounts, ...(used?.archived ? [used] : [])])
+const accounts = computed(() =>
+  usableAccounts(
+    [...options.value.accounts, ...(used?.archived ? [{ ...used, canSpend: false }] : [])],
+    used?.id,
+    form.accountId
+  )
+)
 
 function fillIn() {
   form.amount = formatTaka(props.room)
   form.clearErrors('amount')
+}
+
+/**
+ * A loan that was deleted or hidden while the form was open answers with a 404
+ * page, which would replace the form and lose what was typed
+ */
+function keepOpen(response: { status: number }) {
+  if (response.status !== 404) return
+  form.clearErrors()
+  form.setError(
+    'repayment' as 'amount',
+    'This loan is no longer there, or you can no longer see it. Nothing was saved.'
+  )
+  return false
 }
 
 function save() {
@@ -64,7 +85,11 @@ function save() {
     ...(attachments.length ? { attachments } : {}),
     ...(removeAttachmentIds.length ? { removeAttachmentIds } : {}),
   }))
-  const visit = { preserveScroll: true, onSuccess: () => emit('saved') }
+  const visit = {
+    preserveScroll: true,
+    onSuccess: () => emit('saved'),
+    onHttpException: keepOpen,
+  }
   const id = props.loan.id
 
   if (entry) form.put(urlFor('loans.update_repayment', { id, entryId: entry.id }), visit)

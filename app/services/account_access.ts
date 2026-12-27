@@ -79,6 +79,57 @@ export async function accessTo(
   return new Map(rows.map(({ id, ...access }) => [id, access]))
 }
 
+/** What one member was given on an account */
+export type GivenAccess = Rights & { userId: number }
+
+/**
+ * Who was given what, in the open household, on the accounts that the member
+ * owns. Only the owner may know this, so those of others are not in the result.
+ */
+export async function givenAccess({
+  id,
+  householdId,
+}: Member): Promise<Map<number, GivenAccess[]>> {
+  const rows = await AccountPermission.query().where({ ownerId: id, householdId }).orderBy('userId')
+  const given = rows.map((row) => ({
+    accountId: row.accountId,
+    userId: row.userId,
+    view: row.canView,
+    spend: row.canSpend,
+    manage: row.canManage,
+  }))
+
+  return new Map(
+    [...Map.groupBy(given, (row) => row.accountId)].map(([accountId, ofAccount]) => [
+      accountId,
+      ofAccount.map(({ accountId: _, ...access }) => access),
+    ])
+  )
+}
+
+/**
+ * The accounts of the household's members, each with "canSpend", for the choices
+ * of a form. The caller selects its own columns of "accounts".
+ */
+export function accountsToChoose(member: Member) {
+  return reachable(member).select(db.raw(`${allowed('spend')} as "canSpend"`, [member.id]))
+}
+
+/**
+ * Which of these entries the member has "spend" on, for the screens to know what
+ * they can change and delete, in one query for all of them. The services ask again
+ * when something is written.
+ */
+export async function changeableEntries(
+  member: Member,
+  entries: Pick<Transaction, 'id' | 'fromAccountId' | 'toAccountId'>[]
+): Promise<Set<number>> {
+  const access = await accessTo(member, entries.map(accountInCharge))
+  const changeable = entries.filter((entry) => access.get(accountInCharge(entry)!)?.spend)
+
+  return new Set(changeable.map((entry) => entry.id))
+}
+
 /**
  * The ids of the accounts whose balance the member may see, archived ones too,
  * for "whereIn" in the query of a list
@@ -272,6 +323,22 @@ export async function setAccess(
   }
 
   await (client ? write(client) : db.transaction(write))
+}
+
+/**
+ * "setAccess" for several members at once, all or none. In the order of their ids,
+ * so that two of these cannot block each other.
+ */
+export async function setAccessOfAll(
+  accountId: number,
+  people: GivenAccess[],
+  member: Member
+): Promise<void> {
+  await db.transaction(async (client) => {
+    for (const { userId, ...rights } of people.toSorted((a, b) => a.userId - b.userId)) {
+      await setAccess(accountId, userId, rights, member, { client })
+    }
+  })
 }
 
 /** The accounts of the household's members, with what the member was given on each */

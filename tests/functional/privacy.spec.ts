@@ -70,7 +70,7 @@ const PAGES: Record<string, ((home: PrivateHome) => string[]) | string> = {
     ].flatMap((query) => [`/transactions?${query}`, `/transactions?month=all&${query}`]),
 }
 
-type Change = [path: string, body: Record<string, string>]
+type Change = [path: string, body: Record<string, unknown>]
 
 const small = { amount: '1', date, note: '' }
 const about = 'It is about the person or the household, and no account'
@@ -138,6 +138,11 @@ const CHANGES: Record<string, ((home: PrivateHome) => Change[]) | string> = {
   'DELETE /accounts/:id': eachAccount(),
   'POST /accounts/:id/archive': eachAccount(),
   'POST /accounts/:id/restore': eachAccount(),
+  // They try to give themselves everything, and on their own account the owner
+  'PUT /accounts/:id/access': ({ accounts, own, owner }) => [
+    ...Object.values(accounts).map(({ id }): Change => [`${id}`, everything(own.userId)]),
+    [`${own.id}`, everything(owner.id)],
+  ],
   'POST /accounts/:id/count': eachAccount({ countedAmount: '1' }),
 
   'POST /scheduled': ({ accounts, food }) => [['', costForm(accounts.bank.id, food.id)]],
@@ -180,6 +185,10 @@ const CHANGES: Record<string, ((home: PrivateHome) => Change[]) | string> = {
     [`${loan.id} ${repayment.id}`, {}],
   ],
 }
+
+const everything = (userId: number) => ({
+  people: [{ userId, view: true, spend: true, manage: true }],
+})
 
 const lending = { person: 'Someone', direction: 'lent' }
 
@@ -262,11 +271,12 @@ const pathsOf = (home: PrivateHome) =>
   Object.values(PAGES).flatMap((paths) => (typeof paths === 'string' ? [] : paths(home)))
 
 /** Sends a change, and gives all that comes back, up to the page it leads to */
-async function send(visit: Browser, method: string, path: string, body: Record<string, string>) {
+async function send(visit: Browser, method: string, path: string, body: Record<string, unknown>) {
   return takingBack(async () => {
     const seen: unknown[] = []
     // A quick page, for messages next to a field
-    let response = await visit(path, body, method, '/household')
+    // Sent as JSON, which may hold lists
+    let response = await visit(path, body as Record<string, string>, method, '/household')
     for (let steps = 0; steps < 4; steps++) {
       seen.push(await contentOf(response))
       const location = response.headers.get('location')?.replace(baseUrl(), '')
@@ -477,6 +487,7 @@ test.group('Private accounts', (group) => {
     assert.deepEqual(without.card, {
       ...{ id: home.accounts.card.id, name: 'Card', ...named, ...figures },
       ...{ statementDay: null, dueDay: null },
+      ...{ access: { view: false, spend: false, manage: false }, given: null },
     })
     assert.deepEqual(without.totals, { money: 90_000, cardsOwed: 0 })
 

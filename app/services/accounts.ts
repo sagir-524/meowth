@@ -4,7 +4,7 @@ import ScheduledItem from '#models/scheduled_item'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
-import { accessTo, type Access } from '#services/account_access'
+import { accessTo, givenAccess, type Access, type GivenAccess } from '#services/account_access'
 import {
   findBalance,
   listBalances,
@@ -74,6 +74,8 @@ export type ListedAccount = {
   /** With "user" loaded. Its own columns still have the opening balance and the limit. */
   account: Account
   access: Access
+  /** What others were given on it here. Null for everyone but the owner. */
+  given: GivenAccess[] | null
   /** Null without "See balance" */
   balance: number | null
   /** Null without "See balance" too, and on what is not a card */
@@ -144,6 +146,7 @@ export async function accountOverview(member: Member): Promise<AccountOverview> 
         .orWhereExists(db.from('transactions').whereColumn('to_account_id', 'accounts.id'))
     )
   const usedIds = new Set(used.map((row) => row.id))
+  const given = await givenAccess(member)
 
   return {
     accounts: balances.map(({ account, balance, card }) => {
@@ -152,6 +155,7 @@ export async function accountOverview(member: Member): Promise<AccountOverview> 
       return {
         account,
         access,
+        given: access.owner ? (given.get(account.id) ?? []) : null,
         balance: access.view ? balance : null,
         card: access.view ? card : null,
         hasEntries: access.owner ? usedIds.has(account.id) : null,

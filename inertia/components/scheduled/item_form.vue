@@ -9,6 +9,7 @@ import { useForm, usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { formatTaka } from '~/lib/money'
+import { usableAccounts } from '~/lib/accounts'
 import { frequencies, type Frequency } from '~/lib/scheduled'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
@@ -34,12 +35,21 @@ const item = props.item
 /** Not an account id, as the list cannot have an empty value */
 const NONE = 0
 
-/** Active choices, and the archived ones that this cost already has */
-const accounts = computed(() => [
-  { id: NONE, name: 'No usual account' },
-  ...options.value.accounts,
-  ...(item?.account?.archived ? [item.account] : []),
-])
+/**
+ * Those the person can add expenses to, and the one that this cost already has,
+ * which it can keep
+ */
+const usable = computed(() =>
+  usableAccounts(
+    [
+      ...options.value.accounts,
+      ...(item?.account?.archived ? [{ ...item.account, canSpend: false }] : []),
+    ],
+    item?.account?.id,
+    form.accountId
+  )
+)
+const accounts = computed(() => [{ id: NONE, name: 'No usual account' }, ...usable.value])
 const categories = computed(() => [
   ...options.value.categories.filter((category) => category.kind === 'expense'),
   ...(item?.category.archived ? [item.category] : []),
@@ -111,6 +121,11 @@ function save() {
       id="cost-account"
       v-slot="{ attrs }"
       label="Usually paid from"
+      :hint="
+        usable.length
+          ? undefined
+          : 'You cannot add expenses to any account, so none can be chosen here.'
+      "
       :error="errors.accountId"
     >
       <AccountSelect v-bind="attrs" v-model="form.accountId" :accounts="accounts" />

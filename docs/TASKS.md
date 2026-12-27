@@ -198,7 +198,7 @@ The app must not be opened to the public before task 5.2 is done.
 | 2.4 | Invitation notifications | Opus | Yes |
 | 3.1 | Permissions on writes | Opus | Yes |
 | 3.2 | Privacy on reads | Opus | Yes |
-| 3.3 | Access dialog and private balances on screen | Sonnet |  |
+| 3.3 | Access dialog and private balances on screen | Sonnet | Yes |
 | 4.1 | Household or personal: data and services | Sonnet |  |
 | 4.2 | Household or personal: forms and list | Sonnet |  |
 | 4.3 | "Who paid" on reports and dashboard | Haiku |  |

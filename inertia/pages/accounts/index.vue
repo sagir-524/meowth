@@ -5,7 +5,7 @@ import { router, usePage } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
-import { accountTypes, personName } from '~/lib/accounts'
+import { accountTypes, personName, rightsText } from '~/lib/accounts'
 import { entriesHref } from '~/lib/entries'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
@@ -13,6 +13,7 @@ import Money from '~/components/money.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
 import AccountRow from '~/components/accounts/account_row.vue'
 import AccountForm from '~/components/accounts/account_form.vue'
+import AccessForm from '~/components/accounts/access_form.vue'
 import CountCashForm from '~/components/accounts/count_cash_form.vue'
 import { Button } from '~/components/ui/button'
 import { Card, CardContent } from '~/components/ui/card'
@@ -52,15 +53,23 @@ function ownerName(account: Data.Account) {
   return personName(props.people.find((person) => person.id === account.userId)!)
 }
 
-/** Only the owner can change an account, which the server checks too */
+/** The server checks every right again */
 const page = usePage()
 const isOwn = (account: Data.Account) => account.userId === page.props.user?.id
+const others = computed(() => props.people.filter((person) => person.id !== page.props.user?.id))
+const householdName = computed(
+  () => page.props.households?.find((item) => item.id === page.props.householdId)?.name ?? ''
+)
 
 /* The dialogs keep the account they were opened for while they fade out */
 const formOpen = ref(false)
 const editing = ref<Data.Account>()
 const countOpen = ref(false)
 const counting = ref<Data.Account>()
+const accessOpen = ref(false)
+const sharing = ref<Data.Account>()
+/** A new form each time, with what is saved now */
+const accessSession = ref(0)
 
 /** Where focus goes back to once the dialogs are closed */
 let opener: HTMLElement | null = null
@@ -74,6 +83,12 @@ function openForm(account?: Data.Account) {
 function openCount(account: Data.Account) {
   counting.value = account
   countOpen.value = true
+}
+
+function openAccess(account: Data.Account) {
+  sharing.value = account
+  accessSession.value++
+  accessOpen.value = true
 }
 
 const confirmOpen = ref(false)
@@ -134,6 +149,16 @@ function runConfirmed() {
       </Button>
     </template>
 
+    <p v-if="!others.length && accounts.some(isOwn)" class="text-muted-foreground text-sm">
+      Only you are in {{ householdName }}. To let someone use your accounts, first get them into the
+      household on the
+      <Link
+        route="households.show"
+        class="text-foreground inline-flex min-h-11 items-center underline underline-offset-4 md:min-h-0"
+        >Household page</Link
+      >.
+    </p>
+
     <Card v-if="active.length === 0">
       <CardContent class="flex flex-col items-center gap-3 py-8 text-center">
         <span class="bg-muted flex size-12 items-center justify-center rounded-full">
@@ -183,6 +208,8 @@ function runConfirmed() {
               :account="account"
               :owner-name="ownerName(account)"
               :own="isOwn(account)"
+              :shareable="isOwn(account) && others.length > 0"
+              @access="openAccess(account)"
               @edit="openForm(account)"
               @count="openCount(account)"
             />
@@ -213,6 +240,12 @@ function runConfirmed() {
                 <Money v-if="account.balance !== null" :paisa="account.balance" />
                 <template v-else>Private</template>
               </p>
+              <p
+                v-if="!isOwn(account) && rightsText(account)"
+                class="text-muted-foreground text-sm"
+              >
+                {{ rightsText(account) }}
+              </p>
             </div>
             <div class="ml-auto flex flex-wrap justify-end gap-2">
               <!-- Only the owner knows whether there are any -->
@@ -230,7 +263,16 @@ function runConfirmed() {
                 </Link>
               </Button>
               <Button
-                v-if="isOwn(account)"
+                v-if="isOwn(account) && others.length"
+                variant="outline"
+                class="h-11 md:h-9"
+                :aria-label="`Access to ${account.name}`"
+                @click="openAccess(account)"
+              >
+                Access
+              </Button>
+              <Button
+                v-if="account.access.manage"
                 variant="outline"
                 class="h-11 md:h-9"
                 :disabled="busy"
@@ -261,6 +303,20 @@ function runConfirmed() {
         @saved="formOpen = false"
         @archive="confirm('archive', editing!)"
         @remove="confirm('delete', editing!)"
+      />
+    </ResponsiveDialog>
+
+    <ResponsiveDialog
+      v-model:open="accessOpen"
+      :title="`Who can use ${sharing?.name ?? ''}`"
+      :description="`This applies only in ${householdName}. Everyone here already sees all expenses on the account.`"
+    >
+      <AccessForm
+        v-if="sharing"
+        :key="accessSession"
+        :account="sharing"
+        :people="others"
+        @saved="accessOpen = false"
       />
     </ResponsiveDialog>
 

@@ -4,19 +4,37 @@ import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type { Rights } from '#services/account_access'
+import { AccountError, updateAccount } from '#services/accounts'
 import { today } from '#services/dates'
-import { createEntry } from '#services/ledger'
-import { addRepayment, createLoan } from '#services/loans'
+import {
+  countCash,
+  createEntry,
+  deleteEntry,
+  LedgerError,
+  updateEntry,
+  type EntryInput,
+} from '#services/ledger'
+import {
+  addRepayment,
+  createLoan,
+  deleteLoan,
+  deleteRepayment,
+  LoanError,
+  updateLoan,
+  updateRepayment,
+} from '#services/loans'
 import { createScheduledItem } from '#services/scheduled_items'
-import { inertiaPage } from '#tests/helpers/browser'
+import { inertiaPage, type Browser } from '#tests/helpers/browser'
 import {
   cardFields,
   createAccount,
   createCategory,
   createPerson,
   giveAccess,
+  insertEntry,
 } from '#tests/helpers/ledger'
-import { memberFor } from '#tests/helpers/households'
+import { createOtherHousehold, memberFor } from '#tests/helpers/households'
+import { takingBack } from '#tests/helpers/private_household'
 import { signedIn } from '#tests/helpers/reports'
 
 /**
@@ -435,5 +453,324 @@ test.group('Account access, over HTTP', (group) => {
     await visit(`/accounts/${cash.id}/count`, { countedAmount: '100' }, 'POST', '/household')
     const { flash } = await inertiaPage(visit, '/household')
     assert.match(flash!.success, /^Recorded ৳/)
+  })
+})
+
+/** All eight ways to set the switches */
+const COMBINATIONS: Rights[] = [false, true].flatMap((view) =>
+  [false, true].flatMap((spend) => [false, true].map((manage) => ({ view, spend, manage })))
+)
+
+/** Whether a service takes a write, which is taken back */
+async function accepts(write: () => Promise<unknown>) {
+  return takingBack(async () => {
+    try {
+      await write()
+      return true
+    } catch (error) {
+      const refusals = [LedgerError, LoanError, AccountError]
+      if (refusals.some((refusal) => error instanceof refusal)) return false
+      throw error
+    }
+  })
+}
+
+type ShownAccount = {
+  id: number
+  access: Rights
+  given: (Rights & { userId: number })[] | null
+  canSpend?: boolean
+}
+
+type ShownEntry = { id: number; type: string; canChange: boolean }
+
+async function accountsSeen(visit: Browser) {
+  const { props } = await inertiaPage(visit, '/accounts')
+  const { accounts: choices } = props.entryForm as { accounts: ShownAccount[] }
+  const listed = props.accounts as ShownAccount[]
+
+  return {
+    listed: (id: number) => listed.find((account) => account.id === id)!,
+    choice: (id: number) => choices.find((account) => account.id === id)!,
+  }
+}
+
+/** Sends the access dialog, and gives the page that shows what came of it */
+async function share(visit: Browser, accountId: number, people: unknown) {
+  const body = { people } as unknown as Record<string, string>
+  const response = await visit(`/accounts/${accountId}/access`, body, 'PUT', '/household')
+  const after = response.status === 302 ? await inertiaPage(visit, '/household') : null
+
+  return {
+    status: response.status,
+    errors: after?.props.errors ?? {},
+    success: after?.flash?.success,
+  }
+}
+
+const permissions = () =>
+  db
+    .from('account_permissions')
+    .select('account_id', 'user_id', 'can_view', 'can_spend', 'can_manage')
+    .orderBy(['account_id', 'user_id'])
+
+/** Someone who is signed in, with an account and another member of the household */
+async function sharing() {
+  const { visit, person } = await signedIn()
+  const member = await createPerson({ fullName: 'Member' })
+  const account = await createAccount({ name: 'Bank', userId: person.id })
+  const entry = (userId: number, rights: Partial<Rights> = {}) => ({
+    userId,
+    ...{ view: false, spend: false, manage: false },
+    ...rights,
+  })
+
+  return { visit, person, member, account, entry }
+}
+
+test.group('The access dialog', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  test('saves what its owner sets, and nothing allowed keeps no row', async ({ assert }) => {
+    const { visit, member, account, entry } = await sharing()
+    const other = await createPerson()
+
+    const saved = await share(visit, account.id, [
+      entry(other.id, { manage: true }),
+      entry(member.id, { view: true, spend: true }),
+    ])
+    assert.equal(saved.success, 'Saved who can use "Bank"')
+    assert.lengthOf(await permissions(), 2)
+    const { listed } = await accountsSeen(visit)
+    assert.deepEqual(listed(account.id).given, [
+      { userId: member.id, view: true, spend: true, manage: false },
+      { userId: other.id, view: false, spend: false, manage: true },
+    ])
+
+    await share(visit, account.id, [entry(member.id), entry(other.id)])
+    assert.deepEqual(await permissions(), [])
+    const after = await accountsSeen(visit)
+    assert.deepEqual(after.listed(account.id).given, [])
+  })
+
+  test('is refused to anyone but the owner', async ({ assert }) => {
+    const { visit, person, member, entry } = await sharing()
+    const theirs = await createAccount({ name: 'Theirs', userId: member.id })
+    // Even with every right on it
+    await giveAccess(theirs, person, { view: true, spend: true, manage: true })
+    const before = await permissions()
+
+    const refused = await share(visit, theirs.id, [entry(person.id, { view: true })])
+
+    assert.deepEqual(refused.errors, {
+      account: 'Only its owner can change who may use "Theirs"',
+    })
+    assert.isUndefined(refused.success)
+    assert.deepEqual(await permissions(), before)
+  })
+
+  test('saves all of the people or none', async ({ assert }) => {
+    const { visit, person, member, account, entry } = await sharing()
+    const { owner: stranger } = await createOtherHousehold()
+    const allowed = entry(member.id, { view: true })
+
+    for (const [userId, message] of [
+      [stranger.id, 'This person is not in this household'],
+      [2_000_000_000, 'This person is not in this household'],
+      [person.id, 'You can do everything with your own account'],
+    ] as const) {
+      const refused = await share(visit, account.id, [allowed, entry(userId, { view: true })])
+
+      assert.deepEqual(refused.errors, { person: message })
+      assert.deepEqual(await permissions(), [])
+    }
+  })
+
+  test('refuses what is malformed', async ({ assert }) => {
+    const { visit, member, account, entry } = await sharing()
+    const malformed = [
+      undefined,
+      [],
+      'all',
+      [{ userId: member.id, view: true }],
+      [{ ...entry(member.id), view: 'yes please' }],
+      [entry(member.id), entry(member.id, { view: true })],
+      [{ ...entry(member.id), userId: 'me' }],
+      [{ ...entry(member.id), userId: -1 }],
+    ]
+
+    for (const people of malformed) {
+      const refused = await share(visit, account.id, people)
+
+      assert.isNotEmpty(refused.errors, JSON.stringify(people))
+      assert.isUndefined(refused.success)
+    }
+    assert.deepEqual(await permissions(), [])
+  })
+
+  test('tells who has access to the owner of the account only', async ({ assert }) => {
+    const all = await setup()
+    const third = await createPerson()
+    await giveAccess(all.cash, third, { view: true, spend: true })
+    await all.give({ view: true, spend: true, manage: true })
+
+    const { props } = await inertiaPage(all.visit, '/accounts')
+    const listed = props.accounts as ShownAccount[]
+    const cash = listed.find(({ id }) => id === all.cash.id)!
+    assert.isNull(cash.given)
+    assert.deepEqual(cash.access, { view: true, spend: true, manage: true })
+    // Their own, which nobody else was given anything on
+    assert.deepEqual(listed.find(({ id }) => id === all.own.id)!.given, [])
+
+    const dashboard = await inertiaPage(all.visit, '/dashboard')
+    const shown = dashboard.props.accounts as ShownAccount[]
+    assert.isNull(shown.find(({ id }) => id === all.cash.id)!.given)
+  })
+})
+
+test.group('What the screens offer', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.timeout(30_000)
+
+  for (const rights of COMBINATIONS) {
+    const named = Object.entries(rights)
+      .filter(([, on]) => on)
+      .map(([name]) => name)
+
+    test(`is what the services accept, with: ${named.join(', ') || 'nothing'}`, async ({
+      assert,
+    }) => {
+      const all = await setup()
+      const { visit, person, cash, own, food } = all
+      const me = memberFor(person)
+      await all.give(rights)
+      // Into their own account, and out of it into the other one
+      const both = { type: 'transfer' as const, amount: 10, date, note: null }
+      await createEntry(
+        { ...both, fromAccountId: cash.id, toAccountId: own.id },
+        memberFor(all.owner)
+      )
+      await insertEntry({
+        ...both,
+        fromAccountId: own.id,
+        toAccountId: cash.id,
+        createdBy: all.owner.id,
+      })
+
+      const seen = await accountsSeen(visit)
+      assert.deepEqual(seen.listed(cash.id).access, rights)
+      assert.equal(
+        seen.listed(cash.id).access.manage,
+        await accepts(() => updateAccount(cash.id, { name: 'Shared cash' }, me))
+      )
+      assert.equal(
+        rights.manage && rights.view,
+        await accepts(() => countCash({ accountId: cash.id, countedAmount: 5 }, me))
+      )
+      for (const account of [cash, own]) {
+        const spent = { type: 'expense' as const, amount: 5, date, note: null }
+        assert.equal(
+          seen.choice(account.id).canSpend,
+          await accepts(() =>
+            createEntry({ ...spent, fromAccountId: account.id, categoryId: food.id }, me)
+          )
+        )
+      }
+
+      const list = await inertiaPage(visit, '/transactions?month=all')
+      const dashboard = await inertiaPage(visit, '/dashboard')
+      const entries = list.props.entries as ShownEntry[]
+      for (const shown of [...entries, ...(dashboard.props.entries as ShownEntry[])]) {
+        if (shown.type === 'loan') continue
+        const entry = await Transaction.findOrFail(shown.id)
+        const input = {
+          type: entry.type,
+          amount: entry.amount,
+          date: entry.date,
+          note: entry.note,
+          fromAccountId: entry.fromAccountId,
+          toAccountId: entry.toAccountId,
+          categoryId: entry.categoryId,
+        } as EntryInput
+
+        const changed = await accepts(() => updateEntry(entry.id, input, me))
+        const deleted = await accepts(() => deleteEntry(entry.id, me))
+        assert.deepEqual([changed, deleted], [shown.canChange, shown.canChange], shown.type)
+      }
+      assert.isNotEmpty(entries)
+
+      // Lent by the owner, so the loans are theirs to see only with the balance
+      if (!rights.view) return
+      const page = await inertiaPage(visit, `/loans/${all.lent.id}`)
+      const may = page.props.may as { change: boolean; delete: boolean }
+      const loan = {
+        person: 'Rahim',
+        direction: 'lent' as const,
+        amount: 1_000,
+        date,
+        dueOn: null,
+        note: null,
+        accountId: cash.id,
+      }
+      assert.equal(may.change, await accepts(() => updateLoan(all.lent.id, loan, me)))
+      const unpaid = await inertiaPage(visit, `/loans/${all.unpaid.id}`)
+      assert.equal(
+        (unpaid.props.may as typeof may).delete,
+        await accepts(() => deleteLoan(all.unpaid.id, me))
+      )
+      const repayment = (page.props.entries as ShownEntry[]).find(
+        ({ id }) => id === all.repayment.id
+      )!
+      const paid = { amount: 300, date, accountId: cash.id, note: null }
+      assert.equal(
+        repayment.canChange,
+        await accepts(() => updateRepayment(repayment.id, paid, me))
+      )
+      assert.equal(repayment.canChange, await accepts(() => deleteRepayment(repayment.id, me)))
+    })
+  }
+
+  test('goes by each entry of a loan that uses two accounts', async ({ assert }) => {
+    const all = await setup()
+    await all.give({ view: true })
+    await giveAccess(all.own, all.owner, { spend: true })
+    await addRepayment(
+      all.unpaid.id,
+      { amount: 100, date, accountId: all.own.id, note: null },
+      memberFor(all.owner)
+    )
+
+    const { props } = await inertiaPage(all.visit, `/loans/${all.unpaid.id}`)
+
+    assert.deepEqual(props.may, { change: false, delete: false })
+    const entries = props.entries as (ShownEntry & { loan: { part: string } })[]
+    assert.sameDeepMembers(
+      entries.map(({ canChange, loan }) => [loan.part, canChange]),
+      [
+        ['opening', false],
+        ['repayment', true],
+      ]
+    )
+  })
+
+  test('lets whoever added a loan from before the app change it', async ({ assert }) => {
+    const { visit, person } = await signedIn()
+    const { loan } = await createLoan(
+      {
+        person: 'Karim',
+        direction: 'lent',
+        amount: 500,
+        date,
+        dueOn: null,
+        note: null,
+        accountId: null,
+        predatesApp: true,
+      },
+      memberFor(person)
+    )
+
+    const { props } = await inertiaPage(visit, `/loans/${loan.id}`)
+
+    assert.deepEqual(props.may, { change: true, delete: true })
   })
 })

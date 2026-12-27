@@ -388,6 +388,21 @@ export async function findLoan(member: Member, id: number): Promise<LoanDetails 
   return { ...toSummary(loan), entries }
 }
 
+/**
+ * What the member can do with a loan that they see, going by which of its entries
+ * they can change (see "changeableEntries"). One from before the app has no
+ * opening entry, and only the person who added it sees it.
+ */
+export function loanActions({ entries }: LoanDetails, changeable: Set<number>) {
+  const opening = entries.find((entry) => entry.loanPart === 'opening')
+
+  return {
+    change: !opening || changeable.has(opening.id),
+    /** Its repayments have to be deleted first in any case */
+    delete: entries.every((entry) => changeable.has(entry.id)),
+  }
+}
+
 /** What a repayment may be changed to: what is owed, with its own amount back */
 export function repaymentRoom({ outstanding }: LoanSummary, repayment: Transaction) {
   return outstanding + repayment.amount

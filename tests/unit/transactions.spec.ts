@@ -92,7 +92,9 @@ test.group('Transaction list service', (group) => {
     const options = await entryFormOptions(memberFor(person))
 
     assert.equal(options.ownCashAccountId, cash.id)
-    assert.deepEqual(Object.keys(options.accounts[0]), ['id', 'name', 'type', 'userId', 'owner'])
+    assert.deepEqual(Object.keys(options.accounts[0]), [
+      ...['canSpend', 'id', 'name', 'type', 'userId', 'owner'],
+    ])
   })
 
   test('warns about no active or empty account', async ({ assert }) => {

@@ -10,6 +10,7 @@ import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { formatTaka } from '~/lib/money'
+import { usableAccounts } from '~/lib/accounts'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
 import AttachmentField from '~/components/transactions/attachment_field.vue'
@@ -43,7 +44,11 @@ const types: { value: Type; label: string }[] = [
 
 const entry = props.entry
 const id = (value?: number | null) => (value ? String(value) : '')
-const banks = props.options.accounts.filter((account) => account.type === 'bank')
+const banks = usableAccounts(props.options.accounts).filter((account) => account.type === 'bank')
+/** What this entry takes its money from, or puts it in, as it was saved */
+const saved = entry ? (entry.fromAccount ?? entry.toAccount)?.id : undefined
+/** Someone can delete it, or take the right to see it away, while the form is open */
+const GONE = 'This entry is no longer there, or you can no longer see it. Nothing was saved.'
 
 const type = ref<Type>(entry && entry.type !== 'loan' ? entry.type : 'expense')
 /** The account an expense leaves, or an income arrives in */
@@ -89,8 +94,18 @@ watch(
 /** Active accounts, and the archived ones that this entry already uses */
 const accounts = computed(() => {
   const used = [entry?.fromAccount, entry?.toAccount].filter((account) => account?.archived)
-  return [...props.options.accounts, ...used.map((account) => account!)]
+  return [...props.options.accounts, ...used.map((account) => ({ ...account!, canSpend: false }))]
 })
+/** Those offered for "Paid from", "Received in" and "From". "To" offers them all. */
+const sources = computed(() =>
+  usableAccounts(accounts.value, saved, type.value === 'transfer' ? fromId.value : accountId.value)
+)
+/** Whether "Swap" would leave an account in "From" that cannot be */
+const canSwap = computed(
+  () =>
+    !toId.value ||
+    usableAccounts(accounts.value, saved).some((account) => String(account.id) === toId.value)
+)
 const categories = computed(() => {
   if (type.value === 'transfer') return []
   const used = entry?.category?.archived ? [entry.category] : []
@@ -108,11 +123,21 @@ const missing = computed(() => {
   if (accounts.value.length === 0) {
     return { text: 'Add an account first.', route: 'accounts.index', link: 'Go to Accounts' }
   }
-  if (type.value === 'transfer') {
-    return accounts.value.length < 2
-      ? { text: 'A transfer needs two accounts.', route: 'accounts.index', link: 'Go to Accounts' }
-      : null
+  if (type.value === 'transfer' && accounts.value.length < 2) {
+    return {
+      text: 'A transfer needs two accounts.',
+      route: 'accounts.index',
+      link: 'Go to Accounts',
+    }
   }
+  if (sources.value.length === 0) {
+    return {
+      text: 'There is no account you can add expenses to. Add one of your own, or ask the owner of an account to allow it.',
+      route: 'accounts.index',
+      link: 'Go to Accounts',
+    }
+  }
+  if (type.value === 'transfer') return null
   return categories.value.length === 0
     ? {
         text: `There are no ${type.value} categories yet.`,
@@ -127,6 +152,17 @@ function swap() {
 }
 
 const addAnother = ref(false)
+
+/**
+ * An entry that was deleted or hidden while it was open answers with a 404 page,
+ * which would replace the form and lose what was typed
+ */
+function keepOpen(response: { status: number }) {
+  if (response.status !== 404) return
+  form.clearErrors()
+  form.setError('entry' as 'amount', GONE)
+  return false
+}
 
 function save(another: boolean) {
   if (form.processing) return
@@ -157,6 +193,7 @@ function save(another: boolean) {
   const options = {
     preserveScroll: true,
     preserveState: true,
+    onHttpException: keepOpen,
     onSuccess: async () => {
       if (!another) return emit('done')
       form.amount = ''
@@ -180,7 +217,11 @@ function remove() {
     preserveScroll: true,
     preserveState: true,
     onStart: () => (deleting.value = true),
-    onSuccess: () => emit('done'),
+    onHttpException: keepOpen,
+    // A refusal comes back as a toast, and the form stays
+    onSuccess: (next) => {
+      if (!next.flash.error) emit('done')
+    },
     onFinish: () => {
       deleting.value = false
       confirmOpen.value = false
@@ -240,18 +281,19 @@ const segment =
           :label="type === 'expense' ? 'Paid from' : 'Received in'"
           :error="type === 'expense' ? errors.fromAccountId : errors.toAccountId"
         >
-          <AccountSelect v-bind="attrs" v-model="accountId" :accounts="accounts" />
+          <AccountSelect v-bind="attrs" v-model="accountId" :accounts="sources" />
         </FormField>
       </template>
 
       <div v-else class="grid gap-2">
         <FormField id="entry-from" v-slot="{ attrs }" label="From" :error="errors.fromAccountId">
-          <AccountSelect v-bind="attrs" v-model="fromId" :accounts="accounts" />
+          <AccountSelect v-bind="attrs" v-model="fromId" :accounts="sources" />
         </FormField>
         <Button
           type="button"
           variant="outline"
           class="h-11 justify-self-center md:h-9"
+          :disabled="!canSwap"
           @click="swap"
         >
           <ArrowDownUp />

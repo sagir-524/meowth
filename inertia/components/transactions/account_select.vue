@@ -17,7 +17,11 @@ const { ownerOf } = useAccountNames()
 </script>
 
 <template>
-  <Select v-model="value">
+  <p v-if="accounts.length === 0" v-bind="$attrs" class="rounded-md border px-3 py-2 text-sm">
+    There is no account you can add expenses to. Add one of your own, or ask the owner of an account
+    to allow it.
+  </p>
+  <Select v-else v-model="value">
     <SelectTrigger
       v-bind="$attrs"
       class="w-full min-w-0 data-[size=default]:h-11 md:data-[size=default]:h-9 *:data-[slot=select-value]:block *:data-[slot=select-value]:truncate"

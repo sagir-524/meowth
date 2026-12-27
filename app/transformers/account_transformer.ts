@@ -10,7 +10,7 @@ export default class AccountTransformer extends BaseTransformer<
   AccountOverview['accounts'][number]
 > {
   toObject() {
-    const { account, access, balance, card, hasEntries } = this.resource
+    const { account, access, given, balance, card, hasEntries } = this.resource
     const seesDays = access.view || access.manage
 
     return {
@@ -28,6 +28,10 @@ export default class AccountTransformer extends BaseTransformer<
       balance,
       card,
       hasEntries,
+      /** What the member may do with it in the open household */
+      access: { view: access.view, spend: access.spend, manage: access.manage },
+      /** Who was given what on it. Null unless it is their own. */
+      given,
     }
   }
 }

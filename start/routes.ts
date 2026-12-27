@@ -132,6 +132,9 @@ router
       .post('accounts/:id/restore', [controllers.Accounts, 'restore'])
       .where('id', router.matchers.number())
     router
+      .put('accounts/:id/access', [controllers.Accounts, 'updateAccess'])
+      .where('id', router.matchers.number())
+    router
       .post('accounts/:id/count', [controllers.Accounts, 'count'])
       .where('id', router.matchers.number())
 

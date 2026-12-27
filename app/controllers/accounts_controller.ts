@@ -1,7 +1,7 @@
 import AccountTransformer from '#transformers/account_transformer'
 import UserTransformer from '#transformers/user_transformer'
 import { countCash, LedgerError, type CashCount } from '#services/ledger'
-import { accessTo } from '#services/account_access'
+import { AccessError, accessTo, setAccessOfAll } from '#services/account_access'
 import { membersOf } from '#services/household_members'
 import { formatTaka } from '#services/money'
 import {
@@ -14,7 +14,12 @@ import {
   restoreAccount,
   updateAccount,
 } from '#services/accounts'
-import { accountTypeValidator, countCashValidator, validateAccount } from '#validators/account'
+import {
+  accountAccessValidator,
+  accountTypeValidator,
+  countCashValidator,
+  validateAccount,
+} from '#validators/account'
 import { errors as vineErrors } from '@vinejs/vine'
 import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -28,7 +33,8 @@ async function asFieldError<T>(write: () => Promise<T>): Promise<T> {
   try {
     return await write()
   } catch (error) {
-    if (error instanceof AccountError) throw fieldError(error.field, error.message)
+    if (error instanceof AccountError || error instanceof AccessError)
+      throw fieldError(error.field, error.message)
     // The only input of a count is the amount
     if (error instanceof LedgerError) throw fieldError('countedAmount', error.message)
     throw error
@@ -79,6 +85,18 @@ export default class AccountsController {
     const account = await asFieldError(() => updateAccount(id, input, member))
 
     session.flash('success', `Saved "${account.name}"`)
+    response.redirect().toRoute('accounts.index')
+  }
+
+  async updateAccess(ctx: HttpContext) {
+    const { params, request, response, session } = ctx
+    const member = memberOf(ctx)
+    const { id, name } = await findAccountOrFail(member, params.id)
+    const { people } = await request.validateUsing(accountAccessValidator)
+
+    await asFieldError(() => setAccessOfAll(id, people, member))
+
+    session.flash('success', `Saved who can use "${name}"`)
     response.redirect().toRoute('accounts.index')
   }
 

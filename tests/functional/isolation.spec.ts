@@ -173,6 +173,10 @@ const CASES: Record<string, Case | Case[]> = {
   'DELETE /accounts/:id': { path: { id: id('spareAccount') } },
   'POST /accounts/:id/archive': { path: { id: id('spareAccount') } },
   'POST /accounts/:id/restore': { path: { id: id('oldAccount') } },
+  'PUT /accounts/:id/access': {
+    path: { id: id('bank') },
+    body: { people: [{ userId: id('relative'), view: true, spend: true, manage: false }] },
+  },
   'POST /accounts/:id/count': { path: { id: id('cash') }, body: { countedAmount: '3' } },
 
   'GET /scheduled': {},
