@@ -1,10 +1,14 @@
 import Account from '#models/account'
+import Category from '#models/category'
+import ScheduledItem from '#models/scheduled_item'
 import { test } from '@japa/runner'
 import { setAccess } from '#services/account_access'
 import { alertChannel } from '#services/alert_text'
 import { limitStatuses } from '#services/budgets'
 import { currentMonth, today } from '#services/dates'
-import { countCash, deleteEntry, updateEntry } from '#services/ledger'
+import { createScheduledItem, updateScheduledItem } from '#services/scheduled_items'
+import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger'
+import type { Member } from '#services/households'
 import {
   addRepayment,
   deleteLoan,
@@ -259,6 +263,23 @@ const OPEN_ROUTES: Record<string, string> = {
 const repaid = { amount: 200, date, note: 'New' }
 const newLoan = { person: 'New', direction: 'lent' as const, dueOn: null, ...repaid, amount: 1900 }
 
+const newCost = {
+  name: 'New',
+  amount: 100,
+  accountId: null,
+  frequency: 'monthly' as const,
+  nextDueOn: date,
+  note: null,
+}
+
+/** An account and an expense category of one's own, for an entry */
+async function ownExpenseParts({ id: userId, householdId }: Member) {
+  return Promise.all([
+    Account.query().where({ userId }).orderBy('id').firstOrFail(),
+    Category.query().where({ householdId, kind: 'expense' }).orderBy('id').firstOrFail(),
+  ])
+}
+
 /**
  * Services that check the household themselves although every route that calls
  * them has looked the id up before. No request shows whether that second check
@@ -272,6 +293,37 @@ const SERVICES: Record<string, ServiceCall> = {
       member
     ),
   'deleteEntry': ({ expense: entry }, member) => deleteEntry(entry, member),
+  // No route sends the person yet. Everything but that person is one's own.
+  'createEntry, for a person of theirs': async ({ relative }, member) => {
+    const [account, category] = await ownExpenseParts(member)
+    const input = { fromAccountId: account.id, categoryId: category.id, personalForId: relative }
+    return createEntry({ type: 'expense', ...repaid, ...input }, member)
+  },
+  'updateEntry, for a person of theirs': async ({ relative }, member) => {
+    const [account, category] = await ownExpenseParts(member)
+    const input = { fromAccountId: account.id, categoryId: category.id }
+    const entry = await createEntry({ type: 'expense', ...repaid, ...input }, member)
+    return updateEntry(
+      entry.id,
+      { type: 'expense', ...repaid, ...input, personalForId: relative },
+      member
+    )
+  },
+  'createScheduledItem, for a person of theirs': async ({ relative }, member) => {
+    const [, category] = await ownExpenseParts(member)
+    return createScheduledItem(
+      { ...newCost, categoryId: category.id, personalForId: relative },
+      member
+    )
+  },
+  'updateScheduledItem, for a person of theirs': async ({ relative }, member) => {
+    const item = await ScheduledItem.query()
+      .where('householdId', member.householdId)
+      .orderBy('id')
+      .firstOrFail()
+    const input = { ...newCost, categoryId: item.categoryId, personalForId: relative }
+    return updateScheduledItem(item.id, input, member)
+  },
   'countCash': ({ cash }, member) => countCash({ accountId: cash, countedAmount: 300 }, member),
   'costPaidBy': ({ costPayment }, member) => costPaidBy(member, costPayment),
   'updateLoan': ({ loan: lent, bank: accountId }, member) =>

@@ -132,8 +132,16 @@ export async function fillHousehold({ household, owner, recorder, marked }: Opti
 
   const entry = (input: Partial<EntryInput>) => (client?: TransactionClientContract) =>
     createEntry({ date, note: text('note'), ...input } as EntryInput, member, { client })
+  // For the relative, as the scheduled costs below are
+  const personalForId = relative.id
   const expense = await withFile(
-    entry({ type: 'expense', amount: money(3), fromAccountId: bank.id, categoryId: food.id })
+    entry({
+      type: 'expense',
+      amount: money(3),
+      fromAccountId: bank.id,
+      categoryId: food.id,
+      personalForId,
+    })
   )
   await entry({
     type: 'expense',
@@ -160,6 +168,7 @@ export async function fillHousehold({ household, owner, recorder, marked }: Opti
     frequency: 'monthly' as const,
     nextDueOn: date,
     note: text('note'),
+    personalForId,
   }
   const cost = await createScheduledItem(
     { ...costInput, name: text('rent'), amount: money(7) },

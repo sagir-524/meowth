@@ -14,6 +14,15 @@ export function memberIds({ householdId }: HouseholdRef) {
   return db.from('household_members').select('user_id').where('household_id', householdId)
 }
 
+/** Whether someone belongs to the household. The id has to fit the column ("isId"). */
+export async function isMember(
+  { householdId }: HouseholdRef,
+  userId: number,
+  client: TransactionClientContract
+): Promise<boolean> {
+  return (await HouseholdMember.query({ client }).where({ householdId, userId }).first()) !== null
+}
+
 /** Their ids at this moment, for whom an alert of the household is saved */
 export async function findMemberIds(
   { householdId }: HouseholdRef,

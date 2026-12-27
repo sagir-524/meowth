@@ -190,6 +190,7 @@ export function entriesWithDetails(member: Member) {
     .preload('toAccount', (account) => account.preload('user'))
     .preload('category', (category) => category.preload('parent'))
     .preload('creator')
+    .preload('personalFor')
     .preload('loan', (loan) => onlyVisibleLoans(loan, member))
     .preload('attachments', (attachments) => attachments.orderBy('id'))
     .orderBy('date', 'desc')

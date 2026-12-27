@@ -23,6 +23,10 @@ export default class Transaction extends TransactionSchema {
   @belongsTo(() => Loan)
   declare loan: BelongsTo<typeof Loan>
 
+  /** Null for a household cost */
+  @belongsTo(() => User, { foreignKey: 'personalForId' })
+  declare personalFor: BelongsTo<typeof User>
+
   @belongsTo(() => User, { foreignKey: 'createdBy' })
   declare creator: BelongsTo<typeof User>
 

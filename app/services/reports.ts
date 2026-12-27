@@ -88,6 +88,27 @@ export type MonthComparison = Change & {
   categories: CategoryChange[]
 }
 
+export type ContributionSums = {
+  /** Household costs paid from their accounts */
+  household: number
+  /** Personal costs paid from their accounts, whoever they were for */
+  personal: number
+  /** Both */
+  total: number
+  /** Personal costs that were for them, whoever paid */
+  spentOnThem: number
+}
+
+export type Contribution = ContributionSums & { person: { id: number; name: string } }
+
+export type Contributions = {
+  month: string
+  /** Every member of the household, also those with nothing, by name */
+  members: Contribution[]
+  /** "total" is the month's spending, and "spentOnThem" equals "personal" */
+  totals: ContributionSums
+}
+
 type ReadOptions = { client?: QueryClientContract }
 
 export async function monthTotals(
@@ -230,6 +251,90 @@ export async function categoryTotals(
     }))
 
   return { month, kind, total: comparison.current, categories }
+}
+
+type ContributionRow = ContributionSums & {
+  id: number
+  name: string
+  allHousehold: number
+  allPersonal: number
+  allTotal: number
+  allSpentOnThem: number
+}
+
+/**
+ * Who paid what of the household's spending in a month. Whoever owns the account
+ * the money left paid it, not who recorded it. All members see every expense, so
+ * it is the same for each of them.
+ */
+export async function contributions(
+  member: Member,
+  month: string,
+  options: ReadOptions = {}
+): Promise<Contributions> {
+  const { start, end } = monthRange(month)
+  const client = options.client ?? db.connection()
+
+  // One query, so that all figures are of the same moment. Every expense was paid
+  // from the account of a member (PostgreSQL sees to that), so none is left out.
+  const { rows }: { rows: ContributionRow[] } = await client.rawQuery(
+    `with spent as (
+        select from_owner_id, personal_for_id, amount from transactions
+        where household_id = :householdId and type = 'expense'
+          and date between :start and :end
+      ),
+      paid as (
+        select from_owner_id as user_id,
+          coalesce(sum(amount) filter (where personal_for_id is null), 0) as household,
+          coalesce(sum(amount) filter (where personal_for_id is not null), 0) as personal,
+          sum(amount) as total
+        from spent group by 1
+      ),
+      received as (
+        select personal_for_id as user_id, sum(amount) as amount
+        from spent where personal_for_id is not null group by 1
+      ),
+      each_member as (
+        select users.id,
+          -- As "displayName" of the user model
+          coalesce(nullif(users.full_name, ''), users.email) as name,
+          coalesce(paid.household, 0) as household,
+          coalesce(paid.personal, 0) as personal,
+          coalesce(paid.total, 0) as total,
+          coalesce(received.amount, 0) as "spentOnThem"
+        from household_members as members
+        join users on users.id = members.user_id
+        left join paid on paid.user_id = users.id
+        left join received on received.user_id = users.id
+        where members.household_id = :householdId
+      )
+      select *,
+        sum(household) over () as "allHousehold",
+        sum(personal) over () as "allPersonal",
+        sum(total) over () as "allTotal",
+        sum("spentOnThem") over () as "allSpentOnThem"
+      from each_member
+      order by lower(name), id`,
+    { householdId: member.householdId, start, end }
+  )
+  const [first] = rows
+
+  return {
+    month,
+    members: rows.map(({ id, name, household, personal, total, spentOnThem }) => ({
+      person: { id, name },
+      household,
+      personal,
+      total,
+      spentOnThem,
+    })),
+    totals: {
+      household: first?.allHousehold ?? 0,
+      personal: first?.allPersonal ?? 0,
+      total: first?.allTotal ?? 0,
+      spentOnThem: first?.allSpentOnThem ?? 0,
+    },
+  }
 }
 
 type CategorySums = {

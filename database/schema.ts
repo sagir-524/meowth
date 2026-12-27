@@ -413,7 +413,7 @@ export class SavingsTargetSchema extends BaseModel {
 }
 
 export class ScheduledItemSchema extends BaseModel {
-  static $columns = ['accountId', 'accountOwnerId', 'amount', 'anchorOn', 'categoryId', 'createdAt', 'createdBy', 'frequency', 'householdId', 'id', 'kind', 'name', 'nextDueOn', 'note', 'updatedAt'] as const
+  static $columns = ['accountId', 'accountOwnerId', 'amount', 'anchorOn', 'categoryId', 'createdAt', 'createdBy', 'frequency', 'householdId', 'id', 'kind', 'name', 'nextDueOn', 'note', 'personalForId', 'updatedAt'] as const
   $columns = ScheduledItemSchema.$columns
   @column()
   declare accountId: number | null
@@ -443,6 +443,8 @@ export class ScheduledItemSchema extends BaseModel {
   declare nextDueOn: string | null
   @column()
   declare note: string | null
+  @column()
+  declare personalForId: number | null
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime
 }
@@ -467,7 +469,7 @@ export class ScheduledPaymentSchema extends BaseModel {
 }
 
 export class TransactionSchema extends BaseModel {
-  static $columns = ['amount', 'categoryId', 'createdAt', 'createdBy', 'date', 'fromAccountId', 'fromOwnerId', 'householdId', 'id', 'loanId', 'loanPart', 'note', 'toAccountId', 'toOwnerId', 'type', 'updatedAt'] as const
+  static $columns = ['amount', 'categoryId', 'createdAt', 'createdBy', 'date', 'fromAccountId', 'fromOwnerId', 'householdId', 'id', 'loanId', 'loanPart', 'note', 'personalForId', 'toAccountId', 'toOwnerId', 'type', 'updatedAt'] as const
   $columns = TransactionSchema.$columns
   @column()
   declare amount: number
@@ -493,6 +495,8 @@ export class TransactionSchema extends BaseModel {
   declare loanPart: 'opening' | 'repayment' | null
   @column()
   declare note: string | null
+  @column()
+  declare personalForId: number | null
   @column()
   declare toAccountId: number | null
   @column()

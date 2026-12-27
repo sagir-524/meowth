@@ -5,7 +5,7 @@ import ScheduledPayment from '#models/scheduled_payment'
 import db from '@adonisjs/lucid/services/db'
 import { addDays, isDate, today, type Frequency } from '#services/dates'
 import { accessTo, cannotSpend } from '#services/account_access'
-import { createEntry, isId, LedgerError, MAX_AMOUNT } from '#services/ledger'
+import { checkPerson, createEntry, isId, LedgerError, MAX_AMOUNT } from '#services/ledger'
 import { memberIds } from '#services/household_members'
 import { saveNextDue, unpaidDates } from '#services/scheduled_payments'
 import type { HouseholdRef, Member, PersonRef } from '#services/households'
@@ -38,6 +38,7 @@ export type ScheduledItemField =
   | 'name'
   | 'amount'
   | 'categoryId'
+  | 'personalForId'
   | 'accountId'
   | 'frequency'
   | 'nextDueOn'
@@ -67,6 +68,11 @@ export type ScheduledItemInput = {
   amount: number
   /** An expense category */
   categoryId: number
+  /**
+   * The member it is for, or null for a household cost. Left out, a new item is
+   * the household's and a changed one stays as it was.
+   */
+  personalForId?: number | null
   /** The account it is usually paid from */
   accountId: number | null
   frequency: Frequency
@@ -115,6 +121,7 @@ export function listScheduledItems({ householdId }: HouseholdRef): Promise<Sched
     .where({ householdId })
     .preload('category', (category) => category.preload('parent'))
     .preload('account', (account) => account.preload('user'))
+    .preload('personalFor')
     .orderByRaw('next_due_on nulls last, lower(name), id')
 }
 
@@ -127,11 +134,13 @@ export async function createScheduledItem(
   const dueOn = checkDueDate(input.nextDueOn, options.now)
 
   return inTransaction(options, async (client) => {
+    const personalForId = input.personalForId ?? null
     const accountOwnerId = await checkReferences(member, input, null, client)
 
     return ScheduledItem.create(
       {
         ...details,
+        personalForId,
         accountOwnerId,
         anchorOn: dueOn,
         nextDueOn: dueOn,
@@ -171,6 +180,8 @@ export async function updateScheduledItem(
       await payments().whereNull('transactionId').delete()
       item.merge({ anchorOn: dueOn, nextDueOn: dueOn })
     }
+
+    if (input.personalForId !== undefined) item.personalForId = input.personalForId
 
     return item.merge({ ...details, accountOwnerId }).save()
   })
@@ -230,6 +241,7 @@ export async function markPaid(
           date,
           fromAccountId,
           categoryId: item.categoryId,
+          personalForId: item.personalForId,
           note: input.note === undefined ? item.name : input.note,
         },
         member,
@@ -338,13 +350,14 @@ function checkDueDate(date: string | null, now?: Date): string {
 }
 
 /**
- * Locks and checks the account, which a member has to own, and the category. An
- * item can keep archived ones, and an account that this member may not use.
- * Returns the owner of the account, which has to be saved with it.
+ * Locks and checks the account, which a member has to own, the category, and the
+ * person it is for, who has to be a member. An item can keep archived ones, and an
+ * account that this member may not use. Returns the owner of the account, which has
+ * to be saved with it.
  */
 async function checkReferences(
   member: Member,
-  { accountId, categoryId }: ScheduledItemInput,
+  { accountId, categoryId, personalForId }: ScheduledItemInput,
   current: ScheduledItem | null,
   client: TransactionClientContract
 ): Promise<number | null> {
@@ -385,6 +398,7 @@ async function checkReferences(
       `"${category.name}" is archived. Choose another category`
     )
   }
+  await fromLedger(() => checkPerson(member, personalForId ?? null, client))
 
   return ownerId
 }
@@ -410,7 +424,12 @@ async function fromLedger<T>(write: () => Promise<T>): Promise<T> {
     if (!(error instanceof LedgerError)) throw error
 
     const { field, message } = error
-    if (field === 'amount' || field === 'date' || field === 'fromAccountId') {
+    if (
+      field === 'amount' ||
+      field === 'date' ||
+      field === 'fromAccountId' ||
+      field === 'personalForId'
+    ) {
       throw new ScheduledItemError(field, message)
     }
     // A payment has no field for the category, which was archived since

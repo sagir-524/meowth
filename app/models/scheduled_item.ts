@@ -15,6 +15,10 @@ export default class ScheduledItem extends ScheduledItemSchema {
   @belongsTo(() => Account)
   declare account: BelongsTo<typeof Account>
 
+  /** Null for a household cost */
+  @belongsTo(() => User, { foreignKey: 'personalForId' })
+  declare personalFor: BelongsTo<typeof User>
+
   @belongsTo(() => User, { foreignKey: 'createdBy' })
   declare creator: BelongsTo<typeof User>
 

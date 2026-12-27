@@ -5,7 +5,7 @@ import db from '@adonisjs/lucid/services/db'
 import { accessTo, accountInCharge, canSeeEntry, cannotSpend } from '#services/account_access'
 import { findBalance } from '#services/balances'
 import { isDate, today } from '#services/dates'
-import { memberIds } from '#services/household_members'
+import { isMember, memberIds } from '#services/household_members'
 import { queueLimitCheck, spendingOf } from '#services/limit_check_queue'
 import { lockPaymentOf, reopenPayment } from '#services/scheduled_payments'
 import type { HouseholdRef, Member } from '#services/households'
@@ -34,6 +34,10 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * scheduled item it paid or the loan it belongs to, then accounts by id, then
  * the category, so that two writes cannot block each other.
  *
+ * Personal costs: an expense is the household's, unless "personalForId" names the
+ * member it was for. That can be anyone in the household, whoever paid, and takes
+ * no further right. Other types have none.
+ *
  * Limits: every write that adds or changes an expense ends with
  * "queueLimitCheck", so that people are alerted once a limit is reached.
  */
@@ -54,6 +58,7 @@ export type LedgerField =
   | 'fromAccountId'
   | 'toAccountId'
   | 'categoryId'
+  | 'personalForId'
   | 'accountId'
   | 'countedAmount'
 
@@ -83,7 +88,16 @@ type EntryDetails = {
 export type EntryInput = EntryDetails &
   (
     | { type: 'income'; toAccountId: number; categoryId: number }
-    | { type: 'expense'; fromAccountId: number; categoryId: number }
+    | {
+        type: 'expense'
+        fromAccountId: number
+        categoryId: number
+        /**
+         * The person it was for, or null for a household cost. Left out, a new
+         * expense is the household's and a changed one stays as it was.
+         */
+        personalForId?: number | null
+      }
     | { type: 'transfer'; fromAccountId: number; toAccountId: number }
   )
 
@@ -101,10 +115,12 @@ export async function createEntry(
   const row = toRow(input)
 
   return inTransaction(options, async (client) => {
-    const owners = await checkReferences(member, row, null, client)
+    const personalForId = row.personalForId ?? null
+    const values = { ...row, personalForId }
+    const owners = await checkReferences(member, values, null, client)
 
     const entry = await Transaction.create(
-      { ...row, ...owners, householdId: member.householdId, createdBy: member.id },
+      { ...values, ...owners, householdId: member.householdId, createdBy: member.id },
       { client }
     )
     await queueLimitCheck(entry, null, client)
@@ -115,7 +131,8 @@ export async function createEntry(
 
 /**
  * Replaces everything about an entry except who created it and its household. The
- * type can change.
+ * type can change. Only "personalForId" stays as it is when left out, so that a
+ * screen without that field cannot make a personal cost the household's.
  */
 export async function updateEntry(
   id: number,
@@ -134,10 +151,12 @@ export async function updateEntry(
       client
     )
     await checkIsThere(member, entry, client)
-    const owners = await checkReferences(member, row, entry, client)
+    const personalForId = row.personalForId === undefined ? entry.personalForId : row.personalForId
+    const values = { ...row, personalForId }
+    const owners = await checkReferences(member, values, entry, client)
 
     const before = spendingOf(entry)
-    await entry.merge({ ...row, ...owners }).save()
+    await entry.merge({ ...values, ...owners }).save()
     await queueLimitCheck(entry, before, client)
 
     return entry
@@ -270,6 +289,8 @@ type EntryRow = EntryDetails & {
   fromAccountId: number | null
   toAccountId: number | null
   categoryId: number | null
+  /** Undefined only for an expense that did not say */
+  personalForId?: number | null
 }
 
 /** The amount and date rules of every entry, loan entries too */
@@ -300,18 +321,32 @@ function toRow(input: EntryInput): EntryRow {
   switch (input.type) {
     case 'income': {
       const { type, toAccountId, categoryId } = input
-      return { ...details, type, fromAccountId: null, toAccountId, categoryId }
+      return {
+        ...details,
+        type,
+        fromAccountId: null,
+        toAccountId,
+        categoryId,
+        personalForId: null,
+      }
     }
     case 'expense': {
-      const { type, fromAccountId, categoryId } = input
-      return { ...details, type, fromAccountId, toAccountId: null, categoryId }
+      const { type, fromAccountId, categoryId, personalForId } = input
+      return { ...details, type, fromAccountId, toAccountId: null, categoryId, personalForId }
     }
     case 'transfer': {
       const { type, fromAccountId, toAccountId } = input
       if (fromAccountId === toAccountId) {
         throw new LedgerError('toAccountId', 'Choose two different accounts')
       }
-      return { ...details, type, fromAccountId, toAccountId, categoryId: null }
+      return {
+        ...details,
+        type,
+        fromAccountId,
+        toAccountId,
+        categoryId: null,
+        personalForId: null,
+      }
     }
     default:
       throw new LedgerError('type', 'Choose income, expense or transfer')
@@ -321,7 +356,8 @@ function toRow(input: EntryInput): EntryRow {
 /**
  * Locks and checks the accounts and category of a new or changed entry. An
  * entry can keep an archived account or category it already has. The category
- * has to be one of the member's household. Returns the owners of the accounts.
+ * has to be one of the member's household, and so has the person it was for.
+ * Returns the owners of the accounts.
  */
 async function checkReferences(
   member: Member,
@@ -348,8 +384,21 @@ async function checkReferences(
   if (category.archivedAt && category.id !== current?.categoryId) {
     throw new LedgerError('categoryId', `"${category.name}" is archived. Choose another category`)
   }
+  await checkPerson(member, row.personalForId ?? null, client)
 
   return owners
+}
+
+/** Refuses a person from elsewhere like one who does not exist */
+export async function checkPerson(
+  household: HouseholdRef,
+  personalForId: number | null,
+  client: TransactionClientContract
+) {
+  if (personalForId === null) return
+  if (!isId(personalForId) || !(await isMember(household, personalForId, client))) {
+    throw new LedgerError('personalForId', 'This person is not in your household')
+  }
 }
 
 type Sides = Pick<EntryRow, 'fromAccountId' | 'toAccountId'>

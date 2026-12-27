@@ -13,8 +13,8 @@ const account = (item: Account | null) =>
   }
 
 /**
- * Needs both accounts with their users, the category with its parent, the creator, the loan and
- * the attachments loaded. "changeable" is from "changeableEntries".
+ * Needs both accounts with their users, the category with its parent, the creator, the person it
+ * was for, the loan and the attachments loaded. "changeable" is from "changeableEntries".
  */
 export default class TransactionTransformer extends BaseTransformer<Transaction> {
   constructor(
@@ -27,6 +27,7 @@ export default class TransactionTransformer extends BaseTransformer<Transaction>
   toObject() {
     const { id, type, amount, date, note, fromAccount, toAccount, category, creator, loan } =
       this.resource
+    const { personalFor } = this.resource
     const attachments = this.resource.attachments.map((file) => ({
       id: file.id,
       name: file.originalName,
@@ -56,6 +57,8 @@ export default class TransactionTransformer extends BaseTransformer<Transaction>
           }
         : null,
       createdBy: creator.displayName,
+      /** Who the expense was for, or null for a household cost */
+      personalFor: personalFor ? { id: personalFor.id, name: personalFor.displayName } : null,
       // Null on a loan entry too, when its loan is not theirs to see
       loan: loan
         ? {
