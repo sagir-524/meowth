@@ -200,11 +200,31 @@ test.group('Households', (group) => {
   })
 
   test('names the cash account after the email for a person without a name', async ({ assert }) => {
-    const person = await User.create({ email: 'cash-nameless@example.com', password: 'password' })
+    const person = await createPerson({
+      household: null,
+      fullName: null,
+      email: 'cash-nameless@example.com',
+    })
 
     const account = await db.transaction((client) => createCashAccountFor(person, client))
 
     assert.equal(account.name, "cash-nameless's cash")
+  })
+})
+
+test.group('Households and an address that is not confirmed', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  test('someone can neither create nor join one', async ({ assert }) => {
+    const { household } = await createOtherHousehold()
+    const stranger = await createPerson({ household: null, emailVerifiedAt: null })
+    const message = 'Confirm your email address first'
+
+    await assertRefused(assert, message, () => createHousehold({ name: 'Home' }, stranger))
+    await assertRefused(assert, message, () => joinHousehold(household.id, stranger))
+
+    assert.deepEqual(await namesOf(stranger), [])
+    assert.isNull(await openIdOf(stranger))
   })
 })
 

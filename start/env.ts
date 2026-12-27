@@ -11,6 +11,9 @@
 
 import { Env } from '@adonisjs/core/env'
 
+/** Asked while validating, when NODE_ENV has been read from ".env" as well */
+const notInProduction = () => process.env.NODE_ENV !== 'production'
+
 export default await Env.create(new URL('../', import.meta.url), {
   // Node
   NODE_ENV: Env.schema.enum(['development', 'production', 'test'] as const),
@@ -47,6 +50,15 @@ export default await Env.create(new URL('../', import.meta.url), {
   VAPID_PUBLIC_KEY: Env.schema.string.optional(),
   VAPID_PRIVATE_KEY: Env.schema.secret.optional(),
   VAPID_SUBJECT: Env.schema.string.optional(),
+
+  // Mail. Outside production the defaults in config/mail.ts are those of Mailpit
+  SMTP_HOST: Env.schema.string.optionalWhen(notInProduction, { format: 'host' }),
+  SMTP_PORT: Env.schema.number.optionalWhen(notInProduction),
+  SMTP_USERNAME: Env.schema.string.optional(),
+  SMTP_PASSWORD: Env.schema.secret.optional(),
+  SMTP_TLS: Env.schema.enum.optional(['tls', 'starttls', 'none'] as const),
+  MAIL_FROM_ADDRESS: Env.schema.string.optionalWhen(notInProduction, { format: 'email' }),
+  MAIL_FROM_NAME: Env.schema.string.optional(),
 
   // Rate limiting
   LIMITER_STORE: Env.schema.enum(['redis', 'memory'] as const),

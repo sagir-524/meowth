@@ -11,6 +11,7 @@ import { archiveCategory, createCategory } from '#services/categories'
 import { currentMonth, today } from '#services/dates'
 import { createEntry, type EntryInput } from '#services/ledger'
 import { addRepayment, createLoan } from '#services/loans'
+import { issueToken } from '#services/email_tokens'
 import { createScheduledItem, markPaid } from '#services/scheduled_items'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -78,6 +79,8 @@ export async function fillHousehold({ household, owner, recorder, marked }: Opti
   await setDefaultLimit(member, food.id, money(2))
   await setMonthLimit(member, groceries.id, month, money(4))
   await setSavingsTarget(owner, money(6))
+  // A link in a mail that they have not used
+  await issueToken(owner, 'verify_email', 24)
 
   const entry = (input: Partial<EntryInput>) => (client?: TransactionClientContract) =>
     createEntry({ date, note: text('note'), ...input } as EntryInput, member, { client })

@@ -15,6 +15,17 @@ export interface ApiDefinition {
     store: typeof routes['session.store']
     destroy: typeof routes['session.destroy']
   }
+  registration: {
+    create: typeof routes['registration.create']
+    store: typeof routes['registration.store']
+  }
+  emailVerification: {
+    link: typeof routes['email_verification.link']
+    confirm: typeof routes['email_verification.confirm']
+    show: typeof routes['email_verification.show']
+    resend: typeof routes['email_verification.resend']
+    verify: typeof routes['email_verification.verify']
+  }
   households: {
     create: typeof routes['households.create']
     store: typeof routes['households.store']

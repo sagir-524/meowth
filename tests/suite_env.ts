@@ -61,3 +61,10 @@ const vapid = generateVAPIDKeys()
 process.env.VAPID_PUBLIC_KEY = vapid.publicKey
 process.env.VAPID_PRIVATE_KEY = vapid.privateKey
 process.env.VAPID_SUBJECT = 'mailto:push@example.com'
+// Mails are faked. Should one get past that, nothing listens here
+process.env.SMTP_HOST = '127.0.0.1'
+process.env.SMTP_PORT = '1'
+process.env.MAIL_FROM_ADDRESS = 'meowth@example.com'
+process.env.MAIL_FROM_NAME = 'Meowth'
+// The links in them. A fixed one, to tell it from the Host header of a request
+process.env.APP_URL = 'https://meowth.example.com'

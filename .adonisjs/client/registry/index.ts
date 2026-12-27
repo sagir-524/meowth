@@ -32,6 +32,48 @@ const routes = {
     tokens: [[0,"login"]],
     types: placeholder as Registry['session.store']['types'],
   },
+  'registration.create': {
+    methods: ["GET","HEAD"],
+    pattern: '/register',
+    tokens: [[0,"register"]],
+    types: placeholder as Registry['registration.create']['types'],
+  },
+  'registration.store': {
+    methods: ["POST"],
+    pattern: '/register',
+    tokens: [[0,"register"]],
+    types: placeholder as Registry['registration.store']['types'],
+  },
+  'email_verification.link': {
+    methods: ["GET","HEAD"],
+    pattern: '/verify-email/link',
+    tokens: [[0,"verify-email"],[0,"link"]],
+    types: placeholder as Registry['email_verification.link']['types'],
+  },
+  'email_verification.confirm': {
+    methods: ["GET","HEAD"],
+    pattern: '/verify-email/confirm',
+    tokens: [[0,"verify-email"],[0,"confirm"]],
+    types: placeholder as Registry['email_verification.confirm']['types'],
+  },
+  'email_verification.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/verify-email',
+    tokens: [[0,"verify-email"]],
+    types: placeholder as Registry['email_verification.show']['types'],
+  },
+  'email_verification.resend': {
+    methods: ["POST"],
+    pattern: '/verify-email',
+    tokens: [[0,"verify-email"]],
+    types: placeholder as Registry['email_verification.resend']['types'],
+  },
+  'email_verification.verify': {
+    methods: ["POST"],
+    pattern: '/verify-email/confirm',
+    tokens: [[0,"verify-email"],[0,"confirm"]],
+    types: placeholder as Registry['email_verification.verify']['types'],
+  },
   'session.destroy': {
     methods: ["POST"],
     pattern: '/logout',

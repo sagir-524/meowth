@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Stack
 
-AdonisJS 7 (TypeScript, ESM, Node >= 24) full-stack app with Inertia.js + Vue 3 on the frontend, Lucid ORM on PostgreSQL, Redis, VineJS validation, session-based auth (sessions stored in Redis), and Tuyau for typed routes on the client. Tests use Japa.
+AdonisJS 7 (TypeScript, ESM, Node >= 24) full-stack app with Inertia.js + Vue 3 on the frontend, Lucid ORM on PostgreSQL, Redis, VineJS validation, session-based auth (sessions stored in Redis), mail over SMTP (`@adonisjs/mail`), and Tuyau for typed routes on the client. Tests use Japa.
 
 ## Setup
 
@@ -13,15 +13,14 @@ npm install
 cp .env.example .env && node ace generate:key
 npm run services:up
 node ace migration:run
-node ace user:create
 npm run dev
 ```
 
-PostgreSQL and Redis run in Docker (`compose.yaml`) on `127.0.0.1:5433` and `127.0.0.1:6380`; the app runs on the host. Ports 5432 and 6379 belong to other software on this machine, so don't use or touch them. The test databases are created by `docker/postgres/init.sql`, which only runs when the data volume is empty.
+PostgreSQL, Redis and Mailpit run in Docker (`compose.yaml`) on `127.0.0.1:5433`, `127.0.0.1:6380` and `127.0.0.1:1026`; the app runs on the host. Mailpit keeps every mail the app sends, to read at http://127.0.0.1:8026. Register in the app, or make an account with `node ace user:create`. Ports 5432 and 6379 belong to other software on this machine, so don't use or touch them. The test databases are created by `docker/postgres/init.sql`, which only runs when the data volume is empty.
 
 ## Commands
 
-- `npm run services:up` / `npm run services:down` — start (and wait for health) or stop PostgreSQL and Redis; data volumes are kept
+- `npm run services:up` / `npm run services:down` — start (and wait for health) or stop PostgreSQL, Redis and Mailpit; data volumes are kept
 - `npm run dev` — dev server with HMR (`node ace serve --hmr`); hot-hook reloads controllers and middleware without a restart
 - `npm run worker` — background jobs such as limit alerts and reminders; run it beside the dev server. It restarts when a file it uses changes. In production, run `node ace.js worker` from `build/` with the server's environment
 - `npm run build` / `npm start` — production build into `build/`, then run `bin/server.js`
@@ -33,11 +32,11 @@ PostgreSQL and Redis run in Docker (`compose.yaml`) on `127.0.0.1:5433` and `127
 - `node ace migration:run` — runs migrations **and regenerates `database/schema.ts`**
 - `node ace make:<controller|model|migration|validator|...>` for scaffolding
 
-Test suites (defined in `adonisrc.ts`): `tests/unit/`, `tests/functional/`, `tests/browser/` with `*.spec.ts` files. The runner migrates the DB in setup and starts the HTTP server for functional/browser suites. `.env.test` overrides env for tests, and `tests/suite_env.ts` gives each suite its own database (`meowth_test_<suite>`), ports, Redis key prefix and web push keys. A run without exactly one suite name uses the functional suite's. Tests use the in-memory session store.
+Test suites (defined in `adonisrc.ts`): `tests/unit/`, `tests/functional/`, `tests/browser/` with `*.spec.ts` files. The runner migrates the DB in setup and starts the HTTP server for functional/browser suites. `.env.test` overrides env for tests, and `tests/suite_env.ts` gives each suite its own database (`meowth_test_<suite>`), ports, Redis key prefix, web push keys, mail settings and `APP_URL`. A run without exactly one suite name uses the functional suite's. Tests use the in-memory session store.
 
 ## Accounts and sign-in
 
-There is no public sign-up. Accounts are managed on the server, and passwords are only typed at hidden prompts (never add them as arguments or flags):
+Anyone can register at `/register` (`registerUser`), and then has to confirm their email address (see below). Accounts can also be made on the server, where passwords are only typed at hidden prompts (never add them as arguments or flags). Those count as confirmed, since whoever runs the server vouches for them:
 
 - `node ace user:create` — prompts for full name, email and password. The person has no household until they create one in the app
 - `node ace db:seed` — creates the people listed in `database/seeders/user_seeder.ts` who have no account yet, prompting for each password, and puts those without a household in one, "Home"
@@ -46,9 +45,22 @@ There is no public sign-up. Accounts are managed on the server, and passwords ar
 
 The logic is in `app/services/user_accounts.ts`. Emails are stored in lower case. Passwords are 8 to 32 characters with no space at either end (the web forms trim input).
 
-**Remember me** uses the session guard's tokens (`remember_me_tokens` table, 30 days). Logging out deletes that device's token. A password reset deletes all of the person's tokens and destroys their sessions, which are found by session tag: **any new way of signing someone in must call `session.tag(String(user.id))`**, as `session_controller.ts` and `silent_auth_middleware.ts` do.
+**Remember me** uses the session guard's tokens (`remember_me_tokens` table, 30 days). Logging out deletes that device's token. A password reset deletes all of the person's tokens and destroys their sessions, which are found by session tag: **sign people in only with `signIn(ctx, user)` from `app/services/sign_in.ts`**. It starts the session under a new id, tags it and calls `recogniseDevice`; `silent_auth_middleware.ts` does the rest of that for "Remember me" with `settleSession`. It gives the route to go on to: `returnAfterSignIn(ctx, route)` sets one for the next sign-in in this browser. Only the server names it, as a member of `ReturnRoute`, never a request.
 
 **Rate limiting** (`@adonisjs/limiter`, `app/services/login_throttle.ts`): only failed logins count, 5 per 15 minutes per email and address and 20 per address. `LIMITER_STORE` is `redis`, or `memory` in tests. The address comes from `request.ip()`, so behind a proxy that is not on the same machine set `http.trustProxy` in `config/app.ts`.
+
+Other limits use `countTowards` (`app/services/rate_limits.ts`), which counts before the work is done, so parallel requests cannot get past them, and takes an IPv6 `/64` for one address. Registrations: 10 an hour per address, taken emails included. Verification mails: 3 an hour and 10 a day per person, 20 an hour per address. Turn `E_TOO_MANY_REQUESTS` into `formError(... waitFor(error))`, which the pages show with `components/auth/form_alert.vue`.
+
+## Email and confirmed addresses
+
+- `users.email_verified_at` is null until a person proves that the address is theirs. Until then `verified_email_middleware.ts` keeps them out of **every route** but those in `OPEN_TO_UNVERIFIED`: a redirect to `/verify-email`, or a 403 for scripts and live requests. It runs for all routes, so a new one is closed without doing anything. `createHousehold` and `joinHousehold` refuse them too, and the shared props have nothing but `user`. If an address can ever be changed, clear the column with it.
+- `app/services/email_tokens.ts` makes and uses the tokens in links. A person has one per purpose (`verify_email`, or `reset_password`, which nothing uses yet), so a new one ends the older. The table has only its SHA-256 hash and the address it was sent to. `useToken` locks the person, so it works once; call it in the transaction of what it allows.
+- **A link never shows a page at the address with the token**, and never changes anything, as mail scanners open links. `GET /verify-email/link?token=` puts the hash in the session and redirects to a page with a button. Such a route must stay outside `middleware.auth()`, which would carry the query on to `/login` and into the session, and must redirect with `withQs(false)`. Name the parameter `token`: `visibleUrl` hides that in the request log.
+- Confirming needs to be signed in as the person the token belongs to. Otherwise the owner of an address could make the account of a stranger who registered with it trusted.
+- Send mails with `sendMail` (`app/services/mails.ts`). It is not waited for, never throws and does not retry, so offer sending again. It logs a failure without the error's text, which can have the address in it.
+- A mail is a class in `app/mails/` with an HTML and a text view in `resources/views/emails/`. Text views end in `_text.edge`, so that prettier skips them, and need `{{{ }}}` for what HTML would escape. Links come from `appUrl` (`APP_URL`), never from the request. Leave out what people typed, such as names: mail programs make links of plain text.
+- `SMTP_HOST`, `SMTP_PORT` and `MAIL_FROM_ADDRESS` are required in production and default to Mailpit elsewhere (`config/mail.ts`). In production mail is only sent encrypted, unless `SMTP_TLS=none`.
+- Tests use the package's fake (`tests/bootstrap.ts`; never restore it) through `tests/helpers/mail.ts`. Await `mailsSettled()` before a test ends. `createPerson` gives a confirmed address, unless `emailVerifiedAt` is null.
 
 ## Households
 
@@ -57,7 +69,7 @@ A person can belong to several households and has one open (`users.current_house
 - `app/services/households.ts` is the only place that creates, joins and opens households; it throws `HouseholdError` with a `field`. Creating or joining opens the household, a new one gets its built-in categories, and a person's first one gives them their cash account. Both take `{ client }` and lock the person's row first.
 - Services about household data take a `Member` (`{ id, householdId }`), or only a `HouseholdRef` (`{ householdId }`) if no person matters. In a controller it is `memberOf(ctx)`, set by `middleware.household()`. To them, an id from another household does not exist: the same 404 or message as for a missing one. `cardBills` also takes `'all'`, which is only for the worker.
 - In tests, `createCategory` and `createPerson` use one default household; `createOtherHousehold` makes another. Both come with the built-in categories.
-- Routes with household data go in the group with that middleware in `start/routes.ts`. What must work for someone without a household (logout, notifications, push, live, creating and opening one) stays outside, and a test lists those routes. On such pages the shared props `householdId` and `entryForm` are null, and the layout shows no menu and no "Add".
+- Routes with household data go in the group with that middleware in `start/routes.ts`. What must work for someone without a household (confirming an address, logout, notifications, push, live, creating and opening one) stays outside, and a test lists those routes. On such pages the shared props `householdId` and `entryForm` are null, and the layout shows no menu and no "Add".
 - **Every new route and table needs a case in the isolation test** (`tests/functional/isolation.spec.ts`), which fails without one. It sends the ids of another household to every route, and expects the same outcome as for an id that does not exist, none of its data in the answer and none of its rows changed.
   - A route: add one complete request that works to `CASES`, with every id in its path, query and body written as `id('bank')`, a name from `fillHousehold`. A new id field in a validator, or a new id in a query string, needs one as well (the test finds only the first by itself). A route that works signed out goes in `OPEN_ROUTES` with a reason.
   - A service that checks the household again, after its route has looked the id up: no request can show that, so add a call to `SERVICES` there.
@@ -194,7 +206,7 @@ An expense that reaches a limit goes through these steps:
 - Keys (`VAPID_*`) are optional and come from `pushKeys()` in `app/services/push_keys.ts`; null means push is off. `node ace push:keys` adds them to `.env` and never replaces any. The web server and the worker need the same ones.
 - `push_deliveries` has one row per alert and device still to be sent. `queuePushes` saves them with the alert, for its recipients' devices, `startPushes` claims and sends what is due without being waited for, and the worker's sweep picks up the rest. A row is deleted once accepted, after 5 attempts, or at `expires_at`: 6 hours after the expense changed, or the end of the day for a reminder. A repeat has the same notification tag, so it replaces the first.
 - 404 and 410 delete a subscription, except in its first minute: Google answers 410 for brand-new ones. Do not use the "Topic" header, as Google keeps only four per device.
-- `app/services/push_subscriptions.ts` knows the browser by its signed `push_device` cookie, which outlives the session: push goes on when a session expires, and stops on logout, when someone else signs in there, or on a password reset. **Any new way of signing someone in must call `recogniseDevice`.** Endpoints must be on its list of push services. Never log or show an endpoint.
+- `app/services/push_subscriptions.ts` knows the browser by its signed `push_device` cookie, which outlives the session: push goes on when a session expires, and stops on logout, when someone else signs in there, or on a password reset. `signIn` calls `recogniseDevice` for that. Endpoints must be on its list of push services. Never log or show an endpoint.
 - In the browser, `inertia/lib/push.ts` compares the shared prop `push` with the browser's own state and repairs it. Its changes run one at a time (`inTurn`).
 - `public/sw.js` is served as it is. It must show a notification for every push and must not get a `fetch` handler. New files in `public/` need their path in `config/static.ts`.
 - Tests use `fakePushService` (`tests/helpers/push.ts`). Await `pushesSettled()` before a test ends.
@@ -262,7 +274,7 @@ An expense that reaches a limit goes through these steps:
 - `.adonisjs/server/pages.d.ts`, `.adonisjs/client/*` — typed Inertia page names, shared props (`Data.SharedProps`) and the Tuyau route registry.
 - `database/schema.ts` — Lucid schema classes (e.g. `UserSchema`) generated from the migrated DB. Models extend these instead of declaring columns themselves (`app/models/user.ts` does `compose(UserSchema, withAuthFinder(hash))`). To change columns: write a migration, run `migration:run`, and the schema class updates. Column-type overrides go in `database/schema_rules.ts`.
 
-**Request flow.** `start/kernel.ts` registers server middleware (static, cors, vite, inertia) and router middleware (bodyparser, session, shield/CSRF, auth init, `silent_auth`), plus named `auth`/`guest`/`household` middleware. `start/routes.ts` groups guest-only routes (login), auth-only routes (logout, notifications, households) and those that also need a household (see Households); `/` only redirects. Routes get names automatically from controller + method (e.g. `session.store`, `session.destroy`).
+**Request flow.** `start/kernel.ts` registers server middleware (static, cors, vite, inertia) and router middleware (bodyparser, session, shield/CSRF, auth init, `silent_auth`, `verified_email`), plus named `auth`/`guest`/`household` middleware. `start/routes.ts` groups guest-only routes (login, register), the pages to confirm an address, auth-only routes (logout, notifications, households) and those that also need a household (see Households); `/` only redirects. Routes get names automatically from controller + method (e.g. `session.store`, `session.destroy`).
 
 **Inertia bridge.**
 
@@ -276,7 +288,7 @@ An expense that reaches a limit goes through these steps:
 
 **Imports.** Server code uses Node subpath aliases from `package.json` (`#models/*`, `#controllers/*`, `#validators/*`, `#start/*`, `#generated/*`, etc.) and imports with `.js` extensions resolved to `.ts`. Frontend code uses `~/` → `inertia/` and `@generated/` → `.adonisjs/client/`.
 
-**Layouts.** `inertia/layouts/app.vue` is the signed-in shell: a sidebar from 1024 px, a narrow rail from 768 px, and on phones a top bar and a fixed bottom bar. `inertia/layouts/auth.vue` is the centred card used by login and the error pages. Pages wrap their content in `inertia/components/page.vue`. `/` only redirects, to the dashboard or the login page.
+**Layouts.** `inertia/layouts/app.vue` is the signed-in shell: a sidebar from 1024 px, a narrow rail from 768 px, and on phones a top bar and a fixed bottom bar. `inertia/layouts/auth.vue` is the centred card used by login, registration, confirming an address and the error pages. Pages wrap their content in `inertia/components/page.vue`. `/` only redirects, to the dashboard or the login page.
 
 **Navigation.** A new top-level app area gets one entry in `navItems` in `inertia/lib/navigation.ts`, and only once its route exists. All menus are drawn from that list; the phone bottom bar moves what does not fit into a "More" sheet. The "Add" button (centre of the bottom bar, top of the sidebar) is `addAction` in the same file and opens the entry form.
 

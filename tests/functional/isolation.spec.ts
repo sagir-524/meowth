@@ -77,6 +77,12 @@ const CASES: Record<string, Case | Case[]> = {
   // For anyone signed in, also without a household
   'GET /notifications/unread': {},
   'POST /logout': {},
+  // Whose link it is decides, and "registration.spec.ts" tries those of others. The
+  // person here has confirmed their address, so all of these only send them on.
+  'GET /verify-email': {},
+  'POST /verify-email': { silent: 'There is nothing left to confirm' },
+  'GET /verify-email/confirm': {},
+  'POST /verify-email/confirm': { silent: 'There is nothing left to confirm' },
   'GET /households/create': {},
   'POST /households': { body: { name: 'New' } },
   'POST /households/:id/open': {
@@ -216,6 +222,9 @@ const OPEN_ROUTES: Record<string, string> = {
   'GET /': 'Only redirects, to the dashboard or the sign-in page',
   'GET /login': 'The sign-in page, for guests only',
   'POST /login': 'Signs a guest in, by their password and not by an id',
+  'GET /register': 'The page to register, for guests only',
+  'POST /register': 'Makes a new account that belongs to no household',
+  'GET /verify-email/link': 'Keeps what is in the link for the next page, whoever it is for',
 }
 
 const repaid = { amount: 200, date, note: 'New' }

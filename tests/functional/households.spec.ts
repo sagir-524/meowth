@@ -332,6 +332,9 @@ test.group('The household middleware', () => {
     // Think twice before adding to this list: nothing here may touch household data
     assert.sameMembers(open, [
       'GET /notifications/unread',
+      'GET /verify-email',
+      'POST /verify-email',
+      'POST /verify-email/confirm',
       'POST /logout',
       'GET /households/create',
       'POST /households',

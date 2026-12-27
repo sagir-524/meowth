@@ -46,6 +46,9 @@ export default {
         frequency: oneOf('once', 'weekly', 'monthly', 'yearly'),
       },
     },
+    email_tokens: {
+      columns: { purpose: oneOf('verify_email', 'reset_password') },
+    },
     notifications: {
       columns: { kind: oneOf('limit', 'cost_due', 'card_due') },
     },

@@ -12,7 +12,7 @@
 import app from '@adonisjs/core/services/app'
 import emitter from '@adonisjs/core/services/emitter'
 import logger from '@adonisjs/core/services/logger'
-import { milliseconds, visibleBindings } from '#services/query_log'
+import { milliseconds, visibleBindings, visibleUrl } from '#services/query_log'
 
 emitter.on('http:request_completed', ({ ctx, duration }) => {
   const { request, response, route } = ctx
@@ -23,8 +23,8 @@ emitter.on('http:request_completed', ({ ctx, duration }) => {
   ctx.logger.info(
     {
       method: request.method(),
-      // A query string can hold what someone searched for
-      url: request.url(app.inDev),
+      // A query string can hold what someone searched for, or the token of a link
+      url: visibleUrl(request.url(app.inDev)),
       route: route?.name ?? route?.pattern,
       status,
       duration_ms: milliseconds(duration),

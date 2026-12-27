@@ -34,7 +34,8 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
     const { auth, request } = ctx as Partial<HttpContext>
 
     const theme = readThemePreference(request)
-    const signedIn = auth?.user
+    // Someone who has not confirmed their address gets nothing but their own name
+    const signedIn = auth?.user?.emailVerifiedAt ? auth.user : undefined
     // Only looked up when a page needs it, and then once
     let member: ReturnType<typeof openMember> | undefined
     const open = (user: User) => (member ??= openMember(ctx, user))

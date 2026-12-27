@@ -54,6 +54,8 @@ test.group('User accounts', (group) => {
     assert.equal(user.fullName, 'Account Test')
     assert.notEqual(user.password, valid.password)
     assert.isTrue(await hash.verify(user.password, valid.password))
+    // Whoever runs the server vouches for the address
+    assert.isNotNull(user.emailVerifiedAt)
   })
 
   test('puts the person in no household, without an account', async ({ assert }) => {
@@ -71,6 +73,17 @@ test.group('User accounts', (group) => {
     assert.deepEqual(await messagesOf(createUser({ ...valid, email: 'ACCOUNTS@example.com' })), [
       'An account with this email already exists',
     ])
+  })
+
+  test('gives the same error when someone else is faster', async ({ assert }) => {
+    // None is there when the validator looks
+    const messages = await Promise.all([
+      messagesOf(createUser(valid)),
+      messagesOf(createUser(valid)),
+    ])
+
+    assert.sameDeepMembers(messages, [[], ['An account with this email already exists']])
+    assert.lengthOf(await User.query().where('email', email), 1)
   })
 
   test('refuses {$self.problem}')
@@ -238,6 +251,7 @@ test.group('User seeder', (group) => {
 
     const user = await User.findByOrFail('email', email)
     assert.isTrue(await hash.verify(user.password, valid.password))
+    assert.isNotNull(user.emailVerifiedAt)
     assert.equal(await cashAccountName(user.id), "Account's cash")
   })
 

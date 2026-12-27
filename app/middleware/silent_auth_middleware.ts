@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { isQuietRequest } from '#middleware/quiet_session_middleware'
-import { recogniseDevice } from '#services/push_subscriptions'
+import { settleSession } from '#services/sign_in'
 
 /**
  * Silent auth middleware can be used as a global middleware to silent check
@@ -20,14 +20,8 @@ export default class SilentAuthMiddleware {
 
     await ctx.auth.check()
 
-    /**
-     * A "Remember me" cookie just started a new session. Tag it, so that a
-     * password reset can end it.
-     */
-    if (guard.viaRemember && guard.user) {
-      await ctx.session.tag(String(guard.user.id))
-      await recogniseDevice(ctx, guard.user)
-    }
+    // A "Remember me" cookie just started a new session
+    if (guard.viaRemember && guard.user) await settleSession(ctx, guard.user)
 
     return next()
   }

@@ -45,6 +45,8 @@ type Options = { client?: TransactionClientContract }
 
 const MAX_ID = 2_147_483_647
 
+const UNVERIFIED = 'Confirm your email address first'
+
 /** Adds a household that belongs to this person, with its built-in categories, and opens it */
 export async function createHousehold(
   input: { name: string },
@@ -53,6 +55,7 @@ export async function createHousehold(
 ): Promise<Household> {
   return (client ?? db).transaction(async (trx) => {
     const person = await lockUser(user, trx)
+    if (!person.emailVerifiedAt) throw new HouseholdError('household', UNVERIFIED)
     const household = await Household.create(
       { name: input.name.trim(), ownerId: person.id },
       { client: trx }
@@ -72,6 +75,7 @@ export async function joinHousehold(
 ): Promise<Household> {
   return (client ?? db).transaction(async (trx) => {
     const person = await lockUser(user, trx)
+    if (!person.emailVerifiedAt) throw new HouseholdError('household', UNVERIFIED)
     const household = await Household.query({ client: trx })
       .where('id', safeId(householdId))
       .first()

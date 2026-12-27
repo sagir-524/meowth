@@ -1,0 +1,36 @@
+import type { HttpContext } from '@adonisjs/core/http'
+import type { NextFn } from '@adonisjs/core/types/http'
+import { isQuietRequest } from '#middleware/quiet_session_middleware'
+
+/** All that someone can do who has not confirmed their email address, by route name */
+export const OPEN_TO_UNVERIFIED = [
+  'email_verification.show',
+  'email_verification.resend',
+  'email_verification.link',
+  'email_verification.confirm',
+  'email_verification.verify',
+  'session.destroy',
+]
+
+/**
+ * Keeps people who have not confirmed their address out of everything else. It
+ * runs for every route, so a new one is closed to them unless it is listed.
+ */
+export default class VerifiedEmailMiddleware {
+  async handle(ctx: HttpContext, next: NextFn) {
+    const { auth, request, response, route, session } = ctx
+    const { user } = auth.use('web')
+    if (!user || user.emailVerifiedAt) return next()
+    if (route?.name && OPEN_TO_UNVERIFIED.includes(route.name)) return next()
+
+    // A script or a live stream has no use for a page
+    if (isQuietRequest(ctx) || request.accepts(['html', 'json']) !== 'html') {
+      return response.forbidden({
+        errors: [{ message: 'Confirm your email address first', code: 'E_EMAIL_NOT_VERIFIED' }],
+      })
+    }
+
+    session.reflash()
+    return response.redirect().withQs(false).toRoute('email_verification.show')
+  }
+}

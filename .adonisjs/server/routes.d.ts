@@ -8,6 +8,13 @@ export type ScannedRoutes = {
     'notifications.unread': { paramsTuple?: []; params?: {} }
     'session.create': { paramsTuple?: []; params?: {} }
     'session.store': { paramsTuple?: []; params?: {} }
+    'registration.create': { paramsTuple?: []; params?: {} }
+    'registration.store': { paramsTuple?: []; params?: {} }
+    'email_verification.link': { paramsTuple?: []; params?: {} }
+    'email_verification.confirm': { paramsTuple?: []; params?: {} }
+    'email_verification.show': { paramsTuple?: []; params?: {} }
+    'email_verification.resend': { paramsTuple?: []; params?: {} }
+    'email_verification.verify': { paramsTuple?: []; params?: {} }
     'session.destroy': { paramsTuple?: []; params?: {} }
     'households.create': { paramsTuple?: []; params?: {} }
     'households.store': { paramsTuple?: []; params?: {} }
@@ -69,6 +76,10 @@ export type ScannedRoutes = {
     'home': { paramsTuple?: []; params?: {} }
     'notifications.unread': { paramsTuple?: []; params?: {} }
     'session.create': { paramsTuple?: []; params?: {} }
+    'registration.create': { paramsTuple?: []; params?: {} }
+    'email_verification.link': { paramsTuple?: []; params?: {} }
+    'email_verification.confirm': { paramsTuple?: []; params?: {} }
+    'email_verification.show': { paramsTuple?: []; params?: {} }
     'households.create': { paramsTuple?: []; params?: {} }
     'notifications.index': { paramsTuple?: []; params?: {} }
     'push.key': { paramsTuple?: []; params?: {} }
@@ -88,6 +99,10 @@ export type ScannedRoutes = {
     'home': { paramsTuple?: []; params?: {} }
     'notifications.unread': { paramsTuple?: []; params?: {} }
     'session.create': { paramsTuple?: []; params?: {} }
+    'registration.create': { paramsTuple?: []; params?: {} }
+    'email_verification.link': { paramsTuple?: []; params?: {} }
+    'email_verification.confirm': { paramsTuple?: []; params?: {} }
+    'email_verification.show': { paramsTuple?: []; params?: {} }
     'households.create': { paramsTuple?: []; params?: {} }
     'notifications.index': { paramsTuple?: []; params?: {} }
     'push.key': { paramsTuple?: []; params?: {} }
@@ -105,6 +120,9 @@ export type ScannedRoutes = {
   }
   POST: {
     'session.store': { paramsTuple?: []; params?: {} }
+    'registration.store': { paramsTuple?: []; params?: {} }
+    'email_verification.resend': { paramsTuple?: []; params?: {} }
+    'email_verification.verify': { paramsTuple?: []; params?: {} }
     'session.destroy': { paramsTuple?: []; params?: {} }
     'households.store': { paramsTuple?: []; params?: {} }
     'households.open': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

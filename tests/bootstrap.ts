@@ -1,4 +1,5 @@
 import env from '#start/env'
+import mail from '@adonisjs/mail/services/main'
 import queue from '@adonisjs/queue/services/main'
 import { rm } from 'node:fs/promises'
 import { attachmentsPath } from '#services/attachments'
@@ -52,6 +53,10 @@ export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
     () => {
       // Jobs stay in memory, or tests would leave them in Redis. No worker runs.
       queue.fake()
+    },
+    () => {
+      // Mails stay in memory too (see "helpers/mail.ts"). Never restore the real one
+      mail.fake()
     },
   ],
   teardown: [

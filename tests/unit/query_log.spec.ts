@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { milliseconds, visibleBindings } from '#services/query_log'
+import { milliseconds, visibleBindings, visibleUrl } from '#services/query_log'
 
 test.group('Query log', () => {
   test('shows the values of ordinary queries', ({ assert }) => {
@@ -12,9 +12,19 @@ test.group('Query log', () => {
       'update "users" set "password" = ? where "id" = ?',
       'insert into "remember_me_tokens" ("hash") values (?)',
       'select * from "push_subscriptions" where "endpoint" = ?',
+      'select * from "email_tokens" where "hash" = ?',
     ]) {
       assert.equal(visibleBindings({ sql, bindings: ['secret'] }), '[hidden]')
     }
+  })
+
+  test('hides the token of a link, however it is written', ({ assert }) => {
+    assert.equal(visibleUrl('/transactions?q=tea&month=all'), '/transactions?q=tea&month=all')
+    assert.equal(visibleUrl('/login'), '/login')
+    for (const query of ['token=abc', 'token[]=abc', '%74oken=abc', 'token[a]=abc', 'TOKEN=abc']) {
+      assert.equal(visibleUrl(`/link?a=1&${query}&b=2`), '/link?a=1&token=[hidden]&b=2')
+    }
+    assert.notInclude(visibleUrl('/link?a?token=1&token=abc?token=abc'), 'abc')
   })
 
   test('gives durations in milliseconds', ({ assert }) => {

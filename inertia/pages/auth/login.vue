@@ -1,36 +1,33 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { Head, usePage } from '@inertiajs/vue3'
-import { Form } from '@adonisjs/inertia/vue'
+import { Head } from '@inertiajs/vue3'
+import { Form, Link } from '@adonisjs/inertia/vue'
 import AuthLayout from '~/layouts/auth.vue'
+import FormAlert from '~/components/auth/form_alert.vue'
 import { Button } from '~/components/ui/button'
 import { Checkbox } from '~/components/ui/checkbox'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 
 defineOptions({ layout: AuthLayout })
-
-/** An error about the whole attempt, not one of the fields */
-const page = usePage()
-const formError = computed(() => page.props.errors.form)
+defineProps<{
+  /** They opened the link in a mail, and come back to it after signing in */
+  confirmsEmail: boolean
+}>()
 </script>
 
 <template>
   <Head title="Sign in" />
   <div class="mb-6 text-center">
     <h1 class="text-xl font-semibold tracking-tight">Sign in</h1>
-    <p class="text-muted-foreground mt-1 text-sm">Use your household account.</p>
+    <p v-if="confirmsEmail" class="text-muted-foreground mt-1 text-sm">
+      Sign in to confirm your email address, with the password you chose when you registered.
+    </p>
+    <p v-else class="text-muted-foreground mt-1 text-sm">Use your Meowth account.</p>
   </div>
 
   <Form v-slot="{ processing, errors }" route="session.store" :reset-on-error="['password']">
     <div class="grid gap-4">
-      <p
-        v-if="formError"
-        role="alert"
-        class="border-destructive/50 text-destructive rounded-md border px-3 py-2 text-sm"
-      >
-        {{ formError }}
-      </p>
+      <FormAlert />
       <div class="grid gap-2">
         <Label for="email">Email</Label>
         <Input
@@ -72,4 +69,14 @@ const formError = computed(() => page.props.errors.form)
       </Button>
     </div>
   </Form>
+
+  <p class="text-muted-foreground mt-4 text-center text-sm">
+    New here?
+    <Link
+      route="registration.create"
+      class="text-foreground inline-flex min-h-11 items-center underline underline-offset-4 md:min-h-0"
+    >
+      Register
+    </Link>
+  </p>
 </template>

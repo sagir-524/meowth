@@ -24,8 +24,24 @@ router
   .group(() => {
     router.get('login', [controllers.Session, 'create'])
     router.post('login', [controllers.Session, 'store'])
+    router.get('register', [controllers.Registration, 'create'])
+    router.post('register', [controllers.Registration, 'store'])
   })
   .use(middleware.guest())
+
+// The link in the mail, and the page it leads to, which asks to sign in by itself
+router.get('verify-email/link', [controllers.EmailVerification, 'link'])
+router.get('verify-email/confirm', [controllers.EmailVerification, 'confirm'])
+
+// Someone who has not confirmed their address can use these and logout, and no
+// other route of the app (verified_email_middleware.ts)
+router
+  .group(() => {
+    router.get('verify-email', [controllers.EmailVerification, 'show'])
+    router.post('verify-email', [controllers.EmailVerification, 'resend'])
+    router.post('verify-email/confirm', [controllers.EmailVerification, 'verify'])
+  })
+  .use(middleware.auth())
 
 // For anyone signed in, also without a household
 router

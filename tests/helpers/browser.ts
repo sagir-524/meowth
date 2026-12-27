@@ -99,6 +99,8 @@ type InertiaPage = {
   component: string
   props: { errors: Record<string, string>; [key: string]: unknown }
   flash?: Record<string, string>
+  /** Of the built assets, which Inertia sends back */
+  version: string
 }
 
 /**

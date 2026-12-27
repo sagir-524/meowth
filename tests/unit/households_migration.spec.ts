@@ -32,6 +32,9 @@ const TARGETS = 'database/migrations/1798502400008_add_user_to_savings_targets'
 const ALERTS = 'database/migrations/1798502400009_add_household_to_notifications'
 const DAYS = 'database/migrations/1798502400010_add_household_to_reminder_days'
 
+/** Where people got a confirmed address, and links in mails next */
+const VERIFIED = 'database/migrations/1798502400011_add_email_verified_at_to_users'
+
 test.group('Households migration', (group) => {
   group.each.timeout(30_000)
 
@@ -959,5 +962,55 @@ test.group('Households migration', (group) => {
     assert.notProperty(before[0], 'household_id')
     await migrate('up')
     assert.lengthOf(await days(), 9)
+  })
+
+  test('takes the address of everyone who is there for confirmed', async ({ assert }) => {
+    await migrate('up')
+    await rollBackFrom(VERIFIED)
+    const first = await addUser('first@example.com')
+    const second = await addUser('second@example.com')
+    const before = await rows('users')
+    assert.notProperty(before[0], 'email_verified_at')
+
+    await migrate('up')
+    const users = await rows('users')
+    assert.deepEqual(
+      users.map(({ id, email_verified_at: at }) => [id, at !== null]),
+      [
+        [first, true],
+        [second, true],
+      ]
+    )
+
+    // Someone who registers later is not, and may not become so by going back and forth
+    const stranger = await addUser('stranger@example.com')
+    const [, , row] = await rows('users')
+    assert.isNull(row.email_verified_at)
+    const link = {
+      user_id: stranger,
+      purpose: 'verify_email',
+      email: 'stranger@example.com',
+      hash: 'a'.repeat(64),
+      expires_at: new Date(),
+      created_at: new Date(),
+    }
+    const addLink = (fields: object) =>
+      db
+        .connection(SCHEMA)
+        .table('email_tokens')
+        .insert({ ...link, ...fields })
+    await addLink({})
+    await assert.rejects(() => addLink({ hash: 'b' }), /email_tokens_user_id_purpose_unique/)
+    await assert.rejects(() => addLink({ user_id: first }), /email_tokens_hash_unique/)
+    await assert.rejects(
+      () => addLink({ hash: 'c', purpose: 'other' }),
+      /email_tokens_purpose_check/
+    )
+
+    await rollBackFrom(VERIFIED)
+    assert.deepEqual(await rows('users'), before)
+    await migrate('up')
+    assert.lengthOf(await rows('users'), 2)
+    assert.lengthOf(await rows('email_tokens'), 0)
   })
 })

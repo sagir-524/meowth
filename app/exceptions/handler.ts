@@ -46,6 +46,17 @@ export default class HttpExceptionHandler extends ExceptionHandler {
   }
 
   /**
+   * The browser keeps what was typed, so it is not put in the session, where a
+   * repeated password would be stored as it is.
+   */
+  async renderValidationErrorAsHTML(error: any, ctx: HttpContext) {
+    if (!ctx.session) return super.renderValidationErrorAsHTML(error, ctx)
+
+    ctx.session.flashValidationErrors(error, false)
+    ctx.response.redirect('back', true)
+  }
+
+  /**
    * Goes back to the form that was sent. The entry in "inputErrorsBag" matters:
    * Inertia takes empty errors for a success, so the form would close and lose
    * what was typed.

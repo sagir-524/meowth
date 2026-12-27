@@ -118,6 +118,27 @@ export class CategoryLimitSchema extends BaseModel {
   declare updatedAt: DateTime
 }
 
+export class EmailTokenSchema extends BaseModel {
+  static $columns = ['createdAt', 'email', 'expiresAt', 'hash', 'id', 'purpose', 'usedAt', 'userId'] as const
+  $columns = EmailTokenSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare email: string
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column()
+  declare hash: string
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare purpose: 'verify_email' | 'reset_password'
+  @column.dateTime()
+  declare usedAt: DateTime | null
+  @column()
+  declare userId: number
+}
+
 export class HouseholdMemberSchema extends BaseModel {
   static $columns = ['createdAt', 'householdId', 'id', 'userId'] as const
   $columns = HouseholdMemberSchema.$columns
@@ -425,7 +446,7 @@ export class TransactionSchema extends BaseModel {
 }
 
 export class UserSchema extends BaseModel {
-  static $columns = ['createdAt', 'currentHouseholdId', 'email', 'fullName', 'id', 'password', 'updatedAt'] as const
+  static $columns = ['createdAt', 'currentHouseholdId', 'email', 'emailVerifiedAt', 'fullName', 'id', 'password', 'updatedAt'] as const
   $columns = UserSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -433,6 +454,8 @@ export class UserSchema extends BaseModel {
   declare currentHouseholdId: number | null
   @column()
   declare email: string
+  @column.dateTime()
+  declare emailVerifiedAt: DateTime | null
   @column()
   declare fullName: string | null
   @column({ isPrimary: true })

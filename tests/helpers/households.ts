@@ -4,23 +4,26 @@ import HouseholdMember from '#models/household_member'
 import db from '@adonisjs/lucid/services/db'
 import { addBuiltInCategories } from '#services/categories'
 import type { Member } from '#services/households'
+import { DateTime } from 'luxon'
 
 let numbers = 0
 
-type PersonFields = Partial<Pick<User, 'fullName' | 'email' | 'password'>> & {
+type PersonFields = Partial<Pick<User, 'fullName' | 'email' | 'password' | 'emailVerifiedAt'>> & {
   /** Which household they join. Everyone shares one by default. Null for none. */
   household?: Household | null
 }
 
 /**
  * A person who can sign in with "password". They have no cash account, which
- * only the household service gives them.
+ * only the household service gives them. Their address is confirmed, unless
+ * "emailVerifiedAt" is null.
  */
 export async function createPerson({ household, ...fields }: PersonFields = {}) {
   const person = await User.create({
     fullName: 'Ledger',
     email: `ledger${++numbers}@example.com`,
     password: 'password',
+    emailVerifiedAt: DateTime.now(),
     ...fields,
   })
   if (household === null) return person

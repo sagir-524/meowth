@@ -2,26 +2,21 @@ import User from '#models/user'
 import { loginValidator } from '#validators/user'
 import { throttleLogin } from '#services/login_throttle'
 import { closeStreamsOf } from '#services/live_streams'
-import { recogniseDevice, unsubscribeDevice } from '#services/push_subscriptions'
+import { formError, isTooMany, waitFor } from '#services/rate_limits'
+import { returnRoute, signIn } from '#services/sign_in'
+import { unsubscribeDevice } from '#services/push_subscriptions'
 import { errors as authErrors } from '@adonisjs/auth'
-import { errors as limiterErrors } from '@adonisjs/limiter'
-import { errors as vineErrors } from '@vinejs/vine'
 import type { HttpContext } from '@adonisjs/core/http'
 
-/**
- * An error shown inside the login form, above the fields.
- */
-function formError(message: string) {
-  return new vineErrors.E_VALIDATION_ERROR([{ field: 'form', message, rule: 'login' }])
-}
-
 export default class SessionController {
-  async create({ inertia }: HttpContext) {
-    return inertia.render('auth/login', {})
+  async create(ctx: HttpContext) {
+    return ctx.inertia.render('auth/login', {
+      confirmsEmail: returnRoute(ctx) === 'email_verification.confirm',
+    })
   }
 
   async store(ctx: HttpContext) {
-    const { request, auth, response, session } = ctx
+    const { request, response } = ctx
     const { email, password, remember } = await request.validateUsing(loginValidator)
 
     let user: User
@@ -31,19 +26,12 @@ export default class SessionController {
       if (error instanceof authErrors.E_INVALID_CREDENTIALS) {
         throw formError('Email or password is incorrect')
       }
-      if (error instanceof limiterErrors.E_TOO_MANY_REQUESTS) {
-        const minutes = Math.max(1, Math.ceil(error.response.availableIn / 60))
-        const unit = minutes === 1 ? 'minute' : 'minutes'
-        throw formError(`Too many attempts, try again in ${minutes} ${unit}`)
-      }
+      if (isTooMany(error)) throw formError(`Too many attempts, try again ${waitFor(error)}`)
       throw error
     }
 
-    await auth.use('web').login(user, remember)
-    // Lets a password reset find and end this session
-    await session.tag(String(user.id))
-    await recogniseDevice(ctx, user)
-    response.redirect().toRoute('dashboard')
+    const next = await signIn(ctx, user, { remember })
+    response.redirect().toRoute(next)
   }
 
   async destroy(ctx: HttpContext) {

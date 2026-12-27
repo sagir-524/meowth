@@ -6,3 +6,5 @@ package-lock.json
 pnpm-lock.yaml
 yarn.lock
 inertia/components/ui
+# Plain text, which it would take for HTML
+resources/views/emails/*_text.edge

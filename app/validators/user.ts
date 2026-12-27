@@ -17,29 +17,40 @@ const password = () =>
     .maxLength(32)
     .regex(/^\S(.*\S)?$/s)
 
+export const EMAIL_TAKEN = 'An account with this email already exists'
+
 const messagesProvider = new SimpleMessagesProvider(
   {
     'required': 'The {{ field }} is required',
     'email': 'Enter a valid email address',
-    'database.unique': 'An account with this email already exists',
+    'database.unique': EMAIL_TAKEN,
     'minLength': 'The {{ field }} must have at least {{ min }} characters',
     'maxLength': 'The {{ field }} must not be longer than {{ max }} characters',
     'regex': 'The {{ field }} must not start or end with a space',
     'sameAs': 'The passwords do not match',
   },
-  { fullName: 'full name' }
+  { fullName: 'full name', passwordConfirmation: 'password confirmation' }
 )
 
-/**
- * Validator to use when creating an account with "node ace user:create"
- */
-export const createUserValidator = vine.create({
+const newUser = {
   fullName: vine.string().trim().minLength(1).maxLength(255),
-  email: email().unique({ table: 'users', column: 'email' }),
+  email: email(),
   password: password(),
   passwordConfirmation: vine.string().sameAs('password'),
+}
+
+/**
+ * Validator to use when creating an account
+ */
+export const createUserValidator = vine.create({
+  ...newUser,
+  email: email().unique({ table: 'users', column: 'email' }),
 })
 createUserValidator.messagesProvider = messagesProvider
+
+/** The same rules without a look at who has an account, which is counted first */
+export const registrationValidator = vine.create(newUser)
+registrationValidator.messagesProvider = messagesProvider
 
 /**
  * Validator to use when setting a new password for an existing account
