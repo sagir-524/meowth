@@ -1,0 +1,31 @@
+# Everything is left out unless listed here, so that no secret or local file can
+# get into the image by accident. A new folder that the build needs goes here.
+*
+
+!package.json
+!package-lock.json
+!ace.js
+!adonisrc.ts
+!tsconfig.json
+!tsconfig.inertia.json
+!vite.config.ts
+# Committed, and the frontend build needs it: the build does not remake the
+# route list in .adonisjs/client/registry
+!.adonisjs
+!app
+!bin
+!commands
+!config
+!database
+!inertia
+!providers
+!public
+!resources
+!start
+!types
+
+# The test runner imports tests/, which are not copied
+bin/test.ts
+public/assets
+**/.env
+**/.env.*
