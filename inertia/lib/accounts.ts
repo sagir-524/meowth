@@ -17,6 +17,14 @@ export function personName(person: Data.User) {
   return person.fullName || person.email
 }
 
+/** "Personal · You" or "Personal · Shanta", or nothing for a household cost */
+export function usePersonalLabel() {
+  const page = usePage()
+
+  return (person: { id: number; name: string } | null) =>
+    person && `Personal · ${person.id === page.props.user?.id ? 'You' : person.name}`
+}
+
 /** What someone was given on another's account, or nothing if that is nothing */
 export function rightsText({ access }: Pick<Data.Account, 'access'>) {
   const parts = [

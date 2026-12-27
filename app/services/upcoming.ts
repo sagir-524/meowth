@@ -14,6 +14,8 @@ export type UpcomingCost = {
   name: string
   /** Paisa */
   amount: number
+  /** Who it is for, or null for a household cost */
+  personalFor: { id: number; name: string } | null
   dueOn: string
   /** Only the next due date of a cost can be marked as paid */
   payable: boolean
@@ -59,6 +61,9 @@ export async function upcoming(
     itemId: item.id,
     name: item.name,
     amount: item.amount,
+    personalFor: item.personalFor
+      ? { id: item.personalFor.id, name: item.personalFor.displayName }
+      : null,
     dueOn,
     payable: dueOn === item.nextDueOn,
   }))

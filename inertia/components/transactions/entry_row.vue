@@ -8,7 +8,7 @@ import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, HandCoins, Paperclip } fro
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
-import { useAccountNames } from '~/lib/accounts'
+import { useAccountNames, usePersonalLabel } from '~/lib/accounts'
 import { archivedLabel, categoryLabel } from '~/lib/entries'
 import { loanEntryTitle } from '~/lib/loans'
 import { taka } from '~/lib/money'
@@ -42,6 +42,8 @@ const row = computed(() => {
 const kind = computed(() => kinds[props.entry.type])
 const { accountName } = useAccountNames()
 const name = (account: Data.Transaction['fromAccount']) => (account ? accountName(account) : '')
+
+const personalLabel = usePersonalLabel()
 
 const title = computed(() => {
   const { category, fromAccount, toAccount, loan } = props.entry
@@ -84,6 +86,9 @@ const details = computed(() => {
               {{ entry.attachments.length === 1 ? 'attachment' : 'attachments' }}
             </span>
           </span>
+        </span>
+        <span v-if="entry.personalFor" class="text-muted-foreground text-sm wrap-anywhere">
+          {{ personalLabel(entry.personalFor) }}
         </span>
         <span v-if="entry.note" class="line-clamp-2 text-sm wrap-anywhere">{{ entry.note }}</span>
       </span>

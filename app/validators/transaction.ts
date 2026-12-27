@@ -7,6 +7,7 @@ import type { EntryFilters } from '#services/transactions'
 
 const account = 'Choose an account'
 const category = 'Choose a category'
+const person = 'Choose who it was for'
 
 const messagesProvider = new SimpleMessagesProvider(
   {
@@ -26,6 +27,9 @@ const messagesProvider = new SimpleMessagesProvider(
     'categoryId.number': category,
     'categoryId.withoutDecimals': category,
     'categoryId.positive': category,
+    'personalForId.number': person,
+    'personalForId.withoutDecimals': person,
+    'personalForId.positive': person,
   },
   { amount: 'amount', date: 'date', note: 'note' }
 )
@@ -41,7 +45,13 @@ const details = {
 
 const typeValidator = vine.create({ type: vine.enum(['income', 'expense', 'transfer'] as const) })
 const income = vine.create({ ...details, toAccountId: id(), categoryId: id() })
-const expense = vine.create({ ...details, fromAccountId: id(), categoryId: id() })
+const expense = vine.create({
+  ...details,
+  fromAccountId: id(),
+  categoryId: id(),
+  // Null is a household cost. Left out, a saved entry stays as it is.
+  personalForId: id().nullable().optional(),
+})
 const transfer = vine.create({ ...details, fromAccountId: id(), toAccountId: id() })
 
 for (const validator of [typeValidator, income, expense, transfer]) {
@@ -90,6 +100,7 @@ export function readFilters(query: Record<string, unknown>): EntryFilters {
   }
 
   const month = text('month')
+  const forWhom = text('for')
   const type = text('type')
   // A null character is not allowed in PostgreSQL text
   const search = text('q').replaceAll('\0', '').slice(0, 100)
@@ -100,6 +111,7 @@ export function readFilters(query: Record<string, unknown>): EntryFilters {
     accountId: number('account'),
     categoryId: number('category'),
     personId: number('person'),
+    forWhom: forWhom === 'household' || forWhom === 'personal' ? forWhom : number('for'),
     search: search || null,
     page: number('page') ?? 1,
   }

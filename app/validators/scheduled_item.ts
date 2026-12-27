@@ -3,6 +3,7 @@ import { taka } from '#validators/money'
 
 const category = 'Choose a category'
 const account = 'Choose an account'
+const person = 'Choose who it was for'
 const frequency = 'Choose how often it is due'
 
 const messagesProvider = new SimpleMessagesProvider(
@@ -13,6 +14,9 @@ const messagesProvider = new SimpleMessagesProvider(
     'categoryId.number': category,
     'categoryId.withoutDecimals': category,
     'categoryId.positive': category,
+    'personalForId.number': person,
+    'personalForId.withoutDecimals': person,
+    'personalForId.positive': person,
     'accountId.number': account,
     'accountId.withoutDecimals': account,
     'accountId.positive': account,
@@ -35,6 +39,8 @@ export const scheduledItemValidator = vine.create({
   amount: taka(),
   categoryId: id(),
   accountId: id().nullable().optional(),
+  // Null is a household cost. Left out, a saved cost stays as it is.
+  personalForId: id().nullable().optional(),
   frequency: vine.enum(['once', 'weekly', 'monthly', 'yearly'] as const),
   nextDueOn: vine.string().nullable().optional(),
   note: vine.string().trim().maxLength(500).nullable().optional(),

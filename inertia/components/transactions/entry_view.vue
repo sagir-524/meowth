@@ -4,7 +4,7 @@ import { computed } from 'vue'
 import { Paperclip } from '@lucide/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
-import { useAccountNames } from '~/lib/accounts'
+import { useAccountNames, usePersonalLabel } from '~/lib/accounts'
 import { archivedLabel, categoryLabel } from '~/lib/entries'
 import { longDate } from '~/lib/scheduled'
 import Money from '~/components/money.vue'
@@ -13,13 +13,15 @@ const props = defineProps<{ entry: Data.Transaction }>()
 
 const { accountName } = useAccountNames()
 
+const personalLabel = usePersonalLabel()
+
 const types = { expense: 'Expense', income: 'Income', transfer: 'Transfer', loan: 'Loan' }
 
 /** The account that "Add expenses" is needed on: the money leaves it, or else arrives */
 const inCharge = computed(() => (props.entry.fromAccount ?? props.entry.toAccount)!)
 
 const details = computed(() => {
-  const { type, category, fromAccount, toAccount, date, note, createdBy } = props.entry
+  const { type, category, fromAccount, toAccount, date, note, createdBy, personalFor } = props.entry
 
   return [
     { label: 'Type', value: types[type] },
@@ -32,6 +34,7 @@ const details = computed(() => {
       value: accountName(fromAccount),
     },
     toAccount && { label: type === 'income' ? 'Received in' : 'To', value: accountName(toAccount) },
+    personalFor && { label: 'Cost for', value: personalLabel(personalFor)! },
     { label: 'Date', value: longDate(date) },
     note ? { label: 'Note', value: note } : null,
     { label: 'Entered by', value: createdBy },

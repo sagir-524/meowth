@@ -47,7 +47,13 @@ const date = today()
 const month = currentMonth()
 
 const money = { amount: '12', date, note: 'New' }
-const expense = { type: 'expense', ...money, fromAccountId: id('bank'), categoryId: id('food') }
+const expense = {
+  type: 'expense',
+  ...money,
+  fromAccountId: id('bank'),
+  categoryId: id('food'),
+  personalForId: id('relative'),
+}
 const income = { type: 'income', ...money, toAccountId: id('bank'), categoryId: id('salary') }
 const transfer = {
   type: 'transfer',
@@ -71,6 +77,7 @@ const cost = {
   nextDueOn: date,
   accountId: id('bank'),
   categoryId: id('food'),
+  personalForId: id('relative'),
 }
 const payment = { dueOn: date, amount: '12', date, fromAccountId: id('bank') }
 const loanBefore = { person: 'New', direction: 'lent', ...money, amount: '19' }
@@ -151,6 +158,7 @@ const CASES: Record<string, Case | Case[]> = {
     // The only filter that also lists entries of other households
     { query: { month: 'all', account: id('bank') } },
     { query: { q: 'note' } },
+    { query: { month: 'all', for: id('relative') } },
   ],
   'POST /transactions': [{ body: expense }, { body: income }, { body: transfer, upload: true }],
   'PUT /transactions/:id': [
@@ -293,7 +301,7 @@ const SERVICES: Record<string, ServiceCall> = {
       member
     ),
   'deleteEntry': ({ expense: entry }, member) => deleteEntry(entry, member),
-  // No route sends the person yet. Everything but that person is one's own.
+  // Everything but that person is one's own
   'createEntry, for a person of theirs': async ({ relative }, member) => {
     const [account, category] = await ownExpenseParts(member)
     const input = { fromAccountId: account.id, categoryId: category.id, personalForId: relative }

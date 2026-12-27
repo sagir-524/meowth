@@ -34,6 +34,7 @@ export type UpcomingRow =
       itemId: number
       name: string
       amount: number
+      personalFor: { id: number; name: string } | null
       dueOn: string
       payable: boolean
     }

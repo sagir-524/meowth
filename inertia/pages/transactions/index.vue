@@ -30,6 +30,7 @@ const props = defineProps<{
     accountId: number | null
     categoryId: number | null
     personId: number | null
+    forWhom: 'household' | 'personal' | number | null
     search: string | null
     page: number
   }
@@ -47,10 +48,11 @@ const applied = computed<Filters>(() => ({
   account: String(props.filters.accountId ?? ''),
   category: String(props.filters.categoryId ?? ''),
   person: String(props.filters.personId ?? ''),
+  for: String(props.filters.forWhom ?? ''),
   q: props.filters.search ?? '',
 }))
 const activeCount = computed(() => Object.values(applied.value).filter(Boolean).length)
-const none: Filters = { type: '', account: '', category: '', person: '', q: '' }
+const none: Filters = { type: '', account: '', category: '', person: '', for: '', q: '' }
 
 /** The list's address for a month (null is all time), filters and page */
 function href(change: { month?: string | null; filters?: Filters; page?: number } = {}): string {

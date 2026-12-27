@@ -63,6 +63,9 @@ const PAGES: Record<string, ((home: PrivateHome) => string[]) | string> = {
       ...['income', 'expense', 'transfer', 'loan'].map((type) => `type=${type}`),
       `category=${salary.id}`,
       `person=${owner.id}`,
+      'for=household',
+      'for=personal',
+      `for=${owner.id}`,
       // Not as it is written, as the page repeats what was searched
       `q=${MARK.toLowerCase()}`,
       'page=2',

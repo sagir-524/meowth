@@ -3,7 +3,7 @@
  * Adds or changes a scheduled cost. The field names are those of the service,
  * so that its errors show next to the right field.
  */
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Trash2 } from '@lucide/vue'
 import { useForm, usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
@@ -15,6 +15,7 @@ import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
 import AccountSelect from '~/components/transactions/account_select.vue'
 import CategoryPicker from '~/components/transactions/category_picker.vue'
+import CostFor from '~/components/transactions/cost_for.vue'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import {
@@ -55,6 +56,9 @@ const categories = computed(() => [
   ...(item?.category.archived ? [item.category] : []),
 ])
 
+/** Whom the cost is for. Null is the household. */
+const forWhom = ref(item?.personalFor ? String(item.personalFor.id) : null)
+
 const form = useForm({
   name: item?.name ?? '',
   amount: item ? formatTaka(item.amount) : '',
@@ -63,8 +67,10 @@ const form = useForm({
   frequency: (item?.frequency ?? 'monthly') as Frequency,
   nextDueOn: item ? (item.nextDueOn ?? '') : options.value.today,
   note: item?.note ?? '',
+  personalForId: null as number | null,
 })
 const errors = computed(() => form.errors as Partial<Record<string, string>>)
+watch(forWhom, () => form.clearErrors('personalForId'))
 
 /** A one-off that was paid has no next date */
 const paid = item !== undefined && item.nextDueOn === null
@@ -84,6 +90,8 @@ function save() {
     ...data,
     accountId: data.accountId === String(NONE) ? null : data.accountId,
     nextDueOn: data.nextDueOn || null,
+    // Zero is refused: "Personal" without a person must not become a household cost
+    personalForId: forWhom.value === null ? null : Number(forWhom.value),
   }))
   const visit = { preserveScroll: true, onSuccess: () => emit('saved') }
 
@@ -130,6 +138,13 @@ function save() {
     >
       <AccountSelect v-bind="attrs" v-model="form.accountId" :accounts="accounts" />
     </FormField>
+    <CostFor
+      v-model="forWhom"
+      id-prefix="cost"
+      :people="options.people"
+      :saved="item?.personalFor?.id"
+      :error="errors.personalForId"
+    />
     <FormField
       id="cost-frequency"
       v-slot="{ attrs }"

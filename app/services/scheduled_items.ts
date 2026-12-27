@@ -101,7 +101,7 @@ export type PaymentResult = {
 }
 
 export type UnpaidOccurrence = {
-  /** With "category" and "account" loaded */
+  /** With "category", "account" and "personalFor" loaded */
   item: ScheduledItem
   dueOn: string
 }
@@ -278,6 +278,7 @@ export async function unpaidOccurrences(
     .where({ householdId })
     .preload('category')
     .preload('account')
+    .preload('personalFor')
     .if(lock, (query) => query.forShare())
 
   return datesOf(items, period)

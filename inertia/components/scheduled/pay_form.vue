@@ -5,7 +5,7 @@ import { useForm, usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { formatTaka } from '~/lib/money'
-import { usableAccounts } from '~/lib/accounts'
+import { usableAccounts, usePersonalLabel } from '~/lib/accounts'
 import { longDate } from '~/lib/scheduled'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
@@ -18,6 +18,13 @@ const emit = defineEmits<{ saved: [] }>()
 
 const page = usePage<Data.SharedProps>()
 const options = computed(() => page.props.entryForm!)
+
+const personalLabel = usePersonalLabel()
+/** Who it is for, which is not asked again. A household of one need not be told its own. */
+const forWhom = computed(
+  () =>
+    personalLabel(props.item.personalFor) ?? (options.value.people.length > 1 ? 'Household' : null)
+)
 
 /** The usual account if the person can pay from it, otherwise their own cash */
 const usual = usableAccounts(options.value.accounts).find(
@@ -53,12 +60,19 @@ function pay() {
 
 <template>
   <form class="grid gap-4" novalidate @submit.prevent="pay">
-    <p v-if="errors.item || errors.dueOn" role="alert" class="text-destructive text-sm">
-      {{ errors.item || errors.dueOn }}
+    <p
+      v-if="errors.item || errors.dueOn || errors.personalForId"
+      role="alert"
+      class="text-destructive text-sm"
+    >
+      {{ errors.item || errors.dueOn || errors.personalForId }}
     </p>
     <p class="text-muted-foreground text-sm">
       This adds an expense for the date due on {{ longDate(dueOn) }}. To undo it, delete that
       expense in Transactions.
+    </p>
+    <p v-if="forWhom" class="text-sm wrap-anywhere">
+      <span class="text-muted-foreground">Cost for:</span> {{ forWhom }}
     </p>
 
     <FormField id="pay-amount" v-slot="{ attrs }" label="Amount paid" :error="errors.amount">

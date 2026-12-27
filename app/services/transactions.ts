@@ -38,6 +38,11 @@ export type EntryFilters = {
   categoryId: number | null
   /** Who entered it */
   personId: number | null
+  /**
+   * Whom an expense was for: a household cost, any personal one, or the personal
+   * costs of the person with this id. It leaves out all but expenses.
+   */
+  forWhom: 'household' | 'personal' | number | null
   /** Text in the note */
   search: string | null
   page: number
@@ -114,8 +119,8 @@ export async function listEntries(member: Member, filters: EntryFilters): Promis
  * leaves them out, as what it finds would tell more about them.
  */
 async function hasOtherEntries(member: Member, filters: EntryFilters) {
-  const { accountId, type, categoryId, personId, search } = filters
-  if (!accountId || type || categoryId || personId || search) return false
+  const { accountId, type, categoryId, personId, forWhom, search } = filters
+  if (!accountId || type || categoryId || personId || forWhom || search) return false
   const access = await accessTo(member, [accountId])
 
   return access.get(accountId)?.view ?? false
@@ -204,13 +209,14 @@ const NO_FILTERS: EntryFilters = {
   accountId: null,
   categoryId: null,
   personId: null,
+  forWhom: null,
   search: null,
   page: 1,
 }
 
 function applyFilters(
   query: DatabaseQueryBuilderContract | ModelQueryBuilderContract<typeof Transaction>,
-  { month, type, accountId, categoryId, personId, search }: EntryFilters
+  { month, type, accountId, categoryId, personId, forWhom, search }: EntryFilters
 ) {
   // Both builders take these calls, but their types do not combine
   const builder = query as DatabaseQueryBuilderContract
@@ -232,6 +238,12 @@ function applyFilters(
     )
   }
   if (personId) builder.where('created_by', personId)
+  if (forWhom) {
+    builder.where('type', 'expense')
+    if (forWhom === 'household') builder.whereNull('personal_for_id')
+    else if (forWhom === 'personal') builder.whereNotNull('personal_for_id')
+    else builder.where('personal_for_id', forWhom)
+  }
   // "%", "_" and the escape character itself are searched for as typed
   if (search) builder.whereILike('note', `%${search.replace(/[\\%_]/g, '\\$&')}%`)
 }
@@ -280,6 +292,8 @@ export type EntryFormOptions = {
     kind: Category['kind']
     parentId: number | null
   }[]
+  /** The members of the household, the signed-in person first, the others by name */
+  people: { id: number; name: string }[]
   /** The signed-in person's active cash account, the oldest if they have several */
   ownCashAccountId: number | null
   today: string
@@ -287,7 +301,7 @@ export type EntryFormOptions = {
 }
 
 /**
- * What the entry form offers. It is sent with every page, so it takes two light
+ * What the entry form offers. It is sent with every page, so it takes three light
  * queries and reads no balances.
  */
 export async function entryFormOptions(member: Member): Promise<EntryFormOptions> {
@@ -305,6 +319,13 @@ export async function entryFormOptions(member: Member): Promise<EntryFormOptions
     .where('household_id', householdId)
     .whereNull('archived_at')
     .orderByRaw('lower(name), id')
+  // As "displayName" of the user model
+  const name = `coalesce(nullif(full_name, ''), email)`
+  const people: EntryFormOptions['people'] = await db
+    .from('users')
+    .whereIn('id', memberIds(member))
+    .select('id', db.raw(`${name} as name`))
+    .orderByRaw(`id = ? desc, lower(${name}), id`, [userId])
   const ownCash = accounts
     .filter((account) => account.type === 'cash' && account.userId === userId)
     .map((account) => account.id)
@@ -313,6 +334,7 @@ export async function entryFormOptions(member: Member): Promise<EntryFormOptions
   return {
     accounts,
     categories,
+    people,
     ownCashAccountId: ownCash.length ? Math.min(...ownCash) : null,
     today: now,
     yesterday: previousDay(now),

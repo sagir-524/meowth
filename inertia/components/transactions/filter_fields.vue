@@ -19,6 +19,7 @@ export type Filters = {
   account: string
   category: string
   person: string
+  for: string
   q: string
 }
 
@@ -41,7 +42,7 @@ type Option = { value: string; label: string; owner?: string }
 
 const selects = computed<
   {
-    key: 'type' | 'account' | 'category' | 'person'
+    key: 'type' | 'account' | 'category' | 'person' | 'for'
     label: string
     all: string
     options: Option[]
@@ -81,6 +82,16 @@ const selects = computed<
     label: 'Entered by',
     all: 'Anyone',
     options: props.people.map((item) => ({ value: String(item.id), label: personName(item) })),
+  },
+  {
+    key: 'for',
+    label: 'Cost for',
+    all: 'Any',
+    options: [
+      { value: 'household', label: 'Household' },
+      { value: 'personal', label: 'Personal' },
+      ...props.people.map((item) => ({ value: String(item.id), label: personName(item) })),
+    ],
   },
 ])
 

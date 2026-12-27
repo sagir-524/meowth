@@ -13,6 +13,8 @@ import { formatTaka } from '~/lib/money'
 import { usableAccounts } from '~/lib/accounts'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
+import Segmented from '~/components/segmented.vue'
+import CostFor from '~/components/transactions/cost_for.vue'
 import AttachmentField from '~/components/transactions/attachment_field.vue'
 import AccountSelect from '~/components/transactions/account_select.vue'
 import CategoryPicker from '~/components/transactions/category_picker.vue'
@@ -65,6 +67,9 @@ const toId = ref(id(entry?.toAccount?.id))
 const categoryIds = ref({ expense: '', income: '' })
 if (entry?.category) categoryIds.value[entry.category.kind] = String(entry.category.id)
 
+/** Whom an expense is for. Null is the household. */
+const forWhom = ref(entry?.personalFor ? String(entry.personalFor.id) : null)
+
 const form = useForm({
   amount: entry ? formatTaka(entry.amount) : '',
   date: entry?.date ?? props.options.today,
@@ -73,6 +78,7 @@ const form = useForm({
   fromAccountId: '',
   toAccountId: '',
   categoryId: '',
+  personalForId: null as number | null,
   attachments: [] as File[],
   removeAttachmentIds: [] as number[],
 })
@@ -80,6 +86,7 @@ const form = useForm({
 const errors = computed(() => form.errors as typeof form.errors & { entry?: string })
 
 watch(type, () => form.clearErrors())
+watch(forWhom, () => form.clearErrors('personalForId'))
 watch(
   () => [form.attachments, form.removeAttachmentIds],
   () => form.clearErrors('attachments')
@@ -183,11 +190,11 @@ function save(another: boolean) {
     if (type.value === 'transfer') {
       return { ...details, fromAccountId: fromId.value, toAccountId: toId.value }
     }
-    const account =
-      type.value === 'expense'
-        ? { fromAccountId: accountId.value }
-        : { toAccountId: accountId.value }
-    return { ...details, ...account, categoryId: categoryIds.value[type.value] }
+    const categoryId = categoryIds.value[type.value]
+    if (type.value === 'income') return { ...details, toAccountId: accountId.value, categoryId }
+    // Zero is refused: "Personal" without a person must not become a household cost
+    const personalForId = forWhom.value === null ? null : Number(forWhom.value)
+    return { ...details, fromAccountId: accountId.value, categoryId, personalForId }
   })
 
   const options = {
@@ -228,20 +235,11 @@ function remove() {
     },
   })
 }
-
-const segment =
-  'peer-checked:bg-background peer-checked:text-foreground peer-checked:font-semibold peer-checked:shadow-sm peer-focus-visible:ring-ring text-muted-foreground flex min-h-11 cursor-pointer items-center justify-center rounded-md text-sm peer-focus-visible:ring-[3px] md:min-h-8'
 </script>
 
 <template>
   <form class="grid gap-4" novalidate @submit.prevent="save(false)">
-    <fieldset class="bg-muted grid grid-cols-3 gap-1 rounded-lg p-1">
-      <legend class="sr-only">Type</legend>
-      <label v-for="option in types" :key="option.value">
-        <input v-model="type" type="radio" name="type" :value="option.value" class="peer sr-only" />
-        <span :class="segment">{{ option.label }}</span>
-      </label>
-    </fieldset>
+    <Segmented v-model="type" legend="Type" name="type" :options="types" />
 
     <p v-if="errors.entry || errors.type" role="alert" class="text-destructive text-sm">
       {{ errors.entry || errors.type }}
@@ -283,6 +281,14 @@ const segment =
         >
           <AccountSelect v-bind="attrs" v-model="accountId" :accounts="sources" />
         </FormField>
+        <CostFor
+          v-if="type === 'expense'"
+          v-model="forWhom"
+          id-prefix="entry"
+          :people="options.people"
+          :saved="entry?.personalFor?.id"
+          :error="errors.personalForId"
+        />
       </template>
 
       <div v-else class="grid gap-2">
