@@ -165,3 +165,42 @@ A person can belong to several households. Their accounts are theirs, work in al
 | Someone with a verified account is invited    | The invited person, who can accept or decline there | Yes           |
 | Someone without a verified account is invited | Nobody until they verify that email, then as above  | Yes           |
 | The invitation is accepted or declined        | The person who sent it                              | No            |
+
+## Leaving, removing and deleting
+
+Someone who left is a **former member**. Their row in `household_members` stays, with the time they left, so old entries keep a real person and past months do not change. For everything else they are a stranger to the household.
+
+**Who may do what**
+
+| Action                 | Who                                                                           |
+| ---------------------- | ----------------------------------------------------------------------------- |
+| Leave                  | Any member but the owner, who has to pass on the household first              |
+| Remove a member        | The owner                                                                     |
+| Pass on the household  | The owner, to a current member. Open invitations then belong to the new owner |
+| Delete the household   | The owner, once no other current member is left, by typing its name           |
+| Delete one's own login | Anyone, with their password, unless they own a household with other members   |
+
+So every household always has an owner who is a current member.
+
+**When someone leaves or is removed**
+
+- **Their past entries stay**, in lists, limits and reports, with their name and "former member". "Who paid" shows them in the months in which they paid or something was paid for them, and in no others.
+- **Their accounts leave with them**, with the same balances. Nobody left in the household can choose or see them.
+- **An entry with an account of a former member on either side cannot be changed or deleted** by the household, because that would change a balance that is no longer its business. The same goes for a loan with such an entry; it can still be repaid on other accounts.
+- Rights on accounts go in both directions, in that household only. They do not come back by themselves.
+- Scheduled costs stay. One that was set to their account has none after that, and one that was for them personally becomes the household's. None of that household count in their Safe to spend any more.
+- Loans they added that no remaining member can see are hidden until they return. Before leaving, they are told of their open ones.
+- They lose the household's notifications, and pushes on their way are dropped. If it was their open household, another of theirs opens, or none.
+- To return, they need a new invitation. They then are the same member again.
+- Nobody may be recorded in a household as the one who entered, paid, received or benefits once they have left it, also when the entry was being saved as they left. PostgreSQL refuses it. Old entries keep whom they have.
+
+**When a household is deleted**, everything in it goes, files too. The owner's own balances change by that, and the page says so first. The balances of former members do not: for each of their accounts, the sum of the deleted entries is added to its opening balance.
+
+**When someone deletes their login**
+
+1. Households in which they are the only current member are deleted, as above.
+2. They leave the others, as above.
+3. In those, and in households they had left before, the entries that no current member can see and that touch only accounts of theirs are deleted, with their files. All others stay.
+4. Sessions, "Remember me", links, devices, the savings target, their notifications and all invitations to their address are deleted. Live streams end.
+5. What is left of them is "Deleted person", without an address or a usable password, and accounts without a name of their own. The address can register again, as somebody new.
+6. OneSignal is asked to forget the address, again and again until it has.
