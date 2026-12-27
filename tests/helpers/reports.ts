@@ -2,7 +2,13 @@ import { currentMonth, previousMonth, today } from '#services/dates'
 import { createEntry, type EntryInput } from '#services/ledger'
 import Transaction from '#models/transaction'
 import { browser } from '#tests/helpers/browser'
-import { cardFields, createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+import {
+  cardFields,
+  createAccount,
+  createCategory,
+  createPerson,
+  loanColumns,
+} from '#tests/helpers/ledger'
 
 export async function signedIn() {
   const person = await createPerson()
@@ -61,6 +67,7 @@ export async function twoMonths() {
     date: today(),
     createdBy: person.id,
     fromAccountId: cash.id,
+    ...(await loanColumns(person)),
   })
 
   return { visit, person, month, before, bank, cash, card, food, groceries, rent, salary, spend }

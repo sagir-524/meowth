@@ -16,7 +16,13 @@ import {
 import { readReportFilters } from '#validators/report'
 import { countCash, createEntry, deleteEntry, updateEntry, type EntryInput } from '#services/ledger'
 import { currentMonth } from '#services/dates'
-import { cardFields, createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+import {
+  cardFields,
+  createAccount,
+  createCategory,
+  createPerson,
+  loanColumns,
+} from '#tests/helpers/ledger'
 
 const MONTH = '2026-03'
 
@@ -71,7 +77,7 @@ const move = (from: Account, to: Account, amount: number): EntryInput => ({
   toAccountId: to.id,
 })
 
-const loan = (
+const loan = async (
   side: { fromAccountId: number } | { toAccountId: number },
   person: User,
   amount: number
@@ -82,6 +88,7 @@ const loan = (
     date: `${MONTH}-15`,
     createdBy: person.id,
     ...side,
+    ...(await loanColumns(person)),
   })
 
 const archive = (category: Category) => category.merge({ archivedAt: DateTime.now() }).save()

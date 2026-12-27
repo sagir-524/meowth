@@ -29,7 +29,13 @@ import {
 import { MAX_AMOUNT, createEntry } from '#services/ledger'
 import { currentMonth } from '#services/dates'
 import { monthTotals } from '#services/reports'
-import { cardFields, createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+import {
+  cardFields,
+  createAccount,
+  createCategory,
+  createPerson,
+  loanColumns,
+} from '#tests/helpers/ledger'
 
 const MONTH = '2026-03'
 
@@ -272,6 +278,7 @@ test.group('Budget service, a month', (group) => {
         date: `${MONTH}-20`,
         createdBy: person.id,
         ...side,
+        ...(await loanColumns(person)),
       })
     }
 

@@ -135,6 +135,33 @@ export class LimitCheckSchema extends BaseModel {
   declare transactionId: number
 }
 
+export class LoanSchema extends BaseModel {
+  static $columns = ['amount', 'createdAt', 'createdBy', 'date', 'direction', 'dueOn', 'id', 'note', 'person', 'predatesApp', 'updatedAt'] as const
+  $columns = LoanSchema.$columns
+  @column()
+  declare amount: number
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: number
+  @column()
+  declare date: string
+  @column()
+  declare direction: 'lent' | 'borrowed'
+  @column()
+  declare dueOn: string | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare note: string | null
+  @column()
+  declare person: string
+  @column()
+  declare predatesApp: boolean
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+}
+
 export class NotificationRecipientSchema extends BaseModel {
   static $columns = ['id', 'notificationId', 'readAt', 'userId'] as const
   $columns = NotificationRecipientSchema.$columns
@@ -317,7 +344,7 @@ export class ScheduledPaymentSchema extends BaseModel {
 }
 
 export class TransactionSchema extends BaseModel {
-  static $columns = ['amount', 'categoryId', 'createdAt', 'createdBy', 'date', 'fromAccountId', 'id', 'note', 'toAccountId', 'type', 'updatedAt'] as const
+  static $columns = ['amount', 'categoryId', 'createdAt', 'createdBy', 'date', 'fromAccountId', 'id', 'loanId', 'loanPart', 'note', 'toAccountId', 'type', 'updatedAt'] as const
   $columns = TransactionSchema.$columns
   @column()
   declare amount: number
@@ -333,6 +360,10 @@ export class TransactionSchema extends BaseModel {
   declare fromAccountId: number | null
   @column({ isPrimary: true })
   declare id: number
+  @column()
+  declare loanId: number | null
+  @column()
+  declare loanPart: 'opening' | 'repayment' | null
   @column()
   declare note: string | null
   @column()

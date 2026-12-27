@@ -1,4 +1,5 @@
 import User from '#models/user'
+import { loanColumns } from '#tests/helpers/ledger'
 import Account from '#models/account'
 import Transaction from '#models/transaction'
 import { test } from '@japa/runner'
@@ -9,8 +10,11 @@ async function createLoans(amounts: number[], date = '2026-01-31') {
   const user = await User.create({ email: 'types@example.com', password: 'password' })
   const account = await Account.create({ name: 'Types', type: 'bank' })
 
+  const columns = await loanColumns(user)
+
   return Transaction.createMany(
     amounts.map((amount) => ({
+      ...columns,
       type: 'loan' as const,
       amount,
       date,

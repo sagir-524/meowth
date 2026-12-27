@@ -11,7 +11,13 @@ import db from '@adonisjs/lucid/services/db'
 import { today } from '#services/dates'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { cardStatus, findBalance, listBalances } from '#services/balances'
-import { cardFields, createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+import {
+  cardFields,
+  createAccount,
+  createCategory,
+  createPerson,
+  loanColumns,
+} from '#tests/helpers/ledger'
 import {
   countCash,
   createEntry,
@@ -73,13 +79,14 @@ const transfer = (from: Account, to: Account, amount: number): EntryInput => ({
 const balanceOf = async (account: Account) => (await findBalance(account.id))!.balance
 const cardOf = async (account: Account) => (await findBalance(account.id))!.card
 const archive = (row: Account | Category) => row.merge({ archivedAt: DateTime.now() }).save()
-const loan = (from: Account, person: User) =>
+const loan = async (from: Account, person: User) =>
   Transaction.create({
     type: 'loan',
     amount: 500,
     date: DATE,
     fromAccountId: from.id,
     createdBy: person.id,
+    ...(await loanColumns(person)),
   })
 
 async function totals() {
@@ -603,6 +610,7 @@ test.group('Ledger | cash count while others save', (group) => {
       const { person, other, bank, cash, otherCash, card, food, salary } = home
       const people = [person.id, other.id]
       await db.from('transactions').whereIn('created_by', people).delete()
+      await db.from('loans').whereIn('created_by', people).delete()
       await db.from('accounts').whereIn('id', [bank.id, cash.id, otherCash.id, card.id]).delete()
       await db.from('categories').whereIn('id', [food.id, salary.id]).delete()
       await db.from('users').whereIn('id', people).delete()
@@ -658,7 +666,7 @@ test.group('Ledger | cash count while others save', (group) => {
     {
       title: 'an insert that skips the service',
       expected: 8_500,
-      write: ({ client }) =>
+      write: async ({ client }) =>
         Transaction.create(
           {
             type: 'loan',
@@ -666,6 +674,7 @@ test.group('Ledger | cash count while others save', (group) => {
             date: DATE,
             fromAccountId: home.cash.id,
             createdBy: home.person.id,
+            ...(await loanColumns(home.person, { client })),
           },
           { client }
         ),

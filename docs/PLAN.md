@@ -101,7 +101,7 @@ Money calculations sit in services, so every screen gets the same figures.
 | Attachments | Transaction, file name, type, size, storage path |
 | Budgets | Category, month, overriding limit |
 | Scheduled items | Amount, frequency, next due date |
-| Loans | Person, direction, amount, due date, status, linked repayments |
+| Loans | Person, direction, amount, date, due date, linked repayments (status is worked out from them) |
 | Notifications | Expense, category, month, total, limit, who has read it |
 | Push subscriptions | User and the address of each subscribed device |
 

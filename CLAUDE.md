@@ -59,13 +59,13 @@ The logic is in `app/services/user_accounts.ts`. Emails are stored in lower case
 
 - `expense`: from and an expense category; `income`: to and an income category
 - `transfer`: two different accounts, no category
-- `loan`: exactly one account, whose side gives the direction, no category
+- `loan`: exactly one account, whose side gives the direction, no category, and a `loan_id` and `loan_part` (other types have neither)
 
 A card's debt is a negative balance. Accounts, categories and users with entries cannot be deleted, so set `archived_at` on accounts and categories. Find built-in categories by `system_key`, not by name. The database does not limit categories to two levels, so services must. Archived rows are left out of the unique name checks, so restoring one can fail.
 
 **Categories** (`app/services/categories.ts`) have two levels only: a subcategory has a parent of the same kind, and a parent has no parent. Every write locks the rows it touches `for update` in id order before checking the rules, so creating, moving or restoring a child always locks its parent. Archiving a parent archives its active children in the same transaction, and built-in categories can never be changed, archived or deleted. The starter set (`addStarterCategories`) runs under a PostgreSQL advisory lock and is refused once any custom category exists.
 
-Write entries only through `app/services/ledger.ts` (`createEntry`, `updateEntry`, `deleteEntry`, `countCash`) and read balances from `app/services/balances.ts`. Bad input throws `LedgerError` with a `field` and a message for people. Pass `{ client }` to join a larger transaction. Any new code that writes `transactions` rows, such as loans, must first lock the entry it changes, then the scheduled item it paid (if any), then the affected accounts `for share` in id order, or a cash count can miss it. Amounts, including opening balances and limits, should not exceed `MAX_AMOUNT`. Do not allow archiving built-in categories.
+Write entries only through `app/services/ledger.ts` (`createEntry`, `updateEntry`, `deleteEntry`, `countCash`), loan entries only through `app/services/loans.ts`, and read balances from `app/services/balances.ts`. Bad input throws `LedgerError` with a `field` and a message for people. Pass `{ client }` to join a larger transaction. Any new code that writes `transactions` rows must first lock the entry it changes, then the scheduled item it paid or the loan it belongs to (if any), then the affected accounts `for share` in id order, or a cash count can miss it. Amounts, including opening balances and limits, should not exceed `MAX_AMOUNT`. Do not allow archiving built-in categories.
 
 New columns limited to a few values get a union type through `oneOf` in `database/schema_rules.ts`.
 
@@ -188,6 +188,14 @@ An expense that reaches a limit goes through these steps:
 - `/scheduled` (`scheduled_controller.ts`) lists the costs and what is overdue or due in 30 days. Add, edit and pay choices come from the shared prop `entryForm`.
 - `app/services/safe_to_spend.ts`: money minus unpaid costs to the end of this month, all card debt and the savings target. It takes the `totals` of `accountOverview`. Card bills are already in the debt, so never subtract them again.
 - `app/services/upcoming.ts` merges costs and card bills, also for the dashboard's "Coming up". A card gets one row, because a later bill includes an unpaid earlier one, and bills from before the card was added are left out. Only a cost's next due date is `payable`.
+
+## Loans
+
+- `app/services/loans.ts` owns loans and their entries and throws `LoanError` with a `field`. The ledger refuses to change or delete a loan entry. Loans are not income or spending, and never queue limit checks.
+- A loan has at most one `opening` entry (lent: from the account; borrowed: to it); `repayment` entries go the other way. A loan with `predates_app` has no opening entry, because opening balances include it; its amount is what was still owed.
+- Outstanding (amount minus repayments) and settled are computed, never stored. Screens take them, and the totals, from `listLoans`, `findLoan` and `loanTotals`.
+- Lock order: entry, loan `for update`, accounts by id. Read the repayment sum only after locking the loan.
+- With files, pass `addRepayment` or `updateRepayment` to `saveWithAttachments`; for the opening entry, return `(await createLoan(...)).opening!` (or `updateLoan`) from the write. `deleteRepayment` returns the entry with attachments, `deleteLoan` returns `storagePaths`; pass them to `removeFiles` after the commit.
 
 ## Dashboard and reports
 

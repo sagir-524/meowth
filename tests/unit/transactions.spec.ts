@@ -6,7 +6,7 @@ import { previousDay, today } from '#services/dates'
 import { createEntry } from '#services/ledger'
 import { archivedBalanceWarnings, entryFormOptions, listEntries } from '#services/transactions'
 import { readFilters } from '#validators/transaction'
-import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+import { createAccount, createCategory, createPerson, loanColumns } from '#tests/helpers/ledger'
 
 const all = readFilters({ month: 'all' })
 
@@ -27,8 +27,11 @@ test.group('Transaction list service', (group) => {
       { ...details, type: 'transfer', amount: 900, fromAccountId: bank.id, toAccountId: cash.id },
       person
     )
+    const { loanId, loanPart } = await loanColumns(person)
     await db.table('transactions').insert({
       type: 'loan',
+      loan_id: loanId,
+      loan_part: loanPart,
       amount: 700,
       date: today(),
       from_account_id: bank.id,

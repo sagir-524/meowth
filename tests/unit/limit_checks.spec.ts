@@ -22,7 +22,13 @@ import { archiveCategory, deleteCategory } from '#services/categories'
 import { monthOf } from '#services/dates'
 import { countCash, createEntry, deleteEntry, updateEntry, type EntryInput } from '#services/ledger'
 import { runLimitCheck, sweepLimitChecks } from '#services/limit_checks'
-import { createAccount, createCategory, createPerson, waitForLocks } from '#tests/helpers/ledger'
+import {
+  createAccount,
+  createCategory,
+  createPerson,
+  waitForLocks,
+  loanColumns,
+} from '#tests/helpers/ledger'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 const MONTH = '2026-03'
@@ -256,6 +262,7 @@ test.group('Limit checks, new expenses', (group) => {
       type: 'loan',
       fromAccountId: cash.id,
       createdBy: person.id,
+      ...(await loanColumns(person)),
     })
 
     assert.lengthOf(await LimitCheck.all(), 0)

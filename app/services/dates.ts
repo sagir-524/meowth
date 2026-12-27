@@ -37,6 +37,11 @@ export function previousDay(date: string): string {
   return read(date, DATE).minus({ days: 1 }).toFormat(DATE)
 }
 
+/** A date for messages, such as "5 February 2026" */
+export function dateText(date: string): string {
+  return DateTime.fromISO(date, { locale: 'en' }).toFormat('d LLLL yyyy')
+}
+
 export function addDays(date: string, days: number): string {
   return read(date, DATE).plus({ days }).toFormat(DATE)
 }

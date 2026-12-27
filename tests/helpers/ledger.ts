@@ -1,7 +1,9 @@
 import User from '#models/user'
 import Account from '#models/account'
+import Loan from '#models/loan'
 import Category from '#models/category'
 import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 export const cardFields = {
   type: 'card',
@@ -20,6 +22,28 @@ export const createCategory = (fields: Partial<Category> = {}) =>
 
 export const createPerson = () =>
   User.create({ fullName: 'Ledger', email: `ledger${++names}@example.com`, password: 'password' })
+
+/**
+ * What a bare "loan" entry needs besides its account, for tests that write one
+ * without the loan service: a loan of its own, which it repays
+ */
+export async function loanColumns(
+  { id }: { id: number },
+  { client }: { client?: TransactionClientContract } = {}
+) {
+  const loan = await Loan.create(
+    {
+      person: 'Borrower',
+      direction: 'lent',
+      amount: 1_000_000_000,
+      date: '2000-01-01',
+      createdBy: id,
+    },
+    { client }
+  )
+
+  return { loanId: loan.id, loanPart: 'repayment' as const }
+}
 
 /** Waits until this many sessions of this database wait for a lock */
 export async function waitForLocks(sessions: number) {

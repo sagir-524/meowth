@@ -13,6 +13,7 @@ import {
   createAccount as account,
   createCategory as category,
   createPerson as user,
+  loanColumns,
 } from '#tests/helpers/ledger'
 
 /**
@@ -216,8 +217,8 @@ test.group('Transactions table', (group) => {
     const spent = await entry({ type: 'expense', ...from, categoryId: expense.id, note: 'Rice' })
     await entry({ type: 'income', ...to, categoryId: income.id })
     await entry({ type: 'transfer', ...from, ...to })
-    await entry({ type: 'loan', ...from })
-    await entry({ type: 'loan', ...to })
+    await entry({ type: 'loan', ...from, ...(await loanColumns(person)) })
+    await entry({ type: 'loan', ...to, ...(await loanColumns(person)) })
 
     await spent.load((loader) => loader.load('fromAccount').load('category').load('creator'))
     assert.equal(spent.fromAccount.id, bank.id)
@@ -229,7 +230,8 @@ test.group('Transactions table', (group) => {
   })
 
   test('refuses every invalid shape', async ({ assert }) => {
-    const { entry, from, to, expense, income } = await ledger()
+    const { entry, from, to, expense, income, person } = await ledger()
+    const loan = { type: 'loan' as const, ...(await loanColumns(person)) }
     const spending = { categoryId: expense.id }
     const earning = { categoryId: income.id }
 
@@ -247,9 +249,9 @@ test.group('Transactions table', (group) => {
       { type: 'transfer', ...to },
       { type: 'transfer', ...from, toAccountId: from.fromAccountId },
       { type: 'transfer', ...from, ...to, ...spending },
-      { type: 'loan' },
-      { type: 'loan', ...from, ...to },
-      { type: 'loan', ...from, ...spending },
+      loan,
+      { ...loan, ...from, ...to },
+      { ...loan, ...from, ...spending },
       { type: 'gift', ...from },
     ] as Partial<Transaction>[]) {
       await assertRefused(assert, 'transactions_shape_check', () => entry(fields))
@@ -257,15 +259,14 @@ test.group('Transactions table', (group) => {
   })
 
   test('refuses an amount of zero or less, or part of a paisa', async ({ assert }) => {
-    const { entry, from } = await ledger()
+    const { entry, from, person } = await ledger()
+    const loan = { type: 'loan' as const, ...from, ...(await loanColumns(person)) }
 
     for (const amount of [0, -1]) {
-      await assertRefused(assert, 'transactions_amount_check', () =>
-        entry({ type: 'loan', ...from, amount })
-      )
+      await assertRefused(assert, 'transactions_amount_check', () => entry({ ...loan, amount }))
     }
     await assert.rejects(
-      () => db.transaction(() => entry({ type: 'loan', ...from, amount: 10.5 })),
+      () => db.transaction(() => entry({ ...loan, amount: 10.5 })),
       /invalid input syntax for type bigint/
     )
   })
@@ -288,7 +289,7 @@ test.group('Transactions table', (group) => {
   test('keeps accounts, categories and people that have entries', async ({ assert }) => {
     const { entry, from, to, bank, cash, expense, person } = await ledger()
     await entry({ type: 'expense', ...from, categoryId: expense.id })
-    await entry({ type: 'loan', ...to })
+    await entry({ type: 'loan', ...to, ...(await loanColumns(person)) })
 
     const refused = (constraint: string, row: Account | Category | User) =>
       assertRefused(assert, constraint, () => row.delete())
@@ -304,7 +305,7 @@ test.group('Attachments table', (group) => {
 
   test('belong to an entry and go with it', async ({ assert }) => {
     const { entry, from, person } = await ledger()
-    const transaction = await entry({ type: 'loan', ...from })
+    const transaction = await entry({ type: 'loan', ...from, ...(await loanColumns(person)) })
     const file = (fields: Partial<Attachment> = {}) =>
       Attachment.create({
         transactionId: transaction.id,

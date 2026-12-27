@@ -77,7 +77,7 @@ export function recentEntries(limit: number): Promise<Transaction[]> {
 }
 
 /** Entries with all that showing them needs, newest first */
-function entriesQuery() {
+export function entriesQuery() {
   return Transaction.query()
     .preload('fromAccount')
     .preload('toAccount')

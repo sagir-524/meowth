@@ -32,7 +32,13 @@ export default {
       columns: { kind: oneOf('expense') },
     },
     transactions: {
-      columns: { type: oneOf('income', 'expense', 'transfer', 'loan') },
+      columns: {
+        type: oneOf('income', 'expense', 'transfer', 'loan'),
+        loan_part: oneOf('opening', 'repayment'),
+      },
+    },
+    loans: {
+      columns: { direction: oneOf('lent', 'borrowed') },
     },
     scheduled_items: {
       columns: {

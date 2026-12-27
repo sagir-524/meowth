@@ -9,15 +9,17 @@ import { reopenPaymentOf } from '#services/scheduled_payments'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
- * The only place that writes income, expense and transfer entries.
+ * The only place that writes income, expense and transfer entries. Loan entries
+ * are written by app/services/loans.ts, which uses the checks and the account
+ * locks of this file.
  *
  * Locking: a cash count must not miss an entry that is being saved. So every
  * write first locks the accounts it affects "for share", and a cash count locks
  * its account "for update", which waits for those writes and makes later ones
  * wait. Foreign keys alone are not enough, because editing only the amount and
  * deleting take no lock on the account. The order is always the entry, then the
- * scheduled item it paid, then accounts by id, then the category, so that two
- * writes cannot block each other.
+ * scheduled item it paid or the loan it belongs to, then accounts by id, then
+ * the category, so that two writes cannot block each other.
  *
  * Limits: every write that adds or changes an expense ends with
  * "queueLimitCheck", so that people are alerted once a limit is reached.
@@ -215,12 +217,8 @@ type EntryRow = EntryDetails & {
   categoryId: number | null
 }
 
-/**
- * Checks what needs no database, and sets the columns a type does not use to
- * null
- */
-function toRow(input: EntryInput): EntryRow {
-  const { amount, date } = input
+/** The amount and date rules of every entry, loan entries too */
+export function checkAmountAndDate(amount: number, date: string) {
   if (!Number.isSafeInteger(amount) || amount <= 0) {
     throw new LedgerError('amount', 'Enter an amount greater than zero')
   }
@@ -233,6 +231,15 @@ function toRow(input: EntryInput): EntryRow {
   if (date > today()) {
     throw new LedgerError('date', 'The date cannot be in the future')
   }
+}
+
+/**
+ * Checks what needs no database, and sets the columns a type does not use to
+ * null
+ */
+function toRow(input: EntryInput): EntryRow {
+  const { amount, date } = input
+  checkAmountAndDate(amount, date)
 
   const details = { amount, date, note: input.note?.trim() || null }
   switch (input.type) {
@@ -265,6 +272,37 @@ async function checkReferences(
   current: Transaction | null,
   client: TransactionClientContract
 ) {
+  await checkAccounts(row, current, client)
+
+  if (row.categoryId === null) {
+    return
+  }
+
+  const category = isId(row.categoryId)
+    ? await Category.query({ client }).where('id', row.categoryId).forShare().first()
+    : null
+  if (!category) {
+    throw new LedgerError('categoryId', 'This category does not exist')
+  }
+  if (category.kind !== row.type) {
+    throw new LedgerError('categoryId', `"${category.name}" is not an ${row.type} category`)
+  }
+  if (category.archivedAt && category.id !== current?.categoryId) {
+    throw new LedgerError('categoryId', `"${category.name}" is archived. Choose another category`)
+  }
+}
+
+type Sides = Pick<EntryRow, 'fromAccountId' | 'toAccountId'>
+
+/**
+ * Locks "for share" and checks the accounts of a new or changed entry, and
+ * locks the ones it had. It can keep an archived account it already has.
+ */
+export async function checkAccounts(
+  row: Sides,
+  current: Transaction | null,
+  client: TransactionClientContract
+) {
   const currentAccounts = [current?.fromAccountId, current?.toAccountId]
   const accounts = await lockAccounts(
     [row.fromAccountId, row.toAccountId, ...currentAccounts],
@@ -285,23 +323,6 @@ async function checkReferences(
       throw new LedgerError(field, `"${account.name}" is archived. Choose another account`)
     }
   }
-
-  if (row.categoryId === null) {
-    return
-  }
-
-  const category = isId(row.categoryId)
-    ? await Category.query({ client }).where('id', row.categoryId).forShare().first()
-    : null
-  if (!category) {
-    throw new LedgerError('categoryId', 'This category does not exist')
-  }
-  if (category.kind !== row.type) {
-    throw new LedgerError('categoryId', `"${category.name}" is not an ${row.type} category`)
-  }
-  if (category.archivedAt && category.id !== current?.categoryId) {
-    throw new LedgerError('categoryId', `"${category.name}" is archived. Choose another category`)
-  }
 }
 
 async function lockEntry(id: number, client: TransactionClientContract) {
@@ -318,7 +339,10 @@ async function lockEntry(id: number, client: TransactionClientContract) {
   return entry
 }
 
-function lockAccounts(ids: (number | null | undefined)[], client: TransactionClientContract) {
+export function lockAccounts(
+  ids: (number | null | undefined)[],
+  client: TransactionClientContract
+) {
   return Account.query({ client }).whereIn('id', ids.filter(isId)).orderBy('id').forShare()
 }
 
