@@ -4,9 +4,9 @@ import ScheduledItem from '#models/scheduled_item'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
-import { findBalance, listBalances, type AccountBalance } from '#services/balances'
+import { findBalance, listBalances, listOwnBalances, type AccountBalance } from '#services/balances'
 import { memberIds } from '#services/household_members'
-import type { HouseholdRef, Member } from '#services/households'
+import type { HouseholdRef, Member, PersonRef } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -69,12 +69,31 @@ export type AccountOverview = {
    */
   accounts: (AccountBalance & { hasEntries: boolean })[]
   /** Totals of the accounts that are not archived */
-  totals: {
-    /** Bank, mobile wallets and cash together */
-    money: number
-    /** What is owed on all cards. An overpaid card does not lower it. */
-    cardsOwed: number
+  totals: AccountTotals
+}
+
+export type AccountTotals = {
+  /** Bank, mobile wallets and cash together */
+  money: number
+  /** What is owed on all cards. An overpaid card does not lower it. */
+  cardsOwed: number
+}
+
+/** The totals of a person's own accounts, whichever household is open */
+export async function ownTotals(person: PersonRef): Promise<AccountTotals> {
+  return totalsOf(await listOwnBalances(person))
+}
+
+/** Archived accounts are left out */
+function totalsOf(balances: AccountBalance[]): AccountTotals {
+  const totals = { money: 0, cardsOwed: 0 }
+  for (const { account, balance, card } of balances) {
+    if (account.archivedAt) continue
+    if (card) totals.cardsOwed += card.owed
+    else totals.money += balance
   }
+
+  return totals
 }
 
 export async function accountOverview(household: HouseholdRef): Promise<AccountOverview> {
@@ -100,16 +119,9 @@ export async function accountOverview(household: HouseholdRef): Promise<AccountO
     )
   const usedIds = new Set(used.map((row) => row.id))
 
-  const totals = { money: 0, cardsOwed: 0 }
-  for (const { account, balance, card } of balances) {
-    if (account.archivedAt) continue
-    if (card) totals.cardsOwed += card.owed
-    else totals.money += balance
-  }
-
   return {
     accounts: balances.map((item) => ({ ...item, hasEntries: usedIds.has(item.account.id) })),
-    totals,
+    totals: totalsOf(balances),
   }
 }
 

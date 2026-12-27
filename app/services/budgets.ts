@@ -5,12 +5,12 @@ import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import { currentMonth, isMonth } from '#services/dates'
 import { MAX_AMOUNT, isId } from '#services/ledger'
-import { categoryTotals, monthTotals } from '#services/reports'
-import type { HouseholdRef } from '#services/households'
+import { categoryTotals, personalMonthTotals } from '#services/reports'
+import type { HouseholdRef, Member, PersonRef } from '#services/households'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
- * Limits of expense categories and the household's savings target. Amounts are
+ * Limits of expense categories, and savings targets. Amounts are
  * whole paisa, months are "YYYY-MM" text, and null means "no limit".
  *
  * A default limit has a row for each month in which it was changed, and applies
@@ -19,13 +19,14 @@ import type { QueryClientContract, TransactionClientContract } from '@adonisjs/l
  * An override replaces the default in one month, and can also be "no limit".
  * The savings target works like a default limit.
  *
- * Limits belong to the household of their category. Every function takes the
- * household, and to it the categories of others do not exist. The savings
- * target is still one for everyone.
+ * Limits belong to the household of their category. Their functions take the
+ * household, and to it the categories of others do not exist. A savings target
+ * belongs to a person, and is the same in all their households.
  *
  * Locking: a write locks its category "for share", as entries do, so that the
- * category cannot be archived or deleted meanwhile. Two people saving the same
- * limit meet at a unique constraint, and the last one wins.
+ * category cannot be archived or deleted meanwhile. Two requests saving the same
+ * limit, or the same person's target, meet at a unique constraint, and the last
+ * one wins.
  */
 
 export type BudgetField = 'categoryId' | 'month' | 'amount'
@@ -108,11 +109,11 @@ export async function clearMonthLimit(
 }
 
 /**
- * Sets what the household wants to save each month, from the current month on,
- * or removes it with null
+ * Sets what a person wants to save each month, from the current month on, or
+ * removes it with null
  */
 export async function setSavingsTarget(
-  _household: HouseholdRef,
+  person: PersonRef,
   amount: number | null,
   { client, now }: DefaultOptions = {}
 ): Promise<void> {
@@ -120,18 +121,19 @@ export async function setSavingsTarget(
   const fromMonth = currentMonth(now)
 
   await inTransaction(client, (trx) =>
-    upsert('savings_targets', { from_month: fromMonth }, amount, trx)
+    upsert('savings_targets', { user_id: person.id, from_month: fromMonth }, amount, trx)
   )
 }
 
-/** The savings target that applies to a month, or null */
+/** A person's savings target that applies to a month, or null */
 export async function savingsTarget(
-  _household: HouseholdRef,
+  person: PersonRef,
   month: string,
   { client }: ReadOptions = {}
 ): Promise<number | null> {
   checkMonth(month)
   const row = await SavingsTarget.query({ client })
+    .where('userId', person.id)
     .where('fromMonth', '<=', month)
     .orderBy('fromMonth', 'desc')
     .first()
@@ -180,9 +182,10 @@ export type BudgetTotals = {
   expense: number
 }
 
+/** A person's own, unlike the rest of the overview */
 export type SavingsProgress = {
   target: number | null
-  /** Income minus expense */
+  /** Income minus expense of their own accounts, in all their households */
   net: number
   /** Net minus target: negative when short of it, null without a target */
   difference: number | null
@@ -200,9 +203,12 @@ export type BudgetOverview = {
   savings: SavingsProgress
 }
 
-/** Every limit of a month beside what was spent */
+/**
+ * Every limit of a month beside what was spent in the household, and the
+ * person's own savings
+ */
 export async function budgetOverview(
-  household: HouseholdRef,
+  member: Member,
   month: string,
   options: ReadOptions = {}
 ): Promise<BudgetOverview> {
@@ -210,10 +216,10 @@ export async function budgetOverview(
 
   // Spending first: a category with entries cannot be deleted, so all of these
   // are among the categories read after it
-  const spending = await spendingByCategory(household, month, options)
-  const rows = await categoriesWithLimits(household, month, options)
-  const { net } = await monthTotals(household, month, options)
-  const target = await savingsTarget(household, month, options)
+  const spending = await spendingByCategory(member, month, options)
+  const rows = await categoriesWithLimits(member, month, options)
+  const { net } = await personalMonthTotals(member, month, options)
+  const target = await savingsTarget(member, month, options)
 
   const shown = rows.filter((row) => !row.archivedAt || spending.byId.has(row.id))
   const categories = shown

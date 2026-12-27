@@ -23,6 +23,9 @@ export type Member = { id: number; householdId: number }
 /** For services that need only the household, such as the worker's, which has no person */
 export type HouseholdRef = Pick<Member, 'householdId'>
 
+/** For what belongs to the person, whichever household is open */
+export type PersonRef = Pick<Member, 'id'>
+
 /** For reads that the worker also does over every household. Screens always name one. */
 export type HouseholdScope = HouseholdRef | 'all'
 

@@ -52,7 +52,7 @@ The logic is in `app/services/user_accounts.ts`. Emails are stored in lower case
 
 ## Households
 
-A person can belong to several households and has one open (`users.current_household_id`), on all their devices. PostgreSQL makes sure that it is one of theirs. Entries, loans, scheduled costs, and categories with the limits on them, belong to a household. Accounts belong to a person, who uses them in all their households: the accounts of a household are those its members own (`memberIds` in `app/services/household_members.ts`). **The savings target and alerts are not separated by household yet** (tasks 1.6 and 1.7 in `docs/TASKS.md`): everyone still sees all of those.
+A person can belong to several households and has one open (`users.current_household_id`), on all their devices. PostgreSQL makes sure that it is one of theirs. Entries, loans, scheduled costs, and categories with the limits on them, belong to a household. Accounts belong to a person, who uses them in all their households: the accounts of a household are those its members own (`memberIds` in `app/services/household_members.ts`). The savings target and Safe to spend are personal: they cover the person's own accounts in all their households. **Alerts are not separated by household yet** (task 1.7 in `docs/TASKS.md`): everyone still sees all of those.
 
 - `app/services/households.ts` is the only place that creates, joins and opens households; it throws `HouseholdError` with a `field`. Creating or joining opens the household, a new one gets its built-in categories, and a person's first one gives them their cash account. Both take `{ client }` and lock the person's row first.
 - Services about household data take a `Member` (`{ id, householdId }`), or only a `HouseholdRef` (`{ householdId }`) if no person matters. In a controller it is `memberOf(ctx)`, set by `middleware.household()`. To them, an id from another household does not exist: the same 404 or message as for a missing one. `cardBills` and `unpaidOccurrences` also take `'all'`, which is only for the worker.
@@ -138,13 +138,13 @@ Files of an entry (any `transactions` row, loan repayments included) are handled
 
 ## Reports
 
-Read month and category figures only from `app/services/reports.ts` (`monthTotals`, `monthSeries`, `categoryTotals`, `compareMonths`), so every screen agrees. They take the household first, and count only its entries. Only income and expense count. Categories roll up to their current parent, and archived ones stay in, flagged. Percentages are left to the screen; `previous` can be 0.
+Read month and category figures only from `app/services/reports.ts` (`monthTotals`, `monthSeries`, `categoryTotals`, `compareMonths`), so every screen agrees. They take the household first, and count only its entries, except `personalMonthTotals` (a person's own accounts, in all households). Only income and expense count. Categories roll up to their current parent, and archived ones stay in, flagged. Percentages are left to the screen; `previous` can be 0.
 
 ## Limits and savings
 
 `app/services/budgets.ts` is the only place that reads or writes limits and the savings target; it throws `BudgetError` with a `field`. Spending comes from the report service.
 
-- `category_limits` and `budgets` have no `household_id`: theirs is the category's. Every function takes the household first; the worker, which has no person, takes it from the expense's category. The savings target is still one for everyone.
+- `category_limits` and `budgets` have no `household_id`: theirs is the category's. Their functions take the household first; the worker, which has no person, takes it from the expense's category. A savings target has a `user_id` instead: its functions take the person.
 - `category_limits` and `savings_targets` hold a row for each month in which the default changed (`from_month`), valid until the next row. So never update an older row, and record a removed default as a row with a null `amount`. `budgets` holds the overrides of single months; null there is "no limit this month".
 - `setDefaultLimit` and `setSavingsTarget` always start in the current month. Only `setMonthLimit` can change another month.
 - Totals count a parent's limit instead of its subcategories' limits, so do not add up the rows of `budgetOverview` on a screen.
@@ -152,7 +152,7 @@ Read month and category figures only from `app/services/reports.ts` (`monthTotal
 
 ## Budgets
 
-- `app/services/budgets.ts` owns limits and the savings target; `/budgets` reads `budgetOverview(household, month)` only. The screen's month is `readBudgetMonth` (up to 12 months ahead, else this month).
+- `app/services/budgets.ts` owns limits and the savings target; `/budgets` reads `budgetOverview(member, month)` only. Its `savings` are the person's: their target against the net of their own accounts in all households (`personalMonthTotals`); the rest is the household's. The screen's month is `readBudgetMonth` (up to 12 months ahead, else this month).
 - A usual limit always starts this month, so past months get only their own limit (`limit_form.vue` offers no usual-limit change there). The form prefills the usual limit from this month's overview, not the viewed month's.
 - `router.delete(url, options)` takes its options second, unlike `post` and `put`; with `{}` there, `onSuccess` never runs.
 - After changing routes, start `npm run dev` once: only the dev server rewrites the client's route list (`.adonisjs/client/registry`), not `build` or the tests.
@@ -206,7 +206,7 @@ An expense that reaches a limit goes through these steps:
 ## Scheduled screens and Safe to spend
 
 - `/scheduled` (`scheduled_controller.ts`) lists the costs and what is overdue or due in 30 days. Add, edit and pay choices come from the shared prop `entryForm`.
-- `app/services/safe_to_spend.ts`: money minus unpaid costs to the end of this month, all card debt and the savings target. It takes the `totals` of `accountOverview`, and the costs of the open household only (until task 1.6). Card bills are already in the debt, so never subtract them again.
+- `app/services/safe_to_spend.ts` is personal, the same in every household: the money in one's own accounts (`ownTotals`) minus the debt on one's own cards, the savings target and unpaid costs to the end of this month in all households (`ownUnpaidOccurrences`: set to one's own account, or added by oneself without one). Card bills are already in the debt, so never subtract them again. Its breakdown links only to `/budgets`, as the accounts and scheduled pages show the open household. The `'all'` of `unpaidOccurrences` is for the worker only.
 - `app/services/upcoming.ts` merges costs and card bills, also for the dashboard's "Coming up". A card gets one row, because a later bill includes an unpaid earlier one, and bills from before the card was added are left out. Only a cost's next due date is `payable`.
 
 ## Loans

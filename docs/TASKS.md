@@ -189,7 +189,7 @@ The app must not be opened to the public before task 5.2 is done.
 | 1.3 | Categories and limits per household | Sonnet | Yes |
 | 1.4 | Entries, balances and reports per household | Opus | Yes |
 | 1.5 | Scheduled costs and loans per household | Opus | Yes |
-| 1.6 | Personal savings and Safe to spend | Sonnet |  |
+| 1.6 | Personal savings and Safe to spend | Sonnet | Yes |
 | 1.7 | Alerts, reminders and push per recipient | Opus |  |
 | 1.8 | Isolation test over every route | Opus |  |
 | 2.1 | Email, registration, verification | Opus |  |

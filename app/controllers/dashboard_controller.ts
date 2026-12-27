@@ -22,12 +22,12 @@ export default class DashboardController {
     // One moment for every figure
     const now = new Date()
     const month = currentMonth(now)
-    const { accounts, totals } = await accountOverview(member)
+    const { accounts } = await accountOverview(member)
     const summary = await monthTotals(member, month)
     const spending = await categoryTotals(member, month, 'expense')
     const entries = await recentEntries(member, RECENT_ENTRIES)
 
-    const safe = await safeToSpend(member, totals, { now })
+    const safe = await safeToSpend(member, { now })
     const coming = await upcoming(member, { days: COMING_DAYS, now })
 
     return inertia.render('dashboard', {

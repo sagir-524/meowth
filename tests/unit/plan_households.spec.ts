@@ -181,9 +181,9 @@ test.group('Scheduled costs and loans of two households', (group) => {
       createdAt: DateTime.fromISO('2026-03-01T00:00:00Z'),
     })
 
-    for (const [member, name, amount] of [
-      [home, 'Home rent', 100],
-      [other, 'Office rent', 700],
+    for (const [member, name] of [
+      [home, 'Home rent'],
+      [other, 'Office rent'],
     ] as const) {
       const items = await listScheduledItems(member)
       assert.deepEqual(
@@ -200,11 +200,11 @@ test.group('Scheduled costs and loans of two households', (group) => {
         rows.map((row) => row.name),
         [name, card.name]
       )
-      const { totals } = await accountOverview(member)
-      const { scheduled, result } = await safeToSpend(member, totals, { now: NOW })
-      assert.equal(scheduled, amount)
+      // Safe to spend is the person's, so the same from either, with both costs
+      const { scheduled, result } = await safeToSpend(member, { now: NOW })
+      assert.equal(scheduled, 100 + 700)
       // 100,000 in the bank, and 5,000 owed on the card
-      assert.equal(result, 100_000 - amount - 5_000)
+      assert.equal(result, 100_000 - 800 - 5_000)
     }
   })
 

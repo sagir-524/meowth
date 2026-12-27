@@ -7,7 +7,7 @@ import { addDays, isDate, today, type Frequency } from '#services/dates'
 import { createEntry, isId, LedgerError, MAX_AMOUNT } from '#services/ledger'
 import { memberIds } from '#services/household_members'
 import { saveNextDue, unpaidDates } from '#services/scheduled_payments'
-import type { HouseholdRef, HouseholdScope, Member } from '#services/households'
+import type { HouseholdRef, HouseholdScope, Member, PersonRef } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -254,24 +254,50 @@ export async function markPaid(
  */
 export async function unpaidOccurrences(
   household: HouseholdScope,
-  { from, to }: { from?: string; to: string },
+  period: { from?: string; to: string },
   { client, lock = false }: WriteOptions & { lock?: boolean } = {}
 ): Promise<UnpaidOccurrence[]> {
-  const due = ScheduledItem.query({ client })
-    .where('nextDueOn', '<=', to)
+  const due = dueBy(period.to, client)
     .preload('category')
     .preload('account')
-    .preload('payments')
-    .orderBy('id')
     .if(lock, (query) => query.forShare())
   const items = await (household === 'all'
     ? due
     : due.where({ householdId: household.householdId }))
 
+  return datesOf(items, period)
+}
+
+/**
+ * The same for the costs that are a person's own, in all their households: those
+ * set to an account they own, whoever added them, and those without an account
+ * that they added. PostgreSQL makes sure that they are a member of the household
+ * of each. Only "payments" is loaded on the items.
+ */
+export async function ownUnpaidOccurrences(
+  { id }: PersonRef,
+  period: { from?: string; to: string }
+): Promise<UnpaidOccurrence[]> {
+  const items = await dueBy(period.to).where((own) =>
+    own
+      .where('accountOwnerId', id)
+      .orWhere((without) => without.whereNull('accountId').where('createdBy', id))
+  )
+
+  return datesOf(items, period)
+}
+
+/** The items with a date that may be unpaid up to "to", with their payments */
+function dueBy(to: string, client?: TransactionClientContract) {
+  return ScheduledItem.query({ client })
+    .where('nextDueOn', '<=', to)
+    .preload('payments')
+    .orderBy('id')
+}
+
+function datesOf(items: ScheduledItem[], period: { from?: string; to: string }) {
   return items
-    .flatMap((item) =>
-      unpaidDates(item, item.payments, { from, to }).map((dueOn) => ({ item, dueOn }))
-    )
+    .flatMap((item) => unpaidDates(item, item.payments, period).map((dueOn) => ({ item, dueOn })))
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.item.name.localeCompare(b.item.name))
 }
 

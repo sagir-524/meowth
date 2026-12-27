@@ -313,7 +313,7 @@ export class ReminderDaySchema extends BaseModel {
 }
 
 export class SavingsTargetSchema extends BaseModel {
-  static $columns = ['amount', 'createdAt', 'fromMonth', 'id', 'updatedAt'] as const
+  static $columns = ['amount', 'createdAt', 'fromMonth', 'id', 'updatedAt', 'userId'] as const
   $columns = SavingsTargetSchema.$columns
   @column()
   declare amount: number | null
@@ -325,6 +325,8 @@ export class SavingsTargetSchema extends BaseModel {
   declare id: number
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime
+  @column()
+  declare userId: number
 }
 
 export class ScheduledItemSchema extends BaseModel {

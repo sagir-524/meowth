@@ -36,14 +36,18 @@ import {
   loanColumns,
   insertEntry,
 } from '#tests/helpers/ledger'
-import { removePeople, inDefaultHousehold, memberFor } from '#tests/helpers/households'
-import type { HouseholdRef } from '#services/households'
+import { removePeople, defaultHousehold, memberFor } from '#tests/helpers/households'
+import type { Member } from '#services/households'
 
-/** The household that "createCategory" and "createPerson" use. Set before each test. */
-let ours: HouseholdRef
+/**
+ * The first person, who owns the accounts that "createAccount" makes, in the
+ * household that "createCategory" and "createPerson" use. Set before each test.
+ */
+let ours: Member
 
 async function inOurHousehold() {
-  ours = await inDefaultHousehold()
+  const { id, ownerId } = await defaultHousehold()
+  ours = { id: ownerId, householdId: id }
 }
 
 const MONTH = '2026-03'
@@ -711,7 +715,7 @@ test.group('Budget tables', (group) => {
     const budget = (fields: Partial<Budget> = {}) =>
       Budget.create({ categoryId: food.id, month: MONTH, amount: 1, ...fields })
     const target = (fields: Partial<SavingsTarget> = {}) =>
-      SavingsTarget.create({ fromMonth: MONTH, amount: 1, ...fields })
+      SavingsTarget.create({ userId: ours.id, fromMonth: MONTH, amount: 1, ...fields })
     const refused = (constraint: string, write: () => Promise<unknown>) =>
       assertConstraint(assert, constraint, write)
 
@@ -720,7 +724,7 @@ test.group('Budget tables', (group) => {
     await target()
     await refused('category_limits_category_id_from_month_unique', () => limit())
     await refused('budgets_category_id_month_unique', () => budget())
-    await refused('savings_targets_from_month_unique', () => target())
+    await refused('savings_targets_user_id_from_month_unique', () => target())
 
     const income = { categoryId: salary.id }
     const kind = 'income' as any

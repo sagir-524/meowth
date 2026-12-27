@@ -1,6 +1,6 @@
 import Account from '#models/account'
 import { memberIds } from '#services/household_members'
-import type { HouseholdRef } from '#services/households'
+import type { HouseholdRef, PersonRef } from '#services/households'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -46,6 +46,22 @@ export async function listBalances(
   const accounts = await withBalance(options.client)
     .whereIn('user_id', memberIds(household))
     .if(!options.includeArchived, (query) => query.whereNull('archived_at'))
+    .orderByRaw('lower(name), id')
+
+  return accounts.map(toBalance)
+}
+
+/**
+ * The balance of every account that a person owns and has not archived, whichever
+ * household is open
+ */
+export async function listOwnBalances(
+  { id }: PersonRef,
+  options: ReadOptions = {}
+): Promise<AccountBalance[]> {
+  const accounts = await withBalance(options.client)
+    .where('user_id', id)
+    .whereNull('archived_at')
     .orderByRaw('lower(name), id')
 
   return accounts.map(toBalance)

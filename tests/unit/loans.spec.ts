@@ -456,7 +456,7 @@ test.group('Loans', (group) => {
     const food = await createCategory({ name: 'Food' })
     const salary = await createCategory({ name: 'Salary', kind: 'income' })
     await setDefaultLimit(ours, food.id, 5_000)
-    await setSavingsTarget(ours, 10_000)
+    await setSavingsTarget(person, 10_000)
     const details = { date: today(), note: null }
     await createEntry(
       { ...details, type: 'expense', amount: 700, fromAccountId: cash.id, categoryId: food.id },
@@ -473,7 +473,7 @@ test.group('Loans', (group) => {
       income: await categoryTotals(ours, month, 'income'),
       spendingChange: await compareMonths(ours, month, 'expense'),
       earningChange: await compareMonths(ours, month, 'income'),
-      budget: await budgetOverview(ours, month),
+      budget: await budgetOverview(memberFor(person), month),
     })
     const before = await figures()
     assert.deepInclude(before.totals, { income: 9_000, expense: 700 })

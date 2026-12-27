@@ -25,6 +25,9 @@ const ENTRIES = 'database/migrations/1798502400005_add_household_to_transactions
 /** Where scheduled costs got a household, and loans next */
 const COSTS = 'database/migrations/1798502400006_add_household_to_scheduled_items'
 
+/** Where savings targets got a person */
+const TARGETS = 'database/migrations/1798502400008_add_user_to_savings_targets'
+
 test.group('Households migration', (group) => {
   group.each.timeout(30_000)
 
@@ -646,5 +649,77 @@ test.group('Households migration', (group) => {
     await assert.rejects(() => migrate('up'), /Cannot tell which household the loans belong to/)
     const [loan] = await rows('loans')
     assert.notProperty(loan, 'household_id')
+  })
+
+  const target = (fromMonth: string, amount: number | null, userId?: number) =>
+    insert('savings_targets', {
+      from_month: fromMonth,
+      amount,
+      ...(userId ? { user_id: userId } : {}),
+    })
+
+  const targets = async () => {
+    const found = await rows('savings_targets')
+    return found.map((row) => [row.from_month, row.amount && Number(row.amount)])
+  }
+
+  const owners = async () => {
+    const found = await rows('savings_targets')
+    return found.map((row) => row.user_id)
+  }
+
+  test('gives the savings targets to the first person, and can go back', async ({ assert }) => {
+    await migrate('up')
+    await rollBackFrom(TARGETS)
+    const first = await addUser('first@example.com')
+    await addUser('second@example.com')
+    await target('2026-01', 500)
+    await target('2026-03', null)
+
+    await migrate('up')
+    assert.deepEqual(await owners(), [first, first])
+    assert.deepEqual(await targets(), [
+      ['2026-01', 500],
+      ['2026-03', null],
+    ])
+
+    await rollBackFrom(TARGETS)
+    assert.deepEqual(await targets(), [
+      ['2026-01', 500],
+      ['2026-03', null],
+    ])
+    const [row] = await rows('savings_targets')
+    assert.notProperty(row, 'user_id')
+    await assert.rejects(() => target('2026-01', 1), /savings_targets_from_month_unique/)
+  })
+
+  test('keeps the targets of one person when going back', async ({ assert }) => {
+    await migrate('up')
+    const none = await addUser('none@example.com')
+    const first = await addUser('first@example.com')
+    const second = await addUser('second@example.com')
+    await target('2026-02', 900, second)
+    await target('2026-01', 500, first)
+    await target('2026-02', 600, first)
+    await target('2026-04', 700, second)
+    assert.isBelow(none, first)
+
+    await rollBackFrom(TARGETS)
+
+    // Those of the first who has any, and no month of anyone else
+    assert.deepEqual(await targets(), [
+      ['2026-01', 500],
+      ['2026-02', 600],
+    ])
+  })
+
+  test('deletes the savings targets when there is nobody', async ({ assert }) => {
+    await migrate('up')
+    await rollBackFrom(TARGETS)
+    await target('2026-01', 500)
+
+    await migrate('up')
+
+    assert.lengthOf(await rows('savings_targets'), 0)
   })
 })

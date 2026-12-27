@@ -96,7 +96,11 @@ async function rowNamed(visit: Browser, name: string, query = '') {
  */
 async function household() {
   const { visit, person } = await signedIn()
-  const bank = await createAccount({ name: 'Bank', openingBalance: 100_000_000 })
+  const bank = await createAccount({
+    name: 'Bank',
+    openingBalance: 100_000_000,
+    userId: person.id,
+  })
   const food = await createCategory({ name: 'Food' })
   const groceries = await createCategory({ name: 'Groceries', parentId: food.id })
   const transport = await createCategory({ name: 'Transport' })
@@ -227,9 +231,9 @@ test.group('Budgets', (group) => {
   test('gives the savings target a change starts from, this month whichever is viewed', async ({
     assert,
   }) => {
-    const { visit } = await household()
-    await SavingsTarget.create({ fromMonth: PREVIOUS, amount: 1_000_000 })
-    await setSavingsTarget(ours, 2_000_000)
+    const { visit, person } = await household()
+    await SavingsTarget.create({ userId: person.id, fromMonth: PREVIOUS, amount: 1_000_000 })
+    await setSavingsTarget(person, 2_000_000)
 
     const past = await budgetsPage(visit, `?month=${PREVIOUS}`)
     assert.equal(past.overview.savings.target, 1_000_000)

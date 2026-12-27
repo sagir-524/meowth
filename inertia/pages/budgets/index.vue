@@ -109,9 +109,12 @@ function openLimit(category: BudgetCategory) {
     </Card>
 
     <section aria-labelledby="savings-heading">
-      <h2 id="savings-heading" class="mb-2 font-semibold">Savings target</h2>
+      <h2 id="savings-heading" class="mb-2 font-semibold">Your savings target</h2>
       <Card class="py-4">
         <CardContent class="grid gap-3 px-4">
+          <p class="text-muted-foreground text-sm">
+            Yours alone. It counts income and spending of your own accounts, in all your households.
+          </p>
           <dl class="grid gap-3 sm:grid-cols-3">
             <div>
               <dt class="text-muted-foreground text-sm">Target</dt>
@@ -121,7 +124,7 @@ function openLimit(category: BudgetCategory) {
               </dd>
             </div>
             <div v-if="overview.savings.target !== null">
-              <dt class="text-muted-foreground text-sm">Net</dt>
+              <dt class="text-muted-foreground text-sm">Your net</dt>
               <dd class="font-semibold"><Money :paisa="overview.savings.net" /></dd>
             </div>
             <div v-if="overview.savings.target !== null">

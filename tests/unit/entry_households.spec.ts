@@ -384,7 +384,8 @@ test.group('Entries of two households', (group) => {
 
       const budget = await budgetOverview(member, month)
       assert.include(budget.totals, { limit, spent: expense, expense })
-      assert.equal(budget.savings.net, net)
+      // The person's, over both households, without what the owner spent
+      assert.equal(budget.savings.net, 50_000 - 20_000 + 7_000 - 3_000)
 
       // The same real balance in both
       const { accounts } = await accountOverview(member)

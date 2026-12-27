@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ArrowLeftRight, Wallet } from '@lucide/vue'
+import { usePage } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
@@ -37,6 +38,12 @@ const props = defineProps<{
   entries: Data.Transaction[]
 }>()
 
+/** Everything but Safe to spend is the open household's */
+const page = usePage()
+const household = computed(() =>
+  page.props.households?.find((item) => item.id === page.props.householdId)
+)
+
 const figures = computed(() => [
   { label: 'Income', paisa: props.summary.income },
   { label: 'Spending', paisa: props.summary.expense },
@@ -68,6 +75,10 @@ const textLink = 'h-11 md:h-9'
     </Card>
 
     <SafeToSpend v-else :safe="safe" />
+
+    <p v-if="household" class="text-muted-foreground -mb-3 text-sm wrap-anywhere">
+      Everything below is for the household “{{ household.name }}”.
+    </p>
 
     <section aria-labelledby="coming-heading">
       <div class="mb-2 flex flex-wrap items-center justify-between gap-2">

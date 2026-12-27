@@ -1,28 +1,28 @@
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { accountOverview } from '#services/accounts'
 import { setSavingsTarget } from '#services/budgets'
 import { createEntry } from '#services/ledger'
 import { safeToSpend } from '#services/safe_to_spend'
 import { markPaid } from '#services/scheduled_items'
 import { cardFields, createAccount } from '#tests/helpers/ledger'
 import { addItem, household, NOW, payment } from '#tests/helpers/scheduled'
-import { memberFor, inDefaultHousehold } from '#tests/helpers/households'
-import type { HouseholdRef } from '#services/households'
+import { memberFor, defaultHousehold } from '#tests/helpers/households'
 
-/** The household that "createCategory" and "createPerson" use. Set before each test. */
-let ours: HouseholdRef
+/**
+ * The first person, who owns the accounts that "createAccount" makes. Set before
+ * each test.
+ */
+let me: { id: number }
 
 async function inOurHousehold() {
-  ours = await inDefaultHousehold()
+  const { ownerId } = await defaultHousehold()
+  me = { id: ownerId }
 }
 
 /** NOW is 15 March 2026 */
 async function figures(now = NOW) {
-  const { totals } = await accountOverview(ours)
-
-  return safeToSpend(ours, totals, { now })
+  return safeToSpend(me, { now })
 }
 
 /** The bank has 100,000 paisa. A card owes 7,000, a wallet holds 5,000. */
@@ -41,7 +41,7 @@ test.group('Safe to spend', (group) => {
   }) => {
     const home = await household()
     await withCard()
-    await setSavingsTarget(ours, 10_000, { now: NOW })
+    await setSavingsTarget(me, 10_000, { now: NOW })
     await addItem(home, { amount: 15_000, nextDueOn: '2026-03-31' })
 
     assert.deepEqual(await figures(), {
@@ -144,7 +144,7 @@ test.group('Safe to spend', (group) => {
 
   test('can be negative', async ({ assert }) => {
     await household()
-    await setSavingsTarget(ours, 200_000, { now: NOW })
+    await setSavingsTarget(me, 200_000, { now: NOW })
 
     const { result } = await figures()
 

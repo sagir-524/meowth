@@ -1,7 +1,7 @@
 import db from '@adonisjs/lucid/services/db'
 import { monthRange, previousMonth } from '#services/dates'
 import type { CategoryKind } from '#services/categories'
-import type { HouseholdRef } from '#services/households'
+import type { HouseholdRef, PersonRef } from '#services/households'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -10,7 +10,8 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
  * and loans never do. Amounts are whole paisa, months are "YYYY-MM" text.
  *
  * Everything is limited to the entries of one household. What its members did
- * with the same accounts in another one is not in it.
+ * with the same accounts in another one is not in it. The exception is
+ * "personalMonthTotals", which is about one person's accounts.
  */
 
 export type MonthTotals = {
@@ -86,6 +87,34 @@ export async function monthTotals(
   const [totals] = await monthSeries(household, month, 1, options)
 
   return totals
+}
+
+/**
+ * A month of a person's own accounts, archived ones too: the income that arrived
+ * in them and the expenses paid from them, in all households, whoever recorded
+ * them
+ */
+export async function personalMonthTotals(
+  { id }: PersonRef,
+  month: string,
+  options: ReadOptions = {}
+): Promise<MonthTotals> {
+  const { start, end } = monthRange(month)
+
+  const client = options.client ?? db.connection()
+  const [{ income, expense }]: { income: number; expense: number }[] = await client
+    .query()
+    .from('transactions')
+    .select(
+      client.raw(`coalesce(sum(amount) filter (where type = 'income'), 0) as income`),
+      client.raw(`coalesce(sum(amount) filter (where type = 'expense'), 0) as expense`)
+    )
+    .whereIn('type', ['income', 'expense'])
+    // Income has only an account it arrived in, an expense only one it left
+    .where((own) => own.where('from_owner_id', id).orWhere('to_owner_id', id))
+    .whereBetween('date', [start, end])
+
+  return { month, income, expense, net: income - expense }
 }
 
 /** The totals of one month beside those of another */
