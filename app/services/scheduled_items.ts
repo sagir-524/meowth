@@ -7,12 +7,16 @@ import { addDays, isDate, today, type Frequency } from '#services/dates'
 import { createEntry, isId, LedgerError, MAX_AMOUNT } from '#services/ledger'
 import { memberIds } from '#services/household_members'
 import { saveNextDue, unpaidDates } from '#services/scheduled_payments'
-import type { Member } from '#services/households'
+import type { HouseholdRef, HouseholdScope, Member } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * Scheduled costs: rent, bills and subscriptions. They are only plans. One
  * becomes an expense when it is marked as paid, once for each due date.
+ *
+ * Households: an item belongs to the household it was made in, for good, with its
+ * category and the expenses that pay it. One of another household does not exist
+ * here. Every query says so itself, so that no such row is locked either.
  *
  * Locking: every change locks the item "for update" first, then accounts, then
  * the category, which is the ledger's order (see app/services/ledger.ts).
@@ -97,9 +101,13 @@ type WriteOptions = { client?: TransactionClientContract }
 /** Tests pass their own "now" */
 type ScheduleOptions = WriteOptions & { now?: Date }
 
-/** Every item with its category and account, the next due first and paid one-offs last */
-export function listScheduledItems(): Promise<ScheduledItem[]> {
+/**
+ * Every item of the household with its category and account, the next due first
+ * and paid one-offs last
+ */
+export function listScheduledItems({ householdId }: HouseholdRef): Promise<ScheduledItem[]> {
   return ScheduledItem.query()
+    .where({ householdId })
     .preload('category', (category) => category.preload('parent'))
     .preload('account', (account) => account.preload('user'))
     .orderByRaw('next_due_on nulls last, lower(name), id')
@@ -114,10 +122,17 @@ export async function createScheduledItem(
   const dueOn = checkDueDate(input.nextDueOn, options.now)
 
   return inTransaction(options, async (client) => {
-    await checkReferences(member, input, null, client)
+    const accountOwnerId = await checkReferences(member, input, null, client)
 
     return ScheduledItem.create(
-      { ...details, anchorOn: dueOn, nextDueOn: dueOn, createdBy: member.id },
+      {
+        ...details,
+        accountOwnerId,
+        anchorOn: dueOn,
+        nextDueOn: dueOn,
+        householdId: member.householdId,
+        createdBy: member.id,
+      },
       { client }
     )
   })
@@ -137,8 +152,8 @@ export async function updateScheduledItem(
   const details = toDetails(input)
 
   return inTransaction(options, async (client) => {
-    const item = await lockItem(id, client)
-    await checkReferences(member, input, item, client)
+    const item = await lockItem(id, member, client)
+    const accountOwnerId = await checkReferences(member, input, item, client)
 
     if (input.nextDueOn !== item.nextDueOn || input.frequency !== item.frequency) {
       const dueOn = checkDueDate(input.nextDueOn, options.now)
@@ -152,17 +167,18 @@ export async function updateScheduledItem(
       item.merge({ anchorOn: dueOn, nextDueOn: dueOn })
     }
 
-    return item.merge(details).save()
+    return item.merge({ ...details, accountOwnerId }).save()
   })
 }
 
 /** Removes an item. The expenses that paid it stay. */
 export async function deleteScheduledItem(
   id: number,
+  member: Member,
   options: WriteOptions = {}
 ): Promise<ScheduledItem> {
   return inTransaction(options, async (client) => {
-    const item = await lockItem(id, client)
+    const item = await lockItem(id, member, client)
     await item.delete()
 
     return item
@@ -185,7 +201,7 @@ export async function markPaid(
   }
 
   return inTransaction(options, async (client) => {
-    const item = await lockItem(itemId, client)
+    const item = await lockItem(itemId, member, client)
 
     // A separate query after the lock, so that it sees what the lock waited for
     const payment = await ScheduledPayment.query({ client })
@@ -218,7 +234,7 @@ export async function markPaid(
     // The row is there already if an earlier expense for this date was deleted
     const saved = await ScheduledPayment.updateOrCreate(
       { scheduledItemId: item.id, dueOn },
-      { transactionId: entry.id },
+      { transactionId: entry.id, householdId: item.householdId },
       { client }
     )
     saved.$setRelated('transaction', entry)
@@ -231,21 +247,26 @@ export async function markPaid(
 /**
  * Every due date in a period that is not paid, the oldest first. Without
  * "from", it includes everything overdue. An item can be in it several times.
+ * Screens give the household. The worker's reminders are about "all".
  *
  * "lock" keeps the items from being paid, changed or deleted until the
  * transaction of "client" ends.
  */
 export async function unpaidOccurrences(
+  household: HouseholdScope,
   { from, to }: { from?: string; to: string },
   { client, lock = false }: WriteOptions & { lock?: boolean } = {}
 ): Promise<UnpaidOccurrence[]> {
-  const items = await ScheduledItem.query({ client })
+  const due = ScheduledItem.query({ client })
     .where('nextDueOn', '<=', to)
     .preload('category')
     .preload('account')
     .preload('payments')
     .orderBy('id')
     .if(lock, (query) => query.forShare())
+  const items = await (household === 'all'
+    ? due
+    : due.where({ householdId: household.householdId }))
 
   return items
     .flatMap((item) =>
@@ -289,14 +310,16 @@ function checkDueDate(date: string | null, now?: Date): string {
 
 /**
  * Locks and checks the account, which a member has to own, and the category. An
- * item can keep archived ones.
+ * item can keep archived ones. Returns the owner of the account, which has to be
+ * saved with it.
  */
 async function checkReferences(
   { householdId }: Member,
   { accountId, categoryId }: ScheduledItemInput,
   current: ScheduledItem | null,
   client: TransactionClientContract
-) {
+): Promise<number | null> {
+  let ownerId: number | null = null
   if (accountId !== null) {
     const account = isId(accountId)
       ? await Account.query({ client })
@@ -312,6 +335,7 @@ async function checkReferences(
         `"${account.name}" is archived. Choose another account`
       )
     }
+    ownerId = account.userId
   }
 
   const category = isId(categoryId)
@@ -327,11 +351,17 @@ async function checkReferences(
       `"${category.name}" is archived. Choose another category`
     )
   }
+
+  return ownerId
 }
 
-async function lockItem(id: number, client: TransactionClientContract) {
+async function lockItem(
+  id: number,
+  { householdId }: HouseholdRef,
+  client: TransactionClientContract
+) {
   const item = isId(id)
-    ? await ScheduledItem.query({ client }).where('id', id).forUpdate().first()
+    ? await ScheduledItem.query({ client }).where({ id, householdId }).forUpdate().first()
     : null
   if (!item) throw new ScheduledItemError('item', 'This scheduled cost no longer exists')
 

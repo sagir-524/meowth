@@ -30,6 +30,7 @@ async function setup() {
       direction: 'lent',
       amount: 1,
       date: '2026-01-31',
+      householdId: person.currentHouseholdId!,
       createdBy: person.id,
       ...fields,
     })

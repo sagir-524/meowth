@@ -51,6 +51,7 @@ test.group('Scheduled tables', (group) => {
           frequency: 'monthly',
           anchorOn: '2026-01-31',
           nextDueOn: '2026-01-31',
+          householdId: home.person.currentHouseholdId!,
           createdBy: home.person.id,
           ...fields,
         })
@@ -65,7 +66,11 @@ test.group('Scheduled tables', (group) => {
       payment(home, '2026-01-31'),
       memberFor(home.person)
     )
-    const columns = { scheduledItemId: item.id, dueOn: '2026-01-31' }
+    const columns = {
+      scheduledItemId: item.id,
+      householdId: item.householdId,
+      dueOn: '2026-01-31',
+    }
 
     await assertRefused(assert, 'scheduled_payments_scheduled_item_id_due_on_unique', () =>
       ScheduledPayment.create(columns)

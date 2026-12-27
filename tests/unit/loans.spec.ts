@@ -147,7 +147,7 @@ test.group('Loans', (group) => {
     assert.isNull(opening!.categoryId)
     assert.deepEqual(await balances(home), [70_000, 50_000])
     assert.deepEqual(await state(loan.id), [0, 30_000, false])
-    assert.deepEqual(await loanTotals(), { owedToUs: 30_000, owedByUs: 0 })
+    assert.deepEqual(await loanTotals(ours), { owedToUs: 30_000, owedByUs: 0 })
 
     const first = await addRepayment(loan.id, repay(cash, 10_000), memberFor(person))
     assert.equal(first.toAccountId, cash.id)
@@ -161,7 +161,7 @@ test.group('Loans', (group) => {
     await addRepayment(loan.id, repay(bank, 20_000, { date: '2026-02-02' }), memberFor(person))
     assert.deepEqual(await balances(home), [90_000, 60_000])
     assert.deepEqual(await state(loan.id), [30_000, 0, true])
-    assert.deepEqual(await loanTotals(), { owedToUs: 0, owedByUs: 0 })
+    assert.deepEqual(await loanTotals(ours), { owedToUs: 0, owedByUs: 0 })
     await assertRefused(assert, 'amount', /repaid in full/, () =>
       addRepayment(loan.id, repay(bank, 1), memberFor(person))
     )
@@ -182,7 +182,7 @@ test.group('Loans', (group) => {
     assert.isNull(entry.toAccountId)
     assert.deepEqual(await balances(home), [140_000, 35_000])
     assert.deepEqual(await state(loan.id), [15_000, 25_000, false])
-    assert.deepEqual(await loanTotals(), { owedToUs: 0, owedByUs: 25_000 })
+    assert.deepEqual(await loanTotals(ours), { owedToUs: 0, owedByUs: 25_000 })
   })
 
   test('editing or deleting a repayment changes what is owed', async ({ assert }) => {
@@ -221,7 +221,7 @@ test.group('Loans', (group) => {
     assert.isNull(opening)
     assert.deepEqual(await balances(home), [100_000, 50_000])
     assert.deepEqual(await state(loan.id), [0, 30_000, false])
-    assert.deepEqual(await loanTotals(), { owedToUs: 30_000, owedByUs: 0 })
+    assert.deepEqual(await loanTotals(ours), { owedToUs: 30_000, owedByUs: 0 })
 
     await addRepayment(loan.id, repay(cash, 30_000), memberFor(person))
     assert.deepEqual(await balances(home), [100_000, 80_000])
@@ -419,7 +419,7 @@ test.group('Loans', (group) => {
     await add('Later', { dueOn: '2026-05-01' })
     await add('Sooner', { dueOn: '2026-04-01', direction: 'borrowed' })
 
-    const list = await listLoans()
+    const list = await listLoans(ours)
     assert.deepEqual(
       list.map(({ loan, outstanding }) => [loan.person, outstanding]),
       [
@@ -429,7 +429,7 @@ test.group('Loans', (group) => {
         ['Settled', 0],
       ]
     )
-    assert.deepEqual(await loanTotals(), { owedToUs: 1_000, owedByUs: 500 })
+    assert.deepEqual(await loanTotals(ours), { owedToUs: 1_000, owedByUs: 500 })
   })
 
   test('finds a loan with its entries, newest first', async ({ assert }) => {

@@ -2,6 +2,7 @@ import ScheduledItem from '#models/scheduled_item'
 import ScheduledPayment from '#models/scheduled_payment'
 import type Transaction from '#models/transaction'
 import { occurrence, occurrencesBetween } from '#services/dates'
+import type { HouseholdRef } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -59,7 +60,8 @@ export async function saveNextDue(item: ScheduledItem, client: TransactionClient
 
 /**
  * Makes the due date that an entry paid unpaid again, if there is one. For the
- * ledger, which has locked the entry and is about to delete it.
+ * ledger, which has locked the entry and is about to delete it. The database
+ * makes sure that the payment and its item are of the entry's household.
  */
 export async function reopenPaymentOf(entry: Transaction, client: TransactionClientContract) {
   const payment = await ScheduledPayment.findBy('transactionId', entry.id, { client })
@@ -76,9 +78,12 @@ export async function reopenPaymentOf(entry: Transaction, client: TransactionCli
   await saveNextDue(item, client)
 }
 
-/** The name of the scheduled cost that an expense paid, or null */
-export async function costPaidBy(entryId: number): Promise<string | null> {
-  const payment = await ScheduledPayment.findBy('transactionId', entryId)
+/** The name of the scheduled cost that an expense of the household paid, or null */
+export async function costPaidBy(
+  { householdId }: HouseholdRef,
+  entryId: number
+): Promise<string | null> {
+  const payment = await ScheduledPayment.findBy({ transactionId: entryId, householdId })
   const item = payment && (await ScheduledItem.find(payment.scheduledItemId))
 
   return item?.name ?? null

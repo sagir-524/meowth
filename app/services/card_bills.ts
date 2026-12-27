@@ -1,7 +1,7 @@
 import Account from '#models/account'
 import { dayInMonth, monthOf, nextMonth, previousMonth } from '#services/dates'
 import { memberIds } from '#services/household_members'
-import type { HouseholdRef } from '#services/households'
+import type { HouseholdScope } from '#services/households'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 
 /** What is to be paid on a card by one due date */
@@ -27,19 +27,22 @@ export type CardBill = {
  * What was bought after the statement is part of the next bill. So a card can
  * have debt while its bill is paid.
  *
- * Screens give the household, for the cards of its members only. The reminders of
- * the worker are about all cards.
+ * Screens give the household, for the cards of its members only. The worker's
+ * reminders are about "all".
  */
 export async function cardBills(
+  household: HouseholdScope,
   { from, to }: { from: string; to: string },
-  { client, household }: { client?: QueryClientContract; household?: HouseholdRef } = {}
+  { client }: { client?: QueryClientContract } = {}
 ): Promise<CardBill[]> {
-  const cards = await Account.query({ client })
+  const active = Account.query({ client })
     .where('type', 'card')
     .whereNull('archivedAt')
-    .if(household, (query) => query.whereIn('userId', memberIds(household!)))
     .preload('user')
     .orderByRaw('lower(name), id')
+  const cards = await (household === 'all'
+    ? active
+    : active.whereIn('userId', memberIds(household)))
 
   const bills: CardBill[] = []
   for (let month = monthOf(from); month <= monthOf(to); month = nextMonth(month)) {

@@ -9,11 +9,9 @@ import {
   LedgerError,
   lockAccounts,
 } from '#services/ledger'
-import { memberIds } from '#services/household_members'
 import { formatTaka } from '#services/money'
 import { entriesQuery } from '#services/transactions'
 import type { HouseholdRef, Member } from '#services/households'
-import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -34,8 +32,9 @@ import type { QueryClientContract, TransactionClientContract } from '@adonisjs/l
  * they are read after that lock, in a query of their own, which sees what the
  * lock waited for.
  *
- * Households: a loan has no household of its own yet, so it belongs to that of its
- * entries (see "inHousehold"). Its entries never end up in two households.
+ * Households: a loan belongs to the household it was made in, for good, with all
+ * its entries. One of another household does not exist here. Every query says so
+ * itself, so that no such row is locked either.
  */
 
 export type LoanDirection = Loan['direction']
@@ -164,7 +163,10 @@ export async function createLoan(
       owners = await fromLedger(() => checkAccounts(member, row, null, client))
     }
 
-    const loan = await Loan.create({ ...details, predatesApp, createdBy: member.id }, { client })
+    const loan = await Loan.create(
+      { ...details, predatesApp, householdId: member.householdId, createdBy: member.id },
+      { client }
+    )
     if (predatesApp) return { loan, opening: null }
 
     const opening = await Transaction.create(
@@ -330,11 +332,17 @@ export async function deleteRepayment(
 }
 
 /**
- * Every loan: those still open first, by due date with undated ones last, then
- * the settled ones. Newer loans first within those.
+ * Every loan of the household: those still open first, by due date with undated
+ * ones last, then the settled ones. Newer loans first within those.
  */
-export async function listLoans(options: ReadOptions = {}): Promise<LoanSummary[]> {
-  const loans = await withRepaid(options.client).orderBy('date', 'desc').orderBy('id', 'desc')
+export async function listLoans(
+  { householdId }: HouseholdRef,
+  options: ReadOptions = {}
+): Promise<LoanSummary[]> {
+  const loans = await withRepaid(options.client)
+    .where({ householdId })
+    .orderBy('date', 'desc')
+    .orderBy('id', 'desc')
 
   // The sort is stable, so loans that tie stay newest first
   return loans.map(toSummary).sort((a, b) => {
@@ -347,7 +355,8 @@ export async function listLoans(options: ReadOptions = {}): Promise<LoanSummary[
 
 /** One loan with its entries, or null if the household has no such loan */
 export async function findLoan(household: HouseholdRef, id: number): Promise<LoanDetails | null> {
-  const loan = isId(id) ? await inHousehold(withRepaid(), household).where('id', id).first() : null
+  const { householdId } = household
+  const loan = isId(id) ? await withRepaid().where({ id, householdId }).first() : null
   if (!loan) return null
 
   const entries = await entriesQuery(household).where('loanId', loan.id)
@@ -360,11 +369,16 @@ export function repaymentRoom({ outstanding }: LoanSummary, repayment: Transacti
   return outstanding + repayment.amount
 }
 
-export async function loanTotals(options: ReadOptions = {}): Promise<LoanTotals> {
+/** What the household is owed and owes, over all its loans */
+export async function loanTotals(
+  { householdId }: HouseholdRef,
+  options: ReadOptions = {}
+): Promise<LoanTotals> {
   const client = options.client ?? db.connection()
   const rows: { direction: LoanDirection; outstanding: number }[] = await client
     .query()
     .from('loans')
+    .where('household_id', householdId)
     .select(
       'direction',
       client.raw(
@@ -467,23 +481,6 @@ function checkAccountId(accountId: number | null): number {
   return accountId
 }
 
-/**
- * Limits loans to those of a household: with its entries, or without any entry
- * and added by a member. The second is a loan from before the app that nobody has
- * repaid yet. Its first repayment decides which household it is in.
- */
-function inHousehold(query: ModelQueryBuilderContract<typeof Loan>, household: HouseholdRef) {
-  const entries = () => db.from('transactions').whereColumn('loan_id', 'loans.id')
-
-  return query.where((either) =>
-    either
-      .whereExists(entries().where('household_id', household.householdId))
-      .orWhere((unused) =>
-        unused.whereNotExists(entries()).whereIn('createdBy', memberIds(household))
-      )
-  )
-}
-
 async function lockOpening(
   loanId: number,
   { householdId }: HouseholdRef,
@@ -513,19 +510,15 @@ async function lockRepayment(
   return entry
 }
 
-async function lockLoan(id: number, household: HouseholdRef, client: TransactionClientContract) {
+async function lockLoan(
+  id: number,
+  { householdId }: HouseholdRef,
+  client: TransactionClientContract
+) {
   const loan = isId(id)
-    ? await inHousehold(Loan.query({ client }), household).where('id', id).forUpdate().first()
+    ? await Loan.query({ client }).where({ id, householdId }).forUpdate().first()
     : null
-  // Asked again after the lock, which may have waited for the first repayment
-  const elsewhere =
-    loan &&
-    (await client
-      .from('transactions')
-      .where('loan_id', loan.id)
-      .whereNot('household_id', household.householdId)
-      .first())
-  if (!loan || elsewhere) throw new LoanError('loan', 'This loan no longer exists')
+  if (!loan) throw new LoanError('loan', 'This loan no longer exists')
 
   return loan
 }

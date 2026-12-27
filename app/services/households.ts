@@ -23,6 +23,9 @@ export type Member = { id: number; householdId: number }
 /** For services that need only the household, such as the worker's, which has no person */
 export type HouseholdRef = Pick<Member, 'householdId'>
 
+/** For reads that the worker also does over every household. Screens always name one. */
+export type HouseholdScope = HouseholdRef | 'all'
+
 export type HouseholdField = 'household'
 
 /** Thrown for input that breaks a business rule. The message can be shown to people. */

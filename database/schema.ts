@@ -166,7 +166,7 @@ export class LimitCheckSchema extends BaseModel {
 }
 
 export class LoanSchema extends BaseModel {
-  static $columns = ['amount', 'createdAt', 'createdBy', 'date', 'direction', 'dueOn', 'id', 'note', 'person', 'predatesApp', 'updatedAt'] as const
+  static $columns = ['amount', 'createdAt', 'createdBy', 'date', 'direction', 'dueOn', 'householdId', 'id', 'note', 'person', 'predatesApp', 'updatedAt'] as const
   $columns = LoanSchema.$columns
   @column()
   declare amount: number
@@ -180,6 +180,8 @@ export class LoanSchema extends BaseModel {
   declare direction: 'lent' | 'borrowed'
   @column()
   declare dueOn: string | null
+  @column()
+  declare householdId: number
   @column({ isPrimary: true })
   declare id: number
   @column()
@@ -326,10 +328,12 @@ export class SavingsTargetSchema extends BaseModel {
 }
 
 export class ScheduledItemSchema extends BaseModel {
-  static $columns = ['accountId', 'amount', 'anchorOn', 'categoryId', 'createdAt', 'createdBy', 'frequency', 'id', 'kind', 'name', 'nextDueOn', 'note', 'updatedAt'] as const
+  static $columns = ['accountId', 'accountOwnerId', 'amount', 'anchorOn', 'categoryId', 'createdAt', 'createdBy', 'frequency', 'householdId', 'id', 'kind', 'name', 'nextDueOn', 'note', 'updatedAt'] as const
   $columns = ScheduledItemSchema.$columns
   @column()
   declare accountId: number | null
+  @column()
+  declare accountOwnerId: number | null
   @column()
   declare amount: number
   @column()
@@ -342,6 +346,8 @@ export class ScheduledItemSchema extends BaseModel {
   declare createdBy: number
   @column()
   declare frequency: 'once' | 'weekly' | 'monthly' | 'yearly'
+  @column()
+  declare householdId: number
   @column({ isPrimary: true })
   declare id: number
   @column()
@@ -357,12 +363,14 @@ export class ScheduledItemSchema extends BaseModel {
 }
 
 export class ScheduledPaymentSchema extends BaseModel {
-  static $columns = ['createdAt', 'dueOn', 'id', 'scheduledItemId', 'transactionId', 'updatedAt'] as const
+  static $columns = ['createdAt', 'dueOn', 'householdId', 'id', 'scheduledItemId', 'transactionId', 'updatedAt'] as const
   $columns = ScheduledPaymentSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column()
   declare dueOn: string
+  @column()
+  declare householdId: number
   @column({ isPrimary: true })
   declare id: number
   @column()

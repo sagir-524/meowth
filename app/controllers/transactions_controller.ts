@@ -96,7 +96,7 @@ export default class TransactionsController {
     const { id } = await findEntryOrFail(member, params.id)
 
     // Asked first, as deleting the entry removes the link
-    const cost = await costPaidBy(id)
+    const cost = await costPaidBy(member, id)
 
     try {
       const entry = await deleteEntry(id, member)

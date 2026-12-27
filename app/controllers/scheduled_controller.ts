@@ -46,11 +46,12 @@ async function readItem(request: HttpRequest): Promise<ScheduledItemInput> {
 export default class ScheduledController {
   async index(ctx: HttpContext) {
     const { inertia } = ctx
-    const items = await listScheduledItems()
+    const member = memberOf(ctx)
+    const items = await listScheduledItems(member)
 
     return inertia.render('scheduled/index', {
       items: ScheduledItemTransformer.transform(items),
-      upcoming: await upcoming(memberOf(ctx), { days: DAYS_AHEAD }),
+      upcoming: await upcoming(member, { days: DAYS_AHEAD }),
       days: DAYS_AHEAD,
       today: today(),
     })
@@ -77,9 +78,10 @@ export default class ScheduledController {
   }
 
   /** A button without a form, so a refusal is shown as a toast */
-  async destroy({ params, response, session }: HttpContext) {
+  async destroy(ctx: HttpContext) {
+    const { params, response, session } = ctx
     try {
-      const item = await deleteScheduledItem(params.id)
+      const item = await deleteScheduledItem(params.id, memberOf(ctx))
       session.flash('success', `Deleted "${item.name}"`)
     } catch (error) {
       if (!(error instanceof ScheduledItemError)) throw error

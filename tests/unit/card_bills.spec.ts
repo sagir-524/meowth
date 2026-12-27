@@ -55,7 +55,10 @@ test.group('Card bills', (group) => {
       memberFor(person)
     )
   const march = async () => {
-    const [bill, ...others] = await cardBills({ from: '2026-03-20', to: '2026-03-20' })
+    const [bill, ...others] = await cardBills(memberFor(person), {
+      from: '2026-03-20',
+      to: '2026-03-20',
+    })
     if (!bill || others.length > 0) throw new Error('Expected one bill')
     return bill
   }
@@ -114,7 +117,10 @@ test.group('Card bills', (group) => {
     await createAccount({ ...cardFields, name: 'Amex', openingBalance: -300, dueDay: 31 })
     await createAccount({ ...cardFields, name: 'Old', dueDay: 20, archivedAt: DateTime.now() })
 
-    const bills = await cardBills({ from: '2026-02-20', to: '2026-04-19' })
+    const bills = await cardBills(memberFor(person), {
+      from: '2026-02-20',
+      to: '2026-04-19',
+    })
     assert.deepEqual(
       bills.map(({ account, dueOn, statementOn }) => [account.name, dueOn, statementOn]),
       [

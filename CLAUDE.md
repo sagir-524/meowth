@@ -52,10 +52,10 @@ The logic is in `app/services/user_accounts.ts`. Emails are stored in lower case
 
 ## Households
 
-A person can belong to several households and has one open (`users.current_household_id`), on all their devices. PostgreSQL makes sure that it is one of theirs. Entries, and categories with the limits on them, belong to a household. Accounts belong to a person, who uses them in all their households: the accounts of a household are those its members own (`memberIds` in `app/services/household_members.ts`). **Loans, scheduled costs, the savings target and alerts are not separated by household yet** (tasks 1.5 to 1.7 in `docs/TASKS.md`): everyone still sees all of those.
+A person can belong to several households and has one open (`users.current_household_id`), on all their devices. PostgreSQL makes sure that it is one of theirs. Entries, loans, scheduled costs, and categories with the limits on them, belong to a household. Accounts belong to a person, who uses them in all their households: the accounts of a household are those its members own (`memberIds` in `app/services/household_members.ts`). **The savings target and alerts are not separated by household yet** (tasks 1.6 and 1.7 in `docs/TASKS.md`): everyone still sees all of those.
 
 - `app/services/households.ts` is the only place that creates, joins and opens households; it throws `HouseholdError` with a `field`. Creating or joining opens the household, a new one gets its built-in categories, and a person's first one gives them their cash account. Both take `{ client }` and lock the person's row first.
-- Services about household data take a `Member` (`{ id, householdId }`), or only a `HouseholdRef` (`{ householdId }`) if no person matters. In a controller it is `memberOf(ctx)`, set by `middleware.household()`. To them, an id from another household does not exist: the same 404 or message as for a missing one.
+- Services about household data take a `Member` (`{ id, householdId }`), or only a `HouseholdRef` (`{ householdId }`) if no person matters. In a controller it is `memberOf(ctx)`, set by `middleware.household()`. To them, an id from another household does not exist: the same 404 or message as for a missing one. `cardBills` and `unpaidOccurrences` also take `'all'`, which is only for the worker.
 - In tests, `createCategory` and `createPerson` use one default household; `createOtherHousehold` makes another. Both come with the built-in categories.
 - Routes with household data go in the group with that middleware in `start/routes.ts`. What must work for someone without a household (logout, notifications, push, live, creating and opening one) stays outside, and a test lists those routes. On such pages the shared props `householdId` and `entryForm` are null, and the layout shows no menu and no "Add".
 - **A page belongs to the household it was opened in** (`householdId`). `inertia/lib/household.ts` sends that as `X-Household-Id` with every Inertia request, and the middleware refuses a change when it is missing or not the open one. A plain `fetch` that changes household data must send it too.
@@ -194,25 +194,26 @@ An expense that reaches a limit goes through these steps:
 ## Scheduled costs and reminders
 
 - `app/services/scheduled_items.ts` owns scheduled costs and throws `ScheduledItemError` with a `field`, also for what the ledger refuses. A cost is only a plan until `markPaid` records its expense through the ledger. The row in `scheduled_payments`, unique per item and due date, is what makes that happen once.
+- A cost stays in the household it was made in. PostgreSQL refuses a category, an account owner or a creator that is not of it, and a payment that links two households. Its row has `account_owner_id`: `checkReferences` returns it, so save it with `account_id`. Deleting the account clears both, in all households of its owner.
 - Due dates are always counted from `anchor_on` (`occurrence` in `app/services/dates.ts`), never from the last one, so that the 31st returns after February. Only a new due date or frequency moves the anchor.
-- `next_due_on` is the first unpaid date and is only set by `saveNextDue` or a new schedule. Read due dates with `unpaidOccurrences({ from?, to })`, as an item can have several.
+- `next_due_on` is the first unpaid date and is only set by `saveNextDue` or a new schedule. Read due dates with `unpaidOccurrences(household, { from?, to })`, as an item can have several.
 - Deleting the expense makes its date unpaid again: `deleteEntry` calls `reopenPaymentOf` (`app/services/scheduled_payments.ts`, which must not import the ledger). The payment's row stays with a null `transaction_id`, because the schedule may have moved since. Any other way of deleting entries must call it too, or the database refuses.
 - Lock order: entry, scheduled item, accounts by id, category.
-- A card's bill is what was owed at the end of its last statement date before the due date, minus what arrived since: `cardBills` in `app/services/card_bills.ts`. It is not the card's whole debt. Screens pass `household`; the reminders are about all cards.
+- A card's bill is what was owed at the end of its last statement date before the due date, minus what arrived since: `cardBills` in `app/services/card_bills.ts`. It is not the card's whole debt. Screens give the household; the reminders are about `'all'`.
 - `runReminders` (`app/services/reminders.ts`) is called by the worker's sweep every minute, not planned in Redis. From 08:00 in Dhaka it saves the day in `reminder_days` together with its reminders, for dates 3 days ahead and today. After a pause it also covers missed days, up to 14. Pass `now` in tests.
 - `notifications.kind` is `limit`, `cost_due` or `card_due`, and a database check says which columns each has. In code, use the `AlertMessage` union from `alertMessage`, not the nullable columns.
 
 ## Scheduled screens and Safe to spend
 
 - `/scheduled` (`scheduled_controller.ts`) lists the costs and what is overdue or due in 30 days. Add, edit and pay choices come from the shared prop `entryForm`.
-- `app/services/safe_to_spend.ts`: money minus unpaid costs to the end of this month, all card debt and the savings target. It takes the `totals` of `accountOverview`. Card bills are already in the debt, so never subtract them again.
+- `app/services/safe_to_spend.ts`: money minus unpaid costs to the end of this month, all card debt and the savings target. It takes the `totals` of `accountOverview`, and the costs of the open household only (until task 1.6). Card bills are already in the debt, so never subtract them again.
 - `app/services/upcoming.ts` merges costs and card bills, also for the dashboard's "Coming up". A card gets one row, because a later bill includes an unpaid earlier one, and bills from before the card was added are left out. Only a cost's next due date is `payable`.
 
 ## Loans
 
 - `app/services/loans.ts` owns loans and their entries and throws `LoanError` with a `field`. The ledger refuses to change or delete a loan entry. Loans are not income or spending, and never queue limit checks.
 - A loan has at most one `opening` entry (lent: from the account; borrowed: to it); `repayment` entries go the other way. A loan with `predates_app` has no opening entry, because opening balances include it; its amount is what was still owed.
-- `loans` has no household yet, so a loan belongs to that of its entries (`inHousehold`), and one without entries to any household of whoever added it. The writes and `findLoan` take the household; `listLoans` and `loanTotals` do not yet.
+- A loan stays in the household it was made in (`loans.household_id`), also one without entries. PostgreSQL refuses an entry of another household for it, and a creator who is not a member. Every function takes the `Member` or household.
 - Outstanding (amount minus repayments) and settled are computed, never stored. Screens take them, and the totals, from `listLoans`, `findLoan` and `loanTotals`.
 - Lock order: entry, loan `for update`, accounts by id. Read the repayment sum only after locking the loan.
 - With files, pass `addRepayment` or `updateRepayment` to `saveWithAttachments`; for the opening entry, return `(await createLoan(...)).opening!` (or `updateLoan`) from the write. `deleteRepayment` returns the entry with attachments, `deleteLoan` returns `storagePaths`; pass them to `removeFiles` after the commit.

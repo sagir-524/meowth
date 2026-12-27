@@ -207,9 +207,13 @@ export async function restoreAccount(id: number, member: Member): Promise<Accoun
 /** Removes an account that was never used. Scheduled costs just lose it. */
 export async function deleteAccount(id: number, member: Member): Promise<Account> {
   return db.transaction(async (client) => {
-    // Deleting it changes these rows, and paying one locks the item first
+    // Deleting it changes these rows, in all households of the owner, and paying
+    // one locks the item first. For anyone else there are none.
     const { id: accountId } = await findAccountOrFail(member, id, client)
-    await ScheduledItem.query({ client }).where({ accountId }).orderBy('id').forUpdate()
+    await ScheduledItem.query({ client })
+      .where({ accountId, accountOwnerId: member.id })
+      .orderBy('id')
+      .forUpdate()
 
     const account = await lockOwnAccount(id, member, client)
     const entry = await Transaction.query({ client })

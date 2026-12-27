@@ -741,27 +741,39 @@ test.group('Entries of two households, refused writes', (group) => {
     assert.isNull(item.accountId)
   })
 
-  test('the first repayments of an old loan from two households at once stay in one', async ({
+  test('an old loan is repaid only in its own household, without the other waiting for it', async ({
     assert,
   }) => {
     const both = await personInBoth()
     const { loan } = await createLoan({ ...lending(null), predatesApp: true }, both.home)
 
-    // Both find a loan without entries, and wait for its lock
     const blocker = await db.transaction()
-    await blocker.from('loans').where('id', loan.id).forUpdate()
-    const settled = Promise.allSettled([
-      addRepayment(loan.id, repayment(both.bank.id), both.home),
-      addRepayment(loan.id, repayment(both.bank.id), both.other),
-    ])
-    await waitForLocks(2)
-    await blocker.commit()
-    const results = await settled
+    try {
+      await blocker.from('loans').where('id', loan.id).forUpdate()
+      const settled = Promise.allSettled([
+        addRepayment(loan.id, repayment(both.bank.id), both.home),
+        addRepayment(loan.id, repayment(both.bank.id), both.other),
+      ])
+      // Only the first finds the loan, and waits for its lock
+      await waitForLocks(1)
+      const refusal = await refused(() =>
+        addRepayment(loan.id, repayment(both.bank.id), both.other)
+      )
+      assert.equal(refusal.message, NO_LOAN)
+      await blocker.commit()
+      const results = await settled
 
-    assert.sameMembers(
-      results.map((result) => (result.status === 'rejected' ? result.reason.message : 'saved')),
-      ['saved', NO_LOAN]
+      assert.deepEqual(
+        results.map((result) => (result.status === 'rejected' ? result.reason.message : 'saved')),
+        ['saved', NO_LOAN]
+      )
+    } finally {
+      if (!blocker.isCompleted) await blocker.rollback()
+    }
+    const entries = await Transaction.query().where('loanId', loan.id)
+    assert.deepEqual(
+      entries.map((entry) => entry.householdId),
+      [both.home.householdId]
     )
-    assert.lengthOf(await Transaction.query().where('loanId', loan.id), 1)
   })
 })

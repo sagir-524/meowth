@@ -56,12 +56,12 @@ async function saveReminders(day: string, client: TransactionClientContract) {
   }
 
   // Locked, so that none is paid or deleted before its reminder is saved
-  const costs = await unpaidOccurrences(both, { client, lock: true })
+  const costs = await unpaidOccurrences('all', both, { client, lock: true })
   for (const { item, dueOn } of costs.filter(isWanted)) {
     const { id, name, amount } = item
     await save({ kind: 'cost_due', scheduledItemId: id, name, amount, dueOn })
   }
-  const bills = await cardBills(both, { client })
+  const bills = await cardBills('all', both, { client })
   for (const { account, dueOn, unpaid } of bills.filter(isWanted)) {
     if (unpaid === 0) continue
     const { id, name } = account

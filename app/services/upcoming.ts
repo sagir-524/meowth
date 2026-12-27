@@ -43,9 +43,8 @@ export type Upcoming = UpcomingCost | UpcomingCard
 const BILL_DAYS_BACK = 31
 
 /**
- * Everything overdue and due within "days" days, the longest waiting first. The
- * cards are those of the household's members. Scheduled costs have no household
- * yet, so all are in it.
+ * Everything overdue and due within "days" days, the longest waiting first: the
+ * scheduled costs of the household, and the cards of its members.
  */
 export async function upcoming(
   household: HouseholdRef,
@@ -54,7 +53,7 @@ export async function upcoming(
   const day = today(now)
   const to = addDays(day, days)
 
-  const unpaid = await unpaidOccurrences({ to })
+  const unpaid = await unpaidOccurrences(household, { to })
   const costs: Upcoming[] = unpaid.map(({ item, dueOn }) => ({
     kind: 'cost',
     itemId: item.id,
@@ -63,7 +62,7 @@ export async function upcoming(
     dueOn,
     payable: dueOn === item.nextDueOn,
   }))
-  const bills = await cardBills({ from: addDays(day, -BILL_DAYS_BACK), to }, { household })
+  const bills = await cardBills(household, { from: addDays(day, -BILL_DAYS_BACK), to })
 
   const since = (row: Upcoming) => (row.kind === 'card' && row.overdueSince) || row.dueOn
   return [...costs, ...cardRows(bills, day)].sort(

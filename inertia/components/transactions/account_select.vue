@@ -29,7 +29,7 @@ const { ownerOf } = useAccountNames()
         v-for="account in accounts"
         :key="account.id"
         :value="String(account.id)"
-        class="min-h-11 break-all md:min-h-8"
+        class="min-h-11 wrap-anywhere md:min-h-8"
       >
         <!-- One element, as the item lays out its children side by side -->
         <span

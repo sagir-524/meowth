@@ -22,6 +22,9 @@ const CATEGORIES = 'database/migrations/1798502400003_add_household_to_categorie
 const ACCOUNTS = 'database/migrations/1798502400004_make_account_names_unique_per_owner'
 const ENTRIES = 'database/migrations/1798502400005_add_household_to_transactions'
 
+/** Where scheduled costs got a household, and loans next */
+const COSTS = 'database/migrations/1798502400006_add_household_to_scheduled_items'
+
 test.group('Households migration', (group) => {
   group.each.timeout(30_000)
 
@@ -426,5 +429,222 @@ test.group('Households migration', (group) => {
     await connection.from('households').where('id', office.household).delete()
 
     await assert.rejects(() => migrate('up'), /transactions_\w+_member_foreign/)
+  })
+
+  const lend = (user: number, fields: Record<string, unknown> = {}) =>
+    insert('loans', {
+      person: 'Rahim',
+      direction: 'lent',
+      amount: 900,
+      date: '2026-01-01',
+      created_by: user,
+      ...fields,
+    })
+
+  /** Rent from 31 January 2026, next due on 31 March unless given otherwise */
+  const plan = (category: number, user: number, fields: Record<string, unknown> = {}) =>
+    insert('scheduled_items', {
+      name: 'Rent',
+      amount: 100,
+      category_id: category,
+      frequency: 'monthly',
+      anchor_on: '2026-01-31',
+      next_due_on: '2026-03-31',
+      created_by: user,
+      ...fields,
+    })
+
+  const pay = (item: number, dueOn: string, transaction: number | null) =>
+    insert('scheduled_payments', {
+      scheduled_item_id: item,
+      due_on: dueOn,
+      transaction_id: transaction,
+    })
+
+  test('gives scheduled costs, their payments and loans to "Home", and can go back', async ({
+    assert,
+  }) => {
+    await migrate('up')
+    await rollBack()
+    const first = await addUser('first@example.com')
+    const second = await addUser('second@example.com')
+    const bank = await insert('accounts', { name: 'Bank', type: 'bank', user_id: second })
+    const food = await insert('categories', { name: 'Food', kind: 'expense' })
+    const rent = await plan(food, first, { account_id: bank })
+    await plan(food, second)
+    const spent = await insert('transactions', {
+      type: 'expense',
+      amount: 100,
+      date: '2026-01-31',
+      from_account_id: bank,
+      category_id: food,
+      created_by: first,
+    })
+    await pay(rent, '2026-01-31', spent)
+    // Its expense was deleted
+    await pay(rent, '2026-02-28', null)
+    const loan = await lend(first)
+    await insert('transactions', {
+      type: 'loan',
+      amount: 900,
+      date: '2026-01-01',
+      from_account_id: bank,
+      loan_id: loan,
+      loan_part: 'opening',
+      created_by: first,
+    })
+    await lend(second, { predates_app: true })
+    const tables = ['scheduled_items', 'scheduled_payments', 'loans']
+    const everything = () => Promise.all(tables.map((table) => rows(table)))
+    const before = await everything()
+
+    await migrate('up')
+
+    const [home] = await rows('households')
+    const [items, payments, loans] = await everything()
+    assert.deepEqual(
+      items.map((row) => [row.household_id, row.account_id, row.account_owner_id]),
+      [
+        [home.id, bank, second],
+        [home.id, null, null],
+      ]
+    )
+    // Nothing else changed
+    const known = before.map((table) => table.map((row) => Object.keys(row)))
+    const again = [items, payments, loans].map((table, index) =>
+      table.map((row, at) => Object.fromEntries(known[index][at].map((key) => [key, row[key]])))
+    )
+    assert.deepEqual(again, before)
+    assert.deepEqual(
+      [...payments, ...loans].map((row) => row.household_id),
+      Array(4).fill(home.id)
+    )
+
+    await rollBackFrom(COSTS)
+    assert.deepEqual(await everything(), before)
+    await migrate('up')
+    assert.deepEqual(await everything(), [items, payments, loans])
+
+    // All the way back, and the old rule: deleting an account only clears it.
+    // Only the last batch is rolled back at once, so this takes two steps.
+    await rollBackFrom(COSTS)
+    await rollBack()
+    assert.deepEqual(await everything(), before)
+    const unused = await insert('accounts', { name: 'Unused', type: 'bank', user_id: first })
+    await db
+      .connection(SCHEMA)
+      .from('scheduled_items')
+      .where('id', rent)
+      .update({ account_id: unused })
+    await db.connection(SCHEMA).from('accounts').where('id', unused).delete()
+    const [cleared] = await rows('scheduled_items')
+    assert.isNull(cleared.account_id)
+  })
+
+  test('sorts out what two households shared', async ({ assert }) => {
+    await migrate('up')
+    const [home, office] = await twoHouseholds()
+    await rollBackFrom(COSTS)
+    const connection = db.connection(SCHEMA)
+    const [foodAtHome] = await connection.from('categories').where('household_id', home.household)
+    const officeCategories = await connection
+      .from('categories')
+      .where('household_id', office.household)
+    const officeFood = officeCategories[0].id
+    const entries = await rows('transactions')
+    const [homeEntry, officeEntry] = entries.map((row) => row.id)
+
+    // Someone who is in both, and joined the office first
+    const both = await addUser('both@example.com')
+    for (const household of [office.household, home.household]) {
+      await connection
+        .table('household_members')
+        .insert({ household_id: household, user_id: both, created_at: new Date() })
+    }
+
+    // Made at home, and then changed at the office, which gave it its category
+    const moved = await plan(officeFood, home.user, { account_id: home.accounts[0] })
+    await pay(moved, '2026-01-31', homeEntry)
+    await pay(moved, '2026-02-28', null)
+    // A one-off that was paid at the office
+    const once = await plan(officeFood, office.user, {
+      frequency: 'once',
+      next_due_on: null,
+      account_id: office.accounts[1],
+    })
+    const fine = await plan(foodAtHome.id, both, { account_id: home.accounts[1] })
+    await pay(fine, '2026-02-28', null)
+    await pay(once, '2026-01-31', officeEntry)
+
+    await lend(both, { predates_app: true })
+    const repaid = await lend(both, { predates_app: true })
+    await insert('transactions', {
+      type: 'loan',
+      amount: 100,
+      date: '2026-01-02',
+      household_id: home.household,
+      to_account_id: home.accounts[0],
+      to_owner_id: home.user,
+      loan_id: repaid,
+      loan_part: 'repayment',
+      created_by: both,
+    })
+    const before = await balances()
+
+    await migrate('up')
+
+    const items = await rows('scheduled_items')
+    assert.deepEqual(
+      items.map((row) => [
+        row.id,
+        row.household_id,
+        row.account_id,
+        row.account_owner_id,
+        row.created_by,
+        row.anchor_on,
+        row.next_due_on,
+      ]),
+      [
+        // Without the account and the person of the other household. It starts at
+        // its next date, so that 31 January is not due again.
+        [moved, office.household, null, null, office.user, '2026-03-31', '2026-03-31'],
+        [once, office.household, office.accounts[1], office.user, office.user, '2026-01-31', null],
+        [fine, home.household, home.accounts[1], home.user, both, '2026-01-31', '2026-03-31'],
+      ]
+    )
+    const payments = await rows('scheduled_payments')
+    assert.deepEqual(
+      payments.map((row) => [row.scheduled_item_id, row.household_id, row.transaction_id]),
+      [
+        [moved, office.household, null],
+        [fine, home.household, null],
+        [once, office.household, officeEntry],
+      ]
+    )
+    const loans = await rows('loans')
+    assert.deepEqual(
+      loans.map((row) => row.household_id),
+      // Without entries, the first household that the person joined
+      [office.household, home.household]
+    )
+    assert.lengthOf(await rows('transactions'), 3)
+    assert.deepEqual(await balances(), before)
+
+    // Back with two households, and all the way
+    await rollBackFrom(COSTS)
+    assert.lengthOf(await rows('scheduled_items'), 3)
+    assert.lengthOf(await rows('loans'), 2)
+    await rollBack()
+    assert.deepEqual(await balances(), before)
+  })
+
+  test('refuses a loan without entries of someone without a household', async ({ assert }) => {
+    await migrate('up')
+    await rollBackFrom(COSTS)
+    await lend(await addUser('first@example.com'), { predates_app: true })
+
+    await assert.rejects(() => migrate('up'), /Cannot tell which household the loans belong to/)
+    const [loan] = await rows('loans')
+    assert.notProperty(loan, 'household_id')
   })
 })

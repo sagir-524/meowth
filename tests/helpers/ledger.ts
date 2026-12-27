@@ -67,12 +67,14 @@ export async function insertEntry(fields: Partial<Transaction>, { client }: Rows
  * without the loan service: a loan of its own, which it repays
  */
 export async function loanColumns({ id }: { id: number }, { client }: Rows = {}) {
+  const { currentHouseholdId } = await User.findOrFail(id, { client })
   const loan = await Loan.create(
     {
       person: 'Borrower',
       direction: 'lent',
       amount: 1_000_000_000,
       date: '2000-01-01',
+      householdId: currentHouseholdId!,
       createdBy: id,
     },
     { client }

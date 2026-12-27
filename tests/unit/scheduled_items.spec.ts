@@ -117,7 +117,7 @@ test.group('Scheduled items', (group) => {
     await addItem(home, { name: 'Rent', nextDueOn: '2026-04-01' })
     await addItem(home, { name: 'Internet', nextDueOn: '2026-03-20', accountId: null })
 
-    const items = await listScheduledItems()
+    const items = await listScheduledItems(memberFor(home.person))
     assert.deepEqual(
       items.map(({ name, nextDueOn }) => [name, nextDueOn]),
       [
@@ -223,7 +223,7 @@ test.group('Scheduled items', (group) => {
     const item = await addItem(home)
     await markPaid(item.id, payment(home, '2026-01-31'), memberFor(home.person))
 
-    await deleteScheduledItem(item.id)
+    await deleteScheduledItem(item.id, memberFor(home.person))
 
     assert.lengthOf(await ScheduledItem.all(), 0)
     assert.lengthOf(await ScheduledPayment.all(), 0)
@@ -423,7 +423,7 @@ test.group('Marking a scheduled item as paid', (group) => {
 
     await deleteEntry(january.payment.transactionId!, memberFor(home.person))
     await deleteEntry(february.payment.transactionId!, memberFor(home.person))
-    const unpaid = await unpaidOccurrences({ to: '2026-05-31' })
+    const unpaid = await unpaidOccurrences(memberFor(home.person), { to: '2026-05-31' })
     assert.deepEqual(
       unpaid.map(({ dueOn }) => dueOn),
       ['2026-01-31', '2026-02-28', '2026-04-05', '2026-05-05']
@@ -483,7 +483,10 @@ test.group('Marking a scheduled item as paid', (group) => {
     // Dated the 1st, before it is due
     await markPaid(weekly.id, payment(home, '2026-02-20'), memberFor(home.person))
 
-    const unpaid = await unpaidOccurrences({ from: '2026-03-01', to: '2026-03-14' })
+    const unpaid = await unpaidOccurrences(memberFor(home.person), {
+      from: '2026-03-01',
+      to: '2026-03-14',
+    })
     assert.deepEqual(
       unpaid.map(({ item, dueOn }) => [item.name, dueOn]),
       [

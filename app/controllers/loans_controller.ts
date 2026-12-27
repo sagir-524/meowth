@@ -92,12 +92,14 @@ async function refuseFiles({ request, uploads }: HttpContext) {
 }
 
 export default class LoansController {
-  async index({ inertia }: HttpContext) {
-    const loans = await listLoans()
+  async index(ctx: HttpContext) {
+    const { inertia } = ctx
+    const member = memberOf(ctx)
+    const loans = await listLoans(member)
 
     return inertia.render('loans/index', {
       loans: LoanTransformer.transform(loans),
-      totals: await loanTotals(),
+      totals: await loanTotals(member),
       today: today(),
     })
   }

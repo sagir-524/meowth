@@ -21,7 +21,8 @@ export type SafeToSpend = {
 
 /**
  * Takes the totals of "accountOverview", which the caller has loaded already.
- * Card bills are not subtracted: "cardsOwed" has them.
+ * Card bills are not subtracted: "cardsOwed" has them. The scheduled costs are
+ * those of the open household for now. Task 1.6 makes all of this personal.
  */
 export async function safeToSpend(
   household: HouseholdRef,
@@ -29,7 +30,7 @@ export async function safeToSpend(
   { now }: { now?: Date } = {}
 ): Promise<SafeToSpend> {
   const month = currentMonth(now)
-  const unpaid = await unpaidOccurrences({ to: monthRange(month).end })
+  const unpaid = await unpaidOccurrences(household, { to: monthRange(month).end })
   const scheduled = unpaid.reduce((sum, { item }) => sum + item.amount, 0)
   const savings = (await savingsTarget(household, month)) ?? 0
 
