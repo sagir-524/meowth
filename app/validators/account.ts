@@ -12,7 +12,6 @@ const messagesProvider = new SimpleMessagesProvider(
     'withoutDecimals': 'Enter a day from 1 to 31',
     'range': 'Enter a day from 1 to 31',
     'type.required': 'Choose the type of account',
-    'userId.number': 'Choose a person',
     'amountOwed.required': 'Enter the amount, or 0',
     'openingSide.enum': 'Choose owed or overpaid',
   },
@@ -36,7 +35,6 @@ export const accountTypeValidator = vine.create({
 const moneyAccount = vine.create({
   name: name(),
   openingBalance: taka({ allowNegative: true }),
-  userId: vine.number().withoutDecimals().positive().optional(),
 })
 
 const card = vine.create({

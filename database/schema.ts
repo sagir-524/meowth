@@ -31,7 +31,7 @@ export class AccountSchema extends BaseModel {
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime
   @column()
-  declare userId: number | null
+  declare userId: number
 }
 
 export class AttachmentSchema extends BaseModel {

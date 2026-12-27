@@ -5,9 +5,7 @@ import { belongsTo, hasMany } from '@adonisjs/lucid/orm'
 import type { BelongsTo, HasMany } from '@adonisjs/lucid/types/relations'
 
 export default class Account extends AccountSchema {
-  /**
-   * The person whose cash this is. Only cash accounts can have one.
-   */
+  /** The owner: the only one who can change the account itself */
   @belongsTo(() => User)
   declare user: BelongsTo<typeof User>
 

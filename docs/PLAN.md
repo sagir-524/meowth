@@ -20,7 +20,7 @@ Seven features cover the goals, and a few accounting rules keep their totals hon
 
 | Feature | What you can do |
 | --- | --- |
-| Accounts | Keep balances for bank, mobile wallets and each person’s cash, and amounts owed on credit cards |
+| Accounts | Keep balances for bank, mobile wallets and each person’s cash, and amounts owed on credit cards. Everyone sees every account, but only its owner changes it |
 | Transactions | Log income and expenses with amount, date, category, account, note and optional images or documents |
 | Categories | Create your own, with subcategories such as Food → Groceries |
 | Budgets and savings | Set a default monthly limit per category, change it for any month, and see spent, remaining and saved |
@@ -94,8 +94,8 @@ Money calculations sit in services, so every screen gets the same figures.
 
 | Data | Holds |
 | --- | --- |
-| Users | Family members and their logins, all with equal access |
-| Accounts | Name, type, opening balance. Cards also have a limit, statement date and due date |
+| Users | Family members and their logins, all with equal access except to each other’s accounts |
+| Accounts | Owner, name, type, opening balance. Cards also have a limit, statement date and due date |
 | Categories | Name, income or expense, parent, default limit |
 | Transactions | Amount, date, type, account, category, who entered it |
 | Attachments | Transaction, file name, type, size, storage path |
@@ -136,4 +136,4 @@ Before relying on it, test the balance, limit, loan and credit card calculations
 
 ## Assumptions
 
-The household shares one budget in BDT, and every member can see and change everything through their own login.
+The household shares one budget in BDT, and every member can see everything through their own login. They can change everything too, except the accounts of others: only the owner can edit, archive, restore, delete or cash count an account. Anyone can still record entries on any account.

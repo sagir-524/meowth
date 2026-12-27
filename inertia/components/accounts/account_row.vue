@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** One account that is in use: what is in it, or owed on it, and its actions */
+/**
+ * One account that is in use: what is in it, or owed on it, whose it is, and
+ * its actions. Only the owner can count and edit it.
+ */
 import { computed } from 'vue'
 import { TriangleAlert } from '@lucide/vue'
 import type { Data } from '@generated/data'
@@ -9,7 +12,7 @@ import { Button } from '~/components/ui/button'
 import { taka } from '~/lib/money'
 import { entriesHref } from '~/lib/entries'
 
-const props = defineProps<{ account: Data.Account; ownerName?: string }>()
+const props = defineProps<{ account: Data.Account; ownerName: string; own: boolean }>()
 defineEmits<{ edit: []; count: [] }>()
 
 const overLimit = computed(() =>
@@ -22,7 +25,7 @@ const overLimit = computed(() =>
     <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
       <div class="min-w-0">
         <h3 class="font-medium break-words">{{ account.name }}</h3>
-        <p v-if="ownerName" class="text-muted-foreground text-sm">{{ ownerName }}</p>
+        <p class="text-muted-foreground text-sm">{{ ownerName }}</p>
       </div>
       <p v-if="account.card" class="ml-auto text-right">
         <span class="text-muted-foreground block text-xs">
@@ -68,7 +71,7 @@ const overLimit = computed(() =>
         </Link>
       </Button>
       <Button
-        v-if="account.type === 'cash'"
+        v-if="own && account.type === 'cash'"
         variant="outline"
         class="h-11 md:h-9"
         :aria-label="`Count cash: ${account.name}`"
@@ -77,6 +80,7 @@ const overLimit = computed(() =>
         Count cash
       </Button>
       <Button
+        v-if="own"
         variant="outline"
         class="h-11 md:h-9"
         :aria-label="`Edit ${account.name}`"

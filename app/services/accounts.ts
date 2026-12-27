@@ -1,4 +1,4 @@
-import User from '#models/user'
+import type User from '#models/user'
 import Account from '#models/account'
 import ScheduledItem from '#models/scheduled_item'
 import Transaction from '#models/transaction'
@@ -8,7 +8,9 @@ import { findBalance, listBalances, type AccountBalance } from '#services/balanc
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
- * Creating, changing, archiving and deleting accounts.
+ * Creating, changing, archiving and deleting accounts. Everyone sees every
+ * account, but only its owner, the person who added it, can change it. Entries
+ * are not limited: anyone can record them on any account.
  *
  * Changes to an existing account lock it "for update", which waits for entries
  * being saved (see the ledger service) and makes later ones wait.
@@ -16,7 +18,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 export type AccountType = Account['type']
 
-export type AccountField = 'account' | 'name' | 'userId'
+export type AccountField = 'account' | 'name'
 
 /**
  * Thrown for input that breaks a business rule. The message can be shown to
@@ -38,8 +40,6 @@ export type AccountInput = {
   name: string
   /** Bank, wallet and cash. May be negative. */
   openingBalance?: number
-  /** Cash only: whose cash this is */
-  userId?: number | null
   /**
    * Cards only: the debt before the first entry. Negative if the card was
    * overpaid then.
@@ -52,7 +52,8 @@ export type AccountInput = {
 
 const MAX_ID = 2_147_483_647
 const NAME_TAKEN = 'accounts_active_name_unique'
-const CASH_OWNER_TAKEN = 'accounts_active_cash_owner_unique'
+
+type UserRef = { id: number }
 
 export type AccountOverview = {
   /** Every account, archived ones too, by name */
@@ -98,27 +99,35 @@ export async function findAccountOrFail(id: number, client?: TransactionClientCo
   return Account.query({ client }).where('id', safeId).firstOrFail()
 }
 
-export async function createAccount(type: AccountType, input: AccountInput): Promise<Account> {
+/** Adds an account that belongs to this person */
+export async function createAccount(
+  type: AccountType,
+  input: AccountInput,
+  user: UserRef
+): Promise<Account> {
   return mapConflicts(() =>
-    db.transaction(async (client) => {
-      const columns = await toColumns(type, input, client)
-
-      return Account.create({ ...columns, type }, { client })
-    })
+    // A savepoint inside a larger transaction, so that a taken name does not end it
+    db.transaction((client) =>
+      Account.create({ ...toColumns(type, input), type, userId: user.id }, { client })
+    )
   )
 }
 
 /** Changes an account. Its type stays, and archived accounts cannot be changed. */
-export async function updateAccount(id: number, input: AccountInput): Promise<Account> {
+export async function updateAccount(
+  id: number,
+  input: AccountInput,
+  user: UserRef
+): Promise<Account> {
   return mapConflicts(() =>
     db.transaction(async (client) => {
-      const account = await lockAccount(id, client)
+      const account = await lockOwnAccount(id, user, client)
       // A new opening balance could give an archived account a hidden balance
       if (account.archivedAt) {
         throw new AccountError('account', 'Restore this account before changing it')
       }
 
-      return account.merge(await toColumns(account.type, input, client)).save()
+      return account.merge(toColumns(account.type, input)).save()
     })
   )
 }
@@ -127,9 +136,9 @@ export async function updateAccount(id: number, input: AccountInput): Promise<Ac
  * Hides an account that is no longer used. Only an empty one, because money in
  * a hidden account would make the totals wrong.
  */
-export async function archiveAccount(id: number): Promise<Account> {
+export async function archiveAccount(id: number, user: UserRef): Promise<Account> {
   return db.transaction(async (client) => {
-    const account = await lockAccount(id, client)
+    const account = await lockOwnAccount(id, user, client)
     if (account.archivedAt) return account
 
     // Read after the lock, so that it includes what the lock waited for
@@ -143,11 +152,11 @@ export async function archiveAccount(id: number): Promise<Account> {
   })
 }
 
-export async function restoreAccount(id: number): Promise<Account> {
+export async function restoreAccount(id: number, user: UserRef): Promise<Account> {
   let name = ''
   try {
     return await db.transaction(async (client) => {
-      const account = await lockAccount(id, client)
+      const account = await lockOwnAccount(id, user, client)
       name = account.name
       account.archivedAt = null
       return account.save()
@@ -159,24 +168,18 @@ export async function restoreAccount(id: number): Promise<Account> {
         `"${name}" cannot be restored: another account now has this name. Rename that one first`
       )
     }
-    if (isConflict(error, CASH_OWNER_TAKEN)) {
-      throw new AccountError(
-        'account',
-        `"${name}" cannot be restored: its owner already has another cash account`
-      )
-    }
     throw error
   }
 }
 
 /** Removes an account that was never used. Scheduled costs just lose it. */
-export async function deleteAccount(id: number): Promise<Account> {
+export async function deleteAccount(id: number, user: UserRef): Promise<Account> {
   return db.transaction(async (client) => {
     // Deleting it changes these rows, and paying one locks the item first
     const { id: accountId } = await findAccountOrFail(id, client)
     await ScheduledItem.query({ client }).where({ accountId }).orderBy('id').forUpdate()
 
-    const account = await lockAccount(id, client)
+    const account = await lockOwnAccount(id, user, client)
     const entry = await Transaction.query({ client })
       .where('fromAccountId', account.id)
       .orWhere('toAccountId', account.id)
@@ -215,17 +218,18 @@ export async function createCashAccountFor(
   }
 }
 
-function lockAccount(id: number, client: TransactionClientContract) {
-  return findAccountOrFail(id, client).then((account) =>
-    Account.query({ client }).where('id', account.id).forUpdate().firstOrFail()
-  )
+/** Locks an account for a change, which only its owner can make */
+async function lockOwnAccount(id: number, user: UserRef, client: TransactionClientContract) {
+  const { id: accountId } = await findAccountOrFail(id, client)
+  const account = await Account.query({ client }).where('id', accountId).forUpdate().firstOrFail()
+  if (account.userId !== user.id) {
+    throw new AccountError('account', `Only its owner can change "${account.name}"`)
+  }
+
+  return account
 }
 
-async function toColumns(
-  type: AccountType,
-  input: AccountInput,
-  client: TransactionClientContract
-) {
+function toColumns(type: AccountType, input: AccountInput) {
   const name = input.name.trim()
 
   if (type === 'card') {
@@ -239,12 +243,7 @@ async function toColumns(
     }
   }
 
-  const userId = type === 'cash' ? (input.userId ?? null) : null
-  if (userId !== null && !(await User.query({ client }).where('id', userId).first())) {
-    throw new AccountError('userId', 'This person does not exist')
-  }
-
-  return { name, userId, openingBalance: input.openingBalance! }
+  return { name, openingBalance: input.openingBalance! }
 }
 
 async function mapConflicts<T>(write: () => Promise<T>): Promise<T> {
@@ -253,9 +252,6 @@ async function mapConflicts<T>(write: () => Promise<T>): Promise<T> {
   } catch (error) {
     if (isConflict(error, NAME_TAKEN)) {
       throw new AccountError('name', 'Another account already has this name')
-    }
-    if (isConflict(error, CASH_OWNER_TAKEN)) {
-      throw new AccountError('userId', 'This person already has a cash account')
     }
     throw error
   }

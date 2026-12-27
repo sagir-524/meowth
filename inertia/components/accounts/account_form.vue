@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import { Form } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { formatTaka } from '~/lib/money'
-import { accountTypes, personName, type AccountType } from '~/lib/accounts'
+import { accountTypes, type AccountType } from '~/lib/accounts'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
 import { Button } from '~/components/ui/button'
@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from '~/components/ui/select'
 
-const props = defineProps<{ account?: Data.Account; people: Data.User[] }>()
+const props = defineProps<{ account?: Data.Account }>()
 defineEmits<{ saved: []; archive: []; remove: [] }>()
 
 /**
@@ -26,11 +26,9 @@ defineEmits<{ saved: []; archive: []; remove: [] }>()
  */
 const allErrors = (errors: object) => errors as Partial<Record<string, string>>
 
-const NOBODY = 'nobody'
 const account = props.account
 
 const type = ref<AccountType>(account?.type ?? 'bank')
-const owner = ref(account?.userId ? String(account.userId) : NOBODY)
 const openingBalance = ref(formatTaka(account?.openingBalance ?? 0))
 /** A card paid beyond its debt before the first entry */
 const openingSide = ref<'owed' | 'overpaid'>(
@@ -99,30 +97,6 @@ const item = 'min-h-11 md:min-h-8'
         autocomplete="off"
         :class="control"
       />
-    </FormField>
-
-    <FormField
-      v-if="type === 'cash'"
-      id="userId"
-      v-slot="{ attrs }"
-      label="Whose cash (optional)"
-      :error="allErrors(errors).userId"
-    >
-      <input type="hidden" name="userId" :value="owner === NOBODY ? '' : owner" />
-      <Select v-model="owner">
-        <SelectTrigger v-bind="attrs" :class="trigger"><SelectValue /></SelectTrigger>
-        <SelectContent>
-          <SelectItem :value="NOBODY" :class="item">No one</SelectItem>
-          <SelectItem
-            v-for="person in people"
-            :key="person.id"
-            :value="String(person.id)"
-            :class="item"
-          >
-            {{ personName(person) }}
-          </SelectItem>
-        </SelectContent>
-      </Select>
     </FormField>
 
     <template v-if="type === 'card'">

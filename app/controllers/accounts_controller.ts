@@ -52,21 +52,21 @@ export default class AccountsController {
     })
   }
 
-  async store({ request, response, session }: HttpContext) {
+  async store({ request, response, session, auth }: HttpContext) {
     const { type } = await request.validateUsing(accountTypeValidator)
     const input = await validateAccount(request, type)
 
-    const account = await asFieldError(() => createAccount(type, input))
+    const account = await asFieldError(() => createAccount(type, input, auth.getUserOrFail()))
 
     session.flash('success', `Added "${account.name}"`)
     response.redirect().toRoute('accounts.index')
   }
 
-  async update({ params, request, response, session }: HttpContext) {
+  async update({ params, request, response, session, auth }: HttpContext) {
     const { type } = await findAccountOrFail(params.id)
     const input = await validateAccount(request, type)
 
-    const account = await asFieldError(() => updateAccount(params.id, input))
+    const account = await asFieldError(() => updateAccount(params.id, input, auth.getUserOrFail()))
 
     session.flash('success', `Saved "${account.name}"`)
     response.redirect().toRoute('accounts.index')
@@ -98,12 +98,12 @@ export default class AccountsController {
 
   /** A button without a form, so a refusal is shown as a toast */
   async #act(
-    { params, response, session }: HttpContext,
+    { params, response, session, auth }: HttpContext,
     action: typeof archiveAccount,
     done: string
   ) {
     try {
-      const account = await action(params.id)
+      const account = await action(params.id, auth.getUserOrFail())
       session.flash('success', `${done} "${account.name}"`)
     } catch (error) {
       if (!(error instanceof AccountError)) throw error

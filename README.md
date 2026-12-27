@@ -2,8 +2,8 @@
 
 A budgeting app for one household: accounts, income and expenses, category
 limits with alerts, scheduled costs and loans. There is no public sign-up, and
-everyone who signs in sees and changes everything. The requirements are in
-[docs/PLAN.md](docs/PLAN.md).
+everyone who signs in sees everything and can change all of it except the
+accounts of others. The requirements are in [docs/PLAN.md](docs/PLAN.md).
 
 ## Local development
 

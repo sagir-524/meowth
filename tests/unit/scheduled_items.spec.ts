@@ -239,10 +239,10 @@ test.group('Scheduled items', (group) => {
     assert.instanceOf(refused, CategoryError)
     assert.match(refused.message, /scheduled cost "Rent" uses this category/)
 
-    await deleteAccount(home.bank.id)
+    await deleteAccount(home.bank.id, { id: home.bank.userId })
     await item.refresh()
     assert.isNull(item.accountId)
-    await assert.rejects(() => deleteAccount(home.bank.id), /not found/i)
+    await assert.rejects(() => deleteAccount(home.bank.id, { id: home.bank.userId }), /not found/i)
   })
 })
 
@@ -536,7 +536,7 @@ test.group('Marking as paid, at the same time', (group) => {
     await markPaid(item.id, payment(home, '2026-01-31', { fromAccountId: other.id }), home.person, {
       client: paying,
     })
-    const deleting = deleteAccount(other.id)
+    const deleting = deleteAccount(other.id, { id: other.userId })
     await waitForLocks(1)
     await paying.commit()
     await assert.rejects(() => deleting, /only be archived/)

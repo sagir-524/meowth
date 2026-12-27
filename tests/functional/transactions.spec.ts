@@ -171,7 +171,8 @@ test.group('Transactions, the entry form', (group) => {
   test('preselects nothing for someone without an active cash account', async ({ assert }) => {
     const { visit, person } = await signedIn()
     await archive(await account({ type: 'cash', userId: person.id }))
-    await account({ type: 'cash' })
+    const other = await createPerson()
+    await account({ type: 'cash', userId: other.id })
 
     const { form: options } = await listPage(visit)
 

@@ -14,8 +14,16 @@ export const cardFields = {
 
 let names = 0
 
-export const createAccount = (fields: Partial<Account> = {}) =>
-  Account.create({ name: `Account ${++names}`, type: 'bank', ...fields })
+/** Without a userId it belongs to the first person, who is created if needed */
+export async function createAccount(fields: Partial<Account> = {}) {
+  let { userId } = fields
+  if (!userId) {
+    const person = (await User.query().orderBy('id').first()) ?? (await createPerson())
+    userId = person.id
+  }
+
+  return Account.create({ name: `Account ${++names}`, type: 'bank', ...fields, userId })
+}
 
 export const createCategory = (fields: Partial<Category> = {}) =>
   Category.create({ name: `Category ${++names}`, kind: 'expense', ...fields })

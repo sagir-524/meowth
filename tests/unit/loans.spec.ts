@@ -339,7 +339,10 @@ test.group('Loans', (group) => {
   test('an account with loan entries cannot be deleted', async ({ assert }) => {
     await createLoan(loanInput(home), home.person)
 
-    await assert.rejects(() => deleteAccount(home.bank.id), /only be archived/)
+    await assert.rejects(
+      () => deleteAccount(home.bank.id, { id: home.bank.userId }),
+      /only be archived/
+    )
   })
 
   test('a loan is deleted only without repayments', async ({ assert }) => {

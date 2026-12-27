@@ -1,5 +1,5 @@
 import type User from '#models/user'
-import type Account from '#models/account'
+import Account from '#models/account'
 import Category from '#models/category'
 import Attachment from '#models/attachment'
 import Transaction from '#models/transaction'
@@ -81,12 +81,12 @@ test.group('Accounts table', (group) => {
     await assertRefused(assert, 'accounts_type_check', () => account({ type: 'loan' as any }))
   })
 
-  test('refuses an owner on a {type} account')
-    .with([{ type: 'bank' as const }, { type: 'wallet' as const }, card])
-    .run(async ({ assert }, fields) => {
-      const { id } = await user()
-      await assertRefused(assert, 'accounts_owner_check', () => account({ ...fields, userId: id }))
-    })
+  test('refuses an account without an owner', async ({ assert }) => {
+    await assert.rejects(
+      () => Account.create({ name: 'Nobody', type: 'bank' }),
+      /null value in column "user_id"/
+    )
+  })
 
   test('refuses card fields that are missing or on another type', async ({ assert }) => {
     for (const fields of [
@@ -111,20 +111,6 @@ test.group('Accounts table', (group) => {
     await refused('accounts_statement_day_check', { statementDay: 32 })
     await refused('accounts_due_day_check', { dueDay: 0 })
     await refused('accounts_due_day_check', { dueDay: 32 })
-  })
-
-  test('allows one active cash account per person', async ({ assert }) => {
-    const { id: userId } = await user()
-    const { id: otherId } = await user()
-    const first = await account({ type: 'cash', userId })
-    await account({ type: 'cash', userId: otherId })
-
-    await assertRefused(assert, 'accounts_active_cash_owner_unique', () =>
-      account({ type: 'cash', userId })
-    )
-
-    await first.merge({ archivedAt: DateTime.now() }).save()
-    await account({ type: 'cash', userId })
   })
 
   test('keeps active names unique in any case', async ({ assert }) => {
@@ -288,6 +274,8 @@ test.group('Transactions table', (group) => {
 
   test('keeps accounts, categories and people that have entries', async ({ assert }) => {
     const { entry, from, to, bank, cash, expense, person } = await ledger()
+    const owner = await user()
+    await Account.query().update({ user_id: owner.id })
     await entry({ type: 'expense', ...from, categoryId: expense.id })
     await entry({ type: 'loan', ...to, ...(await loanColumns(person)) })
 
@@ -297,6 +285,7 @@ test.group('Transactions table', (group) => {
     await refused('transactions_to_account_id_foreign', cash)
     await refused('transactions_category_id_type_foreign', expense)
     await refused('transactions_created_by_foreign', person)
+    await refused('accounts_user_id_foreign', owner)
   })
 })
 

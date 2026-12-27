@@ -1,5 +1,6 @@
 import type User from '#models/user'
 import Account from '#models/account'
+import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import testUtils from '@adonisjs/core/services/test_utils'
@@ -18,6 +19,7 @@ type Row = {
   id: number
   name: string
   type: string
+  userId: number
   balance: number
   archived: boolean
   hasEntries: boolean
@@ -161,17 +163,56 @@ test.group('Accounts', (group) => {
     )
   })
 
-  test('adds a cash account with or without an owner', async ({ assert }) => {
+  test('gives a new account to the person signed in, whatever is sent', async ({ assert }) => {
     const { visit, person } = await signedIn()
-    const cash = { type: 'cash', openingBalance: '-5' }
+    const other = await createPerson()
 
-    await visit('/accounts', { ...cash, name: 'Jar', userId: '' })
-    await visit('/accounts', { ...cash, name: 'Mine', userId: String(person.id) })
+    await visit('/accounts', { ...bankForm, userId: String(other.id) })
+    await visit('/accounts', { type: 'cash', name: 'Jar', openingBalance: '-5' })
 
-    const jar = await Account.findByOrFail('name', 'Jar')
-    const mine = await Account.findByOrFail('name', 'Mine')
-    assert.isNull(jar.userId)
-    assert.equal(mine.userId, person.id)
+    const accounts = await Account.all()
+    assert.lengthOf(accounts, 2)
+    assert.isTrue(accounts.every((item) => item.userId === person.id))
+  })
+
+  test("shows another person's account but refuses to change it", async ({ assert }) => {
+    const { visit } = await signedIn()
+    const { id: userId } = await createPerson()
+    const cash = await account({ type: 'cash', name: 'Theirs', openingBalance: 500, userId })
+    const old = await account({ name: 'Old', userId, archivedAt: DateTime.now() })
+
+    const { accounts } = await accountsPage(visit)
+    assert.deepEqual(
+      accounts.map((row) => [row.name, row.userId]),
+      [
+        ['Old', userId],
+        ['Theirs', userId],
+      ]
+    )
+
+    await visit(`/accounts/${cash.id}`, { name: 'Mine', openingBalance: '1' }, 'PUT')
+    assert.deepEqual(await errorsAfter(visit), { account: 'Only its owner can change "Theirs"' })
+
+    await visit(`/accounts/${cash.id}/count`, { countedAmount: '1' })
+    assert.deepEqual(await errorsAfter(visit), {
+      countedAmount: 'Only its owner can count "Theirs"',
+    })
+
+    for (const [path, method, name] of [
+      [`${cash.id}/archive`, 'POST', 'Theirs'],
+      [`${old.id}/restore`, 'POST', 'Old'],
+      [`${old.id}`, 'DELETE', 'Old'],
+    ]) {
+      await visit(`/accounts/${path}`, {}, method)
+      const { flash } = await accountsPage(visit)
+      assert.equal(flash?.error, `Only its owner can change "${name}"`)
+    }
+
+    await cash.refresh()
+    await old.refresh()
+    assert.deepEqual([cash.name, cash.openingBalance, cash.archivedAt], ['Theirs', 500, null])
+    assert.isNotNull(old.archivedAt)
+    assert.lengthOf(await Transaction.all(), 0)
   })
 
   test('shows errors on the fields of a new account', async ({ assert }) => {
@@ -192,16 +233,6 @@ test.group('Accounts', (group) => {
 
     await visit('/accounts', { ...bankForm, name: 'taken' })
     assert.deepEqual(await errorsAfter(visit), { name: 'Another account already has this name' })
-
-    await visit('/accounts', {
-      type: 'cash',
-      name: 'New',
-      openingBalance: '0',
-      userId: String(person.id),
-    })
-    assert.deepEqual(await errorsAfter(visit), {
-      userId: 'This person already has a cash account',
-    })
 
     await visit('/accounts', { ...bankForm, type: 'loan' })
     assert.property(await errorsAfter(visit), 'type')

@@ -149,7 +149,8 @@ export type CashCount = {
 
 /**
  * Makes the balance of a cash account match the money that was counted, by
- * recording the difference as unrecorded spending or income.
+ * recording the difference as unrecorded spending or income. Only the owner of
+ * the account can count it.
  */
 export async function countCash(
   input: { accountId: number; countedAmount: number },
@@ -170,6 +171,9 @@ export async function countCash(
       : null
     if (!account) {
       throw new LedgerError('accountId', 'This account does not exist')
+    }
+    if (account.userId !== user.id) {
+      throw new LedgerError('accountId', `Only its owner can count "${account.name}"`)
     }
     if (account.type !== 'cash') {
       throw new LedgerError('accountId', 'Only cash accounts can be counted')

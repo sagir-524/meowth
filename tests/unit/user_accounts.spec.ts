@@ -65,7 +65,8 @@ test.group('User accounts', (group) => {
   })
 
   test('adds a number when the name is taken', async ({ assert }) => {
-    await Account.create({ name: "SAGIR'S CASH", type: 'bank' })
+    const owner = await User.create({ email: 'cash-owner@example.com', password: 'password' })
+    await Account.create({ name: "SAGIR'S CASH", type: 'bank', userId: owner.id })
     const one = await createUser({ ...valid, fullName: 'Sagir One' })
     const two = await createUser({
       ...valid,

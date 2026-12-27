@@ -8,7 +8,7 @@ import testUtils from '@adonisjs/core/services/test_utils'
 
 async function createLoans(amounts: number[], date = '2026-01-31') {
   const user = await User.create({ email: 'types@example.com', password: 'password' })
-  const account = await Account.create({ name: 'Types', type: 'bank' })
+  const account = await Account.create({ name: 'Types', type: 'bank', userId: user.id })
 
   const columns = await loanColumns(user)
 

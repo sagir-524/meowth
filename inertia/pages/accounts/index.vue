@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { ChevronRight, Plus, Wallet } from '@lucide/vue'
-import { router } from '@inertiajs/vue3'
+import { router, usePage } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
@@ -46,9 +46,12 @@ const groups = computed(() =>
 )
 
 function ownerName(account: Data.Account) {
-  const owner = props.people.find((person) => person.id === account.userId)
-  return owner && personName(owner)
+  return personName(props.people.find((person) => person.id === account.userId)!)
 }
+
+/** Only the owner can change an account, which the server checks too */
+const page = usePage()
+const isOwn = (account: Data.Account) => account.userId === page.props.user?.id
 
 /* The dialogs keep the account they were opened for while they fade out */
 const formOpen = ref(false)
@@ -169,6 +172,7 @@ function runConfirmed() {
               :key="account.id"
               :account="account"
               :owner-name="ownerName(account)"
+              :own="isOwn(account)"
               @edit="openForm(account)"
               @count="openCount(account)"
             />
@@ -194,6 +198,7 @@ function runConfirmed() {
             <div class="min-w-0">
               <h3 class="font-medium break-words">{{ account.name }}</h3>
               <p class="text-muted-foreground text-sm">
+                {{ ownerName(account) }} ·
                 {{ accountTypes.find((item) => item.type === account.type)!.label }} ·
                 <Money :paisa="account.balance" />
               </p>
@@ -208,6 +213,7 @@ function runConfirmed() {
                 </Link>
               </Button>
               <Button
+                v-if="isOwn(account)"
                 variant="outline"
                 class="h-11 md:h-9"
                 :disabled="busy"
@@ -217,7 +223,7 @@ function runConfirmed() {
                 Restore
               </Button>
               <Button
-                v-if="!account.hasEntries"
+                v-if="isOwn(account) && !account.hasEntries"
                 variant="ghost"
                 class="text-destructive hover:text-destructive h-11 md:h-9"
                 :aria-label="`Delete ${account.name}`"
@@ -235,7 +241,6 @@ function runConfirmed() {
       <AccountForm
         :key="editing?.id ?? 'new'"
         :account="editing"
-        :people="people"
         @saved="formOpen = false"
         @archive="confirm('archive', editing!)"
         @remove="confirm('delete', editing!)"

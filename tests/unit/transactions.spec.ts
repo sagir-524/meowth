@@ -83,7 +83,8 @@ test.group('Transaction list service', (group) => {
 
   test('reads the form options without balances', async ({ assert }) => {
     const person = await createPerson()
-    const cash = await createAccount({ type: 'cash', userId: person.id })
+    const cash = await createAccount({ type: 'cash', name: 'Z', userId: person.id })
+    await createAccount({ type: 'cash', name: 'A', userId: person.id })
 
     const options = await entryFormOptions(person.id)
 

@@ -148,7 +148,7 @@ export type EntryFormOptions = {
     kind: Category['kind']
     parentId: number | null
   }[]
-  /** The signed-in person's cash account, if they have an active one */
+  /** The signed-in person's active cash account, the oldest if they have several */
   ownCashAccountId: number | null
   today: string
   yesterday: string
@@ -159,7 +159,7 @@ export type EntryFormOptions = {
  * queries and reads no balances.
  */
 export async function entryFormOptions(userId: number): Promise<EntryFormOptions> {
-  const accounts: (EntryFormOptions['accounts'][number] & { user_id: number | null })[] = await db
+  const accounts: (EntryFormOptions['accounts'][number] & { user_id: number })[] = await db
     .from('accounts')
     .select('id', 'name', 'type', 'user_id')
     .whereNull('archived_at')
@@ -169,13 +169,15 @@ export async function entryFormOptions(userId: number): Promise<EntryFormOptions
     .select('id', 'name', 'kind', 'parent_id as parentId')
     .whereNull('archived_at')
     .orderByRaw('lower(name), id')
+  const ownCash = accounts
+    .filter((account) => account.type === 'cash' && account.user_id === userId)
+    .map((account) => account.id)
   const now = today()
 
   return {
     accounts: accounts.map(({ id, name, type }) => ({ id, name, type })),
     categories,
-    ownCashAccountId:
-      accounts.find((account) => account.type === 'cash' && account.user_id === userId)?.id ?? null,
+    ownCashAccountId: ownCash.length ? Math.min(...ownCash) : null,
     today: now,
     yesterday: previousDay(now),
   }

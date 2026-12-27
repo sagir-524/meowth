@@ -72,7 +72,7 @@ New columns limited to a few values get a union type through `oneOf` in `databas
 
 ## Account screens and shared form pieces
 
-`app/services/accounts.ts` is the only place that creates, changes, archives, restores and deletes accounts; it throws `AccountError` with a `field`. Only an empty account can be archived, archived ones cannot be edited, and only one without entries can be deleted. The ledger still lets an old entry on an archived account be changed or deleted, which gives that account a balance that the totals leave out, so entry screens must deal with this. `inertia/pages/accounts/index.vue` is the pattern for a page with forms in dialogs; its controller shows how service errors become field errors (forms) or an error toast (buttons).
+`app/services/accounts.ts` is the only place that creates, changes, archives, restores and deletes accounts; it throws `AccountError` with a `field`. Every account belongs to the person who added it (`user_id`, never changed). Everyone sees all accounts, but only the owner can edit, archive, restore, delete or cash count one: the services take the user and refuse others, and the screen hides those buttons. Entries are not limited, so anyone can record them on any account. A person can have several cash accounts; `ownCashAccountId` is the oldest active one. Only an empty account can be archived, archived ones cannot be edited, and only one without entries can be deleted. The ledger still lets an old entry on an archived account be changed or deleted, which gives that account a balance that the totals leave out, so entry screens must deal with this. `inertia/pages/accounts/index.vue` is the pattern for a page with forms in dialogs; its controller shows how service errors become field errors (forms) or an error toast (buttons).
 
 Reuse these for money forms:
 
@@ -252,7 +252,7 @@ The full requirements are in docs/PLAN.md. Read it before planning any feature.
 - Store money as integer paisa, never floating point.
 - Transfers, loans and card bill payments are not income or expenses.
 - Keep money calculations in services, with tests.
-- No public sign-up. All signed-in users see and change everything.
+- No public sign-up. All signed-in users see everything and change everything except each other's accounts.
 - Change the database only through new migrations.
 - The task breakdown and the rules every task follows are in docs/TASKS.md.
 - Work on one build step from docs/PLAN.md at a time.

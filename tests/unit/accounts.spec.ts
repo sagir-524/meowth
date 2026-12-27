@@ -1,4 +1,5 @@
 import Account from '#models/account'
+import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
@@ -58,95 +59,125 @@ test.group('Account service', (group) => {
   test('keeps only the fields of the type', async ({ assert }) => {
     const person = await createPerson()
 
-    const bank = await createAccount('bank', {
-      name: '  City  ',
-      openingBalance: -100,
-      userId: person.id,
-      ...card,
-    })
+    const bank = await createAccount(
+      'bank',
+      { name: '  City  ', openingBalance: -100, ...card },
+      person
+    )
 
     assert.equal(bank.name, 'City')
     assert.equal(bank.openingBalance, -100)
-    assert.isNotOk(bank.userId)
     assert.isNotOk(bank.creditLimit)
   })
 
   test('stores the amount owed on a card as a negative balance', async ({ assert }) => {
-    const owing = await createAccount('card', { name: 'A', amountOwed: 12_345, ...card })
-    const clear = await createAccount('card', { name: 'B', amountOwed: 0, ...card })
+    const person = await createPerson()
+    const owing = await createAccount('card', { name: 'A', amountOwed: 12_345, ...card }, person)
+    const clear = await createAccount('card', { name: 'B', amountOwed: 0, ...card }, person)
 
     assert.strictEqual(owing.openingBalance, -12_345)
     assert.strictEqual(clear.openingBalance, 0)
   })
 
   test('stores an overpaid card as a positive balance', async ({ assert }) => {
-    const visa = await createAccount('card', { name: 'A', amountOwed: -700, ...card })
+    const person = await createPerson()
+    const visa = await createAccount('card', { name: 'A', amountOwed: -700, ...card }, person)
     assert.equal(visa.openingBalance, 700)
 
-    await updateAccount(visa.id, { name: 'A', amountOwed: 300, ...card })
+    await updateAccount(visa.id, { name: 'A', amountOwed: 300, ...card }, person)
     await visa.refresh()
     assert.equal(visa.openingBalance, -300)
   })
 
-  test('refuses a name or a cash owner that is taken', async ({ assert }) => {
-    const person = await createPerson()
-    await createAccount('cash', { name: 'Purse', openingBalance: 0, userId: person.id })
+  test('refuses a name that is taken, also by another person', async ({ assert }) => {
+    const [person, other] = [await createPerson(), await createPerson()]
+    await createAccount('cash', { name: 'Purse', openingBalance: 0 }, person)
 
     await assertRefused(assert, 'name', /already has this name/, () =>
-      createAccount('bank', { name: 'PURSE', openingBalance: 0 })
+      createAccount('bank', { name: 'PURSE', openingBalance: 0 }, other)
     )
-    await assertRefused(assert, 'userId', /already has a cash account/, () =>
-      createAccount('cash', { name: 'Other', openingBalance: 0, userId: person.id })
-    )
-    await assertRefused(assert, 'userId', /does not exist/, () =>
-      createAccount('cash', { name: 'Other', openingBalance: 0, userId: 999_999 })
-    )
+  })
+
+  test('gives an account to the person who adds it, several cash ones too', async ({ assert }) => {
+    const person = await createPerson()
+
+    for (const type of ['bank', 'wallet', 'cash', 'cash'] as const) {
+      const name = `Own ${Math.random()}`
+      const added = await createAccount(type, { name, openingBalance: 0 }, person)
+      assert.equal(added.userId, person.id)
+    }
+    const visa = await createAccount('card', { name: 'Visa', amountOwed: 0, ...card }, person)
+    assert.equal(visa.userId, person.id)
+  })
+
+  test('lets only the owner change an account', async ({ assert }) => {
+    const [owner, other] = [await createPerson(), await createPerson()]
+    const bank = await account({ name: 'City', userId: owner.id })
+    const old = await account({ userId: owner.id, archivedAt: DateTime.now() })
+
+    for (const write of [
+      () => updateAccount(bank.id, { name: 'X', openingBalance: 9 }, other),
+      () => archiveAccount(bank.id, other),
+      () => restoreAccount(old.id, other),
+      () => deleteAccount(bank.id, other),
+    ]) {
+      await assertRefused(assert, 'account', /Only its owner can change/, write)
+    }
+
+    await bank.refresh()
+    await old.refresh()
+    assert.deepEqual([bank.name, bank.openingBalance, bank.archivedAt], ['City', 0, null])
+    assert.isNotNull(old.archivedAt)
+
+    const changed = await updateAccount(bank.id, { name: 'X', openingBalance: 9 }, owner)
+    assert.deepEqual([changed.name, changed.userId], ['X', owner.id])
   })
 
   test('archives only an empty account', async ({ assert }) => {
-    const bank = await account({ openingBalance: 500 })
+    const person = await createPerson()
+    const bank = await account({ openingBalance: 500, userId: person.id })
 
-    await assertRefused(assert, 'account', /remaining balance first/, () => archiveAccount(bank.id))
+    await assertRefused(assert, 'account', /remaining balance first/, () =>
+      archiveAccount(bank.id, person)
+    )
 
     await spend(bank.id, 500)
-    const archived = await archiveAccount(bank.id)
+    const archived = await archiveAccount(bank.id, person)
     assert.isNotNull(archived.archivedAt)
 
     await assertRefused(assert, 'account', /Restore this account/, () =>
-      updateAccount(bank.id, { name: 'X', openingBalance: 9 })
+      updateAccount(bank.id, { name: 'X', openingBalance: 9 }, person)
     )
-    const restored = await restoreAccount(bank.id)
+    const restored = await restoreAccount(bank.id, person)
     assert.isNull(restored.archivedAt)
   })
 
-  test('refuses to restore when the name or the cash slot is taken', async ({ assert }) => {
+  test('refuses to restore when the name is taken', async ({ assert }) => {
     const person = await createPerson()
-    const bank = await account({ name: 'City' })
-    const cash = await account({ type: 'cash', userId: person.id })
-    await archiveAccount(bank.id)
-    await archiveAccount(cash.id)
+    const bank = await account({ name: 'City', userId: person.id })
+    await archiveAccount(bank.id, person)
     await account({ name: 'city' })
-    await account({ type: 'cash', userId: person.id })
 
     await assertRefused(assert, 'account', /"City" cannot be restored.*name/, () =>
-      restoreAccount(bank.id)
+      restoreAccount(bank.id, person)
     )
-    await assertRefused(assert, 'account', /another cash account/, () => restoreAccount(cash.id))
   })
 
   test('deletes only an account without entries', async ({ assert }) => {
-    const unused = await account({ openingBalance: 100 })
-    const used = await account()
+    const person = await createPerson()
+    const unused = await account({ openingBalance: 100, userId: person.id })
+    const used = await account({ userId: person.id })
     await spend(used.id, 100)
 
-    await deleteAccount(unused.id)
+    await deleteAccount(unused.id, person)
     assert.isNull(await Account.find(unused.id))
-    await assertRefused(assert, 'account', /only be archived/, () => deleteAccount(used.id))
+    await assertRefused(assert, 'account', /only be archived/, () => deleteAccount(used.id, person))
   })
 
   test('throws "row not found" for an id that does not exist', async ({ assert }) => {
+    const person = await createPerson()
     for (const id of [0, 999_999, 99_999_999_999]) {
-      await assert.rejects(() => archiveAccount(id), 'Row not found')
+      await assert.rejects(() => archiveAccount(id, person), 'Row not found')
     }
   })
 
@@ -156,8 +187,9 @@ test.group('Account service', (group) => {
     await account({ type: 'wallet', openingBalance: -1_000 })
     await account({ type: 'card', openingBalance: -4_000, ...card })
     await account({ type: 'card', openingBalance: 900, ...card })
-    const gone = await account()
-    await archiveAccount(gone.id)
+    const person = await createPerson()
+    const gone = await account({ userId: person.id })
+    await archiveAccount(gone.id, person)
     await spend(bank.id, 2_000)
 
     const { totals, accounts } = await accountOverview()
@@ -170,7 +202,7 @@ test.group('Account service', (group) => {
 
   test('counting cash makes the balance match', async ({ assert }) => {
     const person = await createPerson()
-    const cash = await account({ type: 'cash', openingBalance: 500 })
+    const cash = await account({ type: 'cash', openingBalance: 500, userId: person.id })
 
     await countCash({ accountId: cash.id, countedAmount: 200 }, person)
 
@@ -205,7 +237,7 @@ test.group('Account service locking', (group) => {
     )
 
     let settled = false
-    const archiving = archiveAccount(bank.id)
+    const archiving = archiveAccount(bank.id, { id: bank.userId })
       .then(
         () => 'archived',
         (error: Error) => error.message

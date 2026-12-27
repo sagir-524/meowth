@@ -569,15 +569,15 @@ test.group('Ledger | cash count', (group) => {
 
     const { expected, difference } = await countCash(
       { accountId: otherCash.id, countedAmount: 0 },
-      person
+      { id: otherCash.userId }
     )
     assert.deepEqual([expected, difference], [-700, 700])
     assert.equal(await balanceOf(otherCash), 0)
   })
 
   test('refuses bad amounts and accounts', async ({ assert }) => {
-    const { bank, card, cash, person } = await household()
-    const wallet = await createAccount({ type: 'wallet' })
+    const { bank, card, cash, otherCash, person } = await household()
+    const wallet = await createAccount({ type: 'wallet', userId: person.id })
     const count = (accountId: number, countedAmount: number) => () =>
       countCash({ accountId, countedAmount }, person)
 
@@ -589,6 +589,7 @@ test.group('Ledger | cash count', (group) => {
       await assertRefused(assert, 'accountId', /Only cash/, count(id, 1))
     }
     await assertRefused(assert, 'accountId', /does not exist/, count(0, 1))
+    await assertRefused(assert, 'accountId', /Only its owner/, count(otherCash.id, 1))
     await archive(cash)
     await assertRefused(assert, 'accountId', /is archived/, count(cash.id, 1))
   })
