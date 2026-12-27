@@ -1,0 +1,27 @@
+# Interface, dashboard and charts
+
+## UI
+
+Every page must work at 375, 768 and 1280 px, in light and dark, without sideways scrolling or console errors.
+
+Tailwind 4 (through `@tailwindcss/vite`) and shadcn-vue (new-york, neutral, lucide icons from `@lucide/vue`). Components live in `inertia/components/ui/` (generated, so lint and prettier skip it), `cn` is in `inertia/lib/utils.ts`, and theme tokens are in `inertia/css/app.css`. To add a component, run from the repo root (`components.json` uses the `~/` path in the root `tsconfig.json`):
+
+```sh
+npx shadcn-vue@2.9.0 add <name>
+grep -rl 'from "cn"' inertia/components/ui | xargs -r sed -i 's#from "cn"#from "~/lib/utils"#'
+npm uninstall cn
+```
+
+The last two lines are required: the registry imports from the `cn` package, which this project does not use. Also check `git diff package.json` for dependencies you did not expect.
+
+The theme preference (`light`, `dark` or `system`, the default) is in the `app_theme` cookie. The server validates it (`app/services/theme.ts`), an inline script in `inertia_layout.edge` sets the `.dark` class before first paint, and `inertia/composables/use_theme.ts` handles changes.
+
+## Dashboard and reports
+
+- Figures come from `app/services/reports.ts` (income and expense entries only) and the accounts service. Pages do not add up money; changes between months come from the services too.
+- `/reports` reads `month` and `kind` from the URL with `readReportFilters`, which ignores bad and future months. Its category links open the list with `category` and `month`, and that total must equal the report's figure.
+- Charts are Unovis (`@unovis/vue`) inside the shadcn `ChartContainer`, used only by the reports page so that other pages do not load them. Use `useChartTooltip` and `chart_tooltip.vue` rather than Unovis's tooltip, which closes when a finger is lifted. Give every chart an accessible name and a table with the same figures.
+- Series colours are the tokens `--chart-income`, `--chart-expense` and `--chart-personal` (household and personal costs in "Who paid") in `inertia/css/app.css`, used as `var(...)` so that charts follow the theme. Do not colour a change as good or bad.
+- "Who paid" (`/reports`, after the categories, `who_paid_chart.vue` and `who_paid_table.vue`) and its dashboard block show `contributions` as it is, with no adding up in Vue. Both are left out in a household of one; the dashboard block also when nothing was spent. "Spent on them" opens `/transactions?for=<id>&month=`, but that list only has entries on accounts the viewer may see, so for someone without those rights it can total less than the figure.
+- `compactTaka` (K, L, Cr) is for axis labels only.
+- `entry_days.vue` lists entries under day headings, on the dashboard and the transactions page.
