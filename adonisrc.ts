@@ -78,6 +78,11 @@ export default defineConfig({
     () => import('#start/kernel'),
     () => import('#start/validator'),
     {
+      // Not for ace commands, whose output it would fill. The worker imports it itself
+      file: () => import('#start/logging'),
+      environment: ['web'],
+    },
+    {
       // Not for ace commands: it connects to Redis, and the worker only needs to publish
       file: () => import('#start/transmit'),
       environment: ['web', 'test'],

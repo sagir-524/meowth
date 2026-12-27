@@ -32,9 +32,10 @@ export const http = defineConfig({
 
   /**
    * Enabling async local storage will let you access HTTP context
-   * from anywhere inside your application.
+   * from anywhere inside your application. config/logger.ts uses it to put
+   * the request id on every log line.
    */
-  useAsyncLocalStorage: false,
+  useAsyncLocalStorage: true,
 
   router: {
     matcher: 'tree',

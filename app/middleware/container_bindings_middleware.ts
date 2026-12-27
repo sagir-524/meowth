@@ -8,11 +8,15 @@ import { type NextFn } from '@adonisjs/core/types/http'
  *
  * - We bind "HttpContext" class to the "ctx" object
  * - And bind "Logger" class to the "ctx.logger" object
+ *
+ * It also sends the request id back, so that a response can be found in the logs.
  */
 export default class ContainerBindingsMiddleware {
   handle(ctx: HttpContext, next: NextFn) {
     ctx.containerResolver.bindValue(HttpContext, ctx)
     ctx.containerResolver.bindValue(Logger, ctx.logger)
+
+    ctx.response.setRequestId()
 
     return next()
   }

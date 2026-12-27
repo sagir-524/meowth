@@ -1,5 +1,6 @@
 import env from '#start/env'
 import app from '@adonisjs/core/services/app'
+import { HttpContext } from '@adonisjs/core/http'
 import { defineConfig, targets } from '@adonisjs/core/logger'
 
 const loggerConfig = defineConfig({
@@ -24,6 +25,15 @@ const loggerConfig = defineConfig({
        * Minimum level to output (trace, debug, info, warn, error, fatal).
        */
       level: env.get('LOG_LEVEL'),
+
+      /**
+       * Services log through the shared logger, which does not know the
+       * request. "ctx.logger" already has the id, so it is not added twice.
+       */
+      mixin: (_, __, logger) => {
+        const requestId = HttpContext.get()?.request.id()
+        return requestId && !logger.bindings().request_id ? { request_id: requestId } : {}
+      },
 
       /**
        * Configure where logs are written.

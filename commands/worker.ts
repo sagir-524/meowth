@@ -12,6 +12,8 @@ export default class Worker extends QueueWork {
   static description = 'Run background jobs, such as limit alerts and reminders'
 
   async run() {
+    await import('#start/logging')
+
     const stop = new AbortController()
     const sweeping = this.#sweep(stop.signal)
     // Before the database connections close
