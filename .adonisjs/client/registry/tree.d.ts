@@ -2,6 +2,9 @@
 import type { routes } from './index.ts'
 
 export interface ApiDefinition {
+  eventStream: typeof routes['event_stream']
+  subscribe: typeof routes['subscribe']
+  unsubscribe: typeof routes['unsubscribe']
   home: typeof routes['home']
   notifications: {
     unread: typeof routes['notifications.unread']
@@ -25,6 +28,13 @@ export interface ApiDefinition {
     show: typeof routes['email_verification.show']
     resend: typeof routes['email_verification.resend']
     verify: typeof routes['email_verification.verify']
+  }
+  passwordReset: {
+    create: typeof routes['password_reset.create']
+    store: typeof routes['password_reset.store']
+    link: typeof routes['password_reset.link']
+    edit: typeof routes['password_reset.edit']
+    update: typeof routes['password_reset.update']
   }
   households: {
     create: typeof routes['households.create']
@@ -94,7 +104,4 @@ export interface ApiDefinition {
     archive: typeof routes['categories.archive']
     restore: typeof routes['categories.restore']
   }
-  eventStream: typeof routes['event_stream']
-  subscribe: typeof routes['subscribe']
-  unsubscribe: typeof routes['unsubscribe']
 }

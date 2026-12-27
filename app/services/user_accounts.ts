@@ -1,9 +1,13 @@
 import User from '#models/user'
 import app from '@adonisjs/core/services/app'
+import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
 import { SessionCollection } from '@adonisjs/session'
 import { errors as vineErrors } from '@vinejs/vine'
 import { DateTime } from 'luxon'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { endTokens, lockPerson } from '#services/email_tokens'
+import { closeStreamsOf } from '#services/live_streams'
 import { clientNetwork, countTowards } from '#services/rate_limits'
 import {
   createUserValidator,
@@ -74,7 +78,7 @@ export async function findUserByEmail(value: string) {
 
 /**
  * Sets a new password, signs the person out everywhere and stops web push to
- * their devices.
+ * their devices. It does not confirm their address.
  */
 export async function resetPassword(
   user: User,
@@ -82,24 +86,51 @@ export async function resetPassword(
 ) {
   const { password } = await newPasswordValidator.validate(data)
 
-  await db.transaction(async (trx) => {
-    user.useTransaction(trx)
-    user.password = password
-    await user.save()
-    await trx.from('remember_me_tokens').where('tokenable_id', user.id).delete()
-    await trx.from('push_subscriptions').where('user_id', user.id).delete()
-  })
+  await db.transaction((client) => changePassword(user, password, client))
 
   await endSessions(user)
 }
 
 /**
- * Destroys every session tagged with the user. Sessions are tagged at sign-in.
+ * The part of a password reset that the database holds. It also ends older links
+ * to reset the password. Call "endSessions" once it is committed.
  */
-async function endSessions(user: User) {
-  const sessions = await app.container.make(SessionCollection)
+export async function changePassword(
+  user: User,
+  password: string,
+  client: TransactionClientContract
+): Promise<void> {
+  // Until the commit, no "Remember me" token or push subscription can be added
+  await lockPerson(user.id, client)
 
-  for (const session of await sessions.tagged(String(user.id))) {
-    await sessions.destroy(session.id)
+  user.useTransaction(client)
+  user.password = password
+  await user.save()
+  await client.from('remember_me_tokens').where('tokenable_id', user.id).delete()
+  await client.from('push_subscriptions').where('user_id', user.id).delete()
+  await endTokens(user, client, 'reset_password')
+}
+
+/**
+ * Destroys every session tagged with the user, which sign-in does, and ends their
+ * live streams. It never throws, as the password has changed by now: a session
+ * that stays is refused by its next request (see "isCurrentSession").
+ */
+export async function endSessions({ id }: Pick<User, 'id'>) {
+  try {
+    const sessions = await app.container.make(SessionCollection)
+
+    for (const session of await sessions.tagged(String(id))) {
+      await sessions.destroy(session.id)
+    }
+  } catch (error) {
+    // The error itself can have session ids in it
+    const { name, code } = error as Error & { code?: string }
+    logger.error(
+      { userId: id, error: { name, code } },
+      'Could not end the sessions after a password change'
+    )
   }
+
+  closeStreamsOf(id)
 }

@@ -193,7 +193,7 @@ The app must not be opened to the public before task 5.2 is done.
 | 1.7 | Alerts, reminders and push per recipient | Opus | Yes |
 | 1.8 | Isolation test over every route | Opus | Yes |
 | 2.1 | Email, registration, verification | Opus | Yes |
-| 2.2 | Forgotten password | Sonnet |  |
+| 2.2 | Forgotten password | Sonnet | Yes |
 | 2.3 | Invitations | Opus |  |
 | 2.4 | Invitation notifications | Opus |  |
 | 3.1 | Permissions on writes | Opus |  |

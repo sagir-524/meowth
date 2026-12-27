@@ -9,6 +9,12 @@ export const OPEN_TO_UNVERIFIED = [
   'email_verification.link',
   'email_verification.confirm',
   'email_verification.verify',
+  // Also the way to confirm it, for someone who forgot the password
+  'password_reset.create',
+  'password_reset.store',
+  'password_reset.link',
+  'password_reset.edit',
+  'password_reset.update',
   'session.destroy',
 ]
 

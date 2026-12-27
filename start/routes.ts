@@ -33,8 +33,15 @@ router
 router.get('verify-email/link', [controllers.EmailVerification, 'link'])
 router.get('verify-email/confirm', [controllers.EmailVerification, 'confirm'])
 
-// Someone who has not confirmed their address can use these and logout, and no
-// other route of the app (verified_email_middleware.ts)
+// A forgotten password, for anyone: signed in or not, confirmed or not
+router.get('forgot-password', [controllers.PasswordReset, 'create'])
+router.post('forgot-password', [controllers.PasswordReset, 'store'])
+router.get('reset-password/link', [controllers.PasswordReset, 'link'])
+router.get('reset-password', [controllers.PasswordReset, 'edit'])
+router.post('reset-password', [controllers.PasswordReset, 'update'])
+
+// Someone who has not confirmed their address can use these, those above and
+// logout, and no other route of the app (verified_email_middleware.ts)
 router
   .group(() => {
     router.get('verify-email', [controllers.EmailVerification, 'show'])

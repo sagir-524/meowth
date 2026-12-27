@@ -225,6 +225,12 @@ const OPEN_ROUTES: Record<string, string> = {
   'GET /register': 'The page to register, for guests only',
   'POST /register': 'Makes a new account that belongs to no household',
   'GET /verify-email/link': 'Keeps what is in the link for the next page, whoever it is for',
+  // A forgotten password: none of these takes an id, or reads data of a household
+  'GET /forgot-password': 'Asks for an email address',
+  'POST /forgot-password': 'Mails a link to the address, and tells nothing about it',
+  'GET /reset-password/link': 'Keeps what is in the link for the next page',
+  'GET /reset-password': 'Shows the address of the account only to whoever has its link',
+  'POST /reset-password': 'Sets a password by the secret in a link, and not by an id',
 }
 
 const repaid = { amount: 200, date, note: 'New' }

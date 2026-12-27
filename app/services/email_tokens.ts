@@ -21,6 +21,8 @@ export type EmailTokenPurpose = EmailToken['purpose']
  * late or read the next day, and the link is no use to anyone who cannot sign in.
  */
 export const VERIFY_EMAIL_HOURS = 24
+/** Short, as whoever has such a link can take the account over */
+export const RESET_PASSWORD_HOURS = 1
 
 /** 256 random bits */
 const TOKEN_BYTES = 32
@@ -89,9 +91,24 @@ export async function useToken(
   return person
 }
 
+/**
+ * Makes links of this person stop working: those of one purpose, or all. The
+ * caller's transaction has to hold the lock on the person.
+ */
+export async function endTokens(
+  { id: userId }: Pick<User, 'id'>,
+  client: TransactionClientContract,
+  purpose?: EmailTokenPurpose
+): Promise<void> {
+  await EmailToken.query({ client })
+    .where({ userId })
+    .if(purpose, (query) => query.where('purpose', purpose!))
+    .delete()
+}
+
 const isLive = ({ usedAt, expiresAt }: EmailToken) => !usedAt && expiresAt > DateTime.now()
 
 /** Everything that changes a person's tokens takes this lock first */
-function lockPerson(id: number, client: TransactionClientContract) {
+export function lockPerson(id: number, client: TransactionClientContract) {
   return User.query({ client }).where('id', id).forUpdate().firstOrFail()
 }

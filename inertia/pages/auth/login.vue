@@ -44,7 +44,15 @@ defineProps<{
         </p>
       </div>
       <div class="grid gap-2">
-        <Label for="password">Password</Label>
+        <div class="flex items-center justify-between gap-2">
+          <Label for="password">Password</Label>
+          <Link
+            route="password_reset.create"
+            class="inline-flex min-h-11 items-center text-sm underline underline-offset-4 md:min-h-0"
+          >
+            Forgot your password?
+          </Link>
+        </div>
         <Input
           id="password"
           name="password"

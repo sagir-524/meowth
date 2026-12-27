@@ -6,6 +6,20 @@ export const FAILURES_PER_EMAIL_AND_IP = 5
 export const FAILURES_PER_IP = 20
 const WINDOW = '15 mins'
 
+const accountKey = (email: string, ip: string) => `login:${ip}:${email}`
+
+/**
+ * Lets someone try again at once who has just set a new password through their
+ * mail. Only for that address from where they are: the count of everything that
+ * failed from there stays, or resetting one's own password would give fresh
+ * guesses at the passwords of others.
+ */
+export async function forgetFailedLogins(email: string, ip: string): Promise<void> {
+  await limiter
+    .use({ requests: FAILURES_PER_EMAIL_AND_IP, duration: WINDOW })
+    .delete(accountKey(email, ip))
+}
+
 /**
  * Runs a sign-in attempt, limiting the failed ones.
  *
@@ -21,28 +35,28 @@ export async function throttleLogin<T>(
 ): Promise<T> {
   const perAccount = limiter.use({ requests: FAILURES_PER_EMAIL_AND_IP, duration: WINDOW })
   const perIp = limiter.use({ requests: FAILURES_PER_IP, duration: WINDOW })
-  const accountKey = `login:${ip}:${email}`
+  const key = accountKey(email, ip)
   const ipKey = `login_ip:${ip}`
 
-  await perAccount.consume(accountKey)
+  await perAccount.consume(key)
   try {
     await perIp.consume(ipKey)
   } catch (error) {
     if (error instanceof limiterErrors.E_TOO_MANY_REQUESTS) {
-      await perAccount.decrement(accountKey)
+      await perAccount.decrement(key)
     }
     throw error
   }
 
   try {
     const result = await attempt()
-    await perAccount.delete(accountKey)
+    await perAccount.delete(key)
     await perIp.decrement(ipKey)
     return result
   } catch (error) {
     // Only wrong credentials count, not (say) a database outage
     if (!(error instanceof authErrors.E_INVALID_CREDENTIALS)) {
-      await perAccount.decrement(accountKey)
+      await perAccount.decrement(key)
       await perIp.decrement(ipKey)
     }
     throw error

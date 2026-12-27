@@ -8,6 +8,24 @@ export type { Route, Path } from './schema.d.ts'
 const placeholder: any = {}
 
 const routes = {
+  'event_stream': {
+    methods: ["GET","HEAD"],
+    pattern: '/__transmit/events',
+    tokens: [[0,"__transmit"],[0,"events"]],
+    types: placeholder as Registry['event_stream']['types'],
+  },
+  'subscribe': {
+    methods: ["POST"],
+    pattern: '/__transmit/subscribe',
+    tokens: [[0,"__transmit"],[0,"subscribe"]],
+    types: placeholder as Registry['subscribe']['types'],
+  },
+  'unsubscribe': {
+    methods: ["POST"],
+    pattern: '/__transmit/unsubscribe',
+    tokens: [[0,"__transmit"],[0,"unsubscribe"]],
+    types: placeholder as Registry['unsubscribe']['types'],
+  },
   'home': {
     methods: ["GET","HEAD"],
     pattern: '/',
@@ -55,6 +73,36 @@ const routes = {
     pattern: '/verify-email/confirm',
     tokens: [[0,"verify-email"],[0,"confirm"]],
     types: placeholder as Registry['email_verification.confirm']['types'],
+  },
+  'password_reset.create': {
+    methods: ["GET","HEAD"],
+    pattern: '/forgot-password',
+    tokens: [[0,"forgot-password"]],
+    types: placeholder as Registry['password_reset.create']['types'],
+  },
+  'password_reset.store': {
+    methods: ["POST"],
+    pattern: '/forgot-password',
+    tokens: [[0,"forgot-password"]],
+    types: placeholder as Registry['password_reset.store']['types'],
+  },
+  'password_reset.link': {
+    methods: ["GET","HEAD"],
+    pattern: '/reset-password/link',
+    tokens: [[0,"reset-password"],[0,"link"]],
+    types: placeholder as Registry['password_reset.link']['types'],
+  },
+  'password_reset.edit': {
+    methods: ["GET","HEAD"],
+    pattern: '/reset-password',
+    tokens: [[0,"reset-password"]],
+    types: placeholder as Registry['password_reset.edit']['types'],
+  },
+  'password_reset.update': {
+    methods: ["POST"],
+    pattern: '/reset-password',
+    tokens: [[0,"reset-password"]],
+    types: placeholder as Registry['password_reset.update']['types'],
   },
   'email_verification.show': {
     methods: ["GET","HEAD"],
@@ -391,24 +439,6 @@ const routes = {
     pattern: '/categories/:id/restore',
     tokens: [[0,"categories"],[1,"id"],[0,"restore"]],
     types: placeholder as Registry['categories.restore']['types'],
-  },
-  'event_stream': {
-    methods: ["GET","HEAD"],
-    pattern: '/__transmit/events',
-    tokens: [[0,"__transmit"],[0,"events"]],
-    types: placeholder as Registry['event_stream']['types'],
-  },
-  'subscribe': {
-    methods: ["POST"],
-    pattern: '/__transmit/subscribe',
-    tokens: [[0,"__transmit"],[0,"subscribe"]],
-    types: placeholder as Registry['subscribe']['types'],
-  },
-  'unsubscribe': {
-    methods: ["POST"],
-    pattern: '/__transmit/unsubscribe',
-    tokens: [[0,"__transmit"],[0,"unsubscribe"]],
-    types: placeholder as Registry['unsubscribe']['types'],
   },
 } as const satisfies Record<string, AdonisEndpoint>
 

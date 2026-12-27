@@ -13,6 +13,7 @@ export const controllers = {
   Households: () => import('#controllers/households_controller'),
   Loans: () => import('#controllers/loans_controller'),
   Notifications: () => import('#controllers/notifications_controller'),
+  PasswordReset: () => import('#controllers/password_reset_controller'),
   Push: () => import('#controllers/push_controller'),
   Registration: () => import('#controllers/registration_controller'),
   Reports: () => import('#controllers/reports_controller'),

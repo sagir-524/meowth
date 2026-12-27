@@ -1,4 +1,6 @@
-import type User from '#models/user'
+import User from '#models/user'
+import { createHash } from 'node:crypto'
+import db from '@adonisjs/lucid/services/db'
 import type { HttpContext } from '@adonisjs/core/http'
 import { recogniseDevice } from '#services/push_subscriptions'
 
@@ -11,6 +13,8 @@ import { recogniseDevice } from '#services/push_subscriptions'
 export type ReturnRoute = 'email_verification.confirm'
 
 const RETURN_TO = 'return_to'
+/** Which password a session was started with */
+const PASSWORD = 'password_stamp'
 
 /**
  * Starts a session under a new id, and gives the route to go on to: the one that
@@ -32,8 +36,28 @@ export async function signIn(
 export async function settleSession(ctx: HttpContext, user: User): Promise<void> {
   // Lets a password reset find and end it
   await ctx.session.tag(String(user.id))
+
+  // The password may have been reset since it was checked. The reset could not
+  // see this session and its "Remember me" token then, so they end here
+  const current = await User.find(user.id)
+  if (current?.password !== user.password) {
+    await db.from('remember_me_tokens').where('tokenable_id', user.id).delete()
+    return ctx.auth.use('web').logout()
+  }
+
+  ctx.session.put(PASSWORD, stampOf(user))
   await recogniseDevice(ctx, user)
 }
+
+/**
+ * False for a session that was started before the password changed. A reset
+ * destroys those, and this refuses any that it did not reach.
+ */
+export function isCurrentSession({ session }: HttpContext, user: User): boolean {
+  return session.get(PASSWORD) === stampOf(user)
+}
+
+const stampOf = ({ password }: User) => createHash('sha256').update(password).digest('hex')
 
 /** Whoever signs in next in this browser goes on to this page */
 export function returnAfterSignIn({ session }: HttpContext, route: ReturnRoute): void {

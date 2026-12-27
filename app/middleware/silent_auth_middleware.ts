@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { isQuietRequest } from '#middleware/quiet_session_middleware'
-import { settleSession } from '#services/sign_in'
+import { isCurrentSession, settleSession } from '#services/sign_in'
 
 /**
  * Silent auth middleware can be used as a global middleware to silent check
@@ -22,6 +22,8 @@ export default class SilentAuthMiddleware {
 
     // A "Remember me" cookie just started a new session
     if (guard.viaRemember && guard.user) await settleSession(ctx, guard.user)
+    // The password was changed after this session started
+    else if (guard.user && !isCurrentSession(ctx, guard.user)) await guard.logout()
 
     return next()
   }
