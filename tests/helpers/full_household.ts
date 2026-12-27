@@ -1,0 +1,249 @@
+import type User from '#models/user'
+import type Household from '#models/household'
+import LimitCheck from '#models/limit_check'
+import db from '@adonisjs/lucid/services/db'
+import { DateTime } from 'luxon'
+import { archiveAccount, createAccount } from '#services/accounts'
+import { saveAlert } from '#services/alert_delivery'
+import { saveWithAttachments } from '#services/attachments'
+import { setDefaultLimit, setMonthLimit, setSavingsTarget } from '#services/budgets'
+import { archiveCategory, createCategory } from '#services/categories'
+import { currentMonth, today } from '#services/dates'
+import { createEntry, type EntryInput } from '#services/ledger'
+import { addRepayment, createLoan } from '#services/loans'
+import { createScheduledItem, markPaid } from '#services/scheduled_items'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type Transaction from '#models/transaction'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+
+/** In every text of a marked household, and in nothing else */
+export const MARK = 'Xanadu'
+
+/** The rows of a household that a request can name */
+export type Ids = Awaited<ReturnType<typeof fillHousehold>>
+
+type Options = {
+  household: Household
+  /** Has the accounts, the savings target and the alerts */
+  owner: User
+  /** Has entered everything else. A member, as the owner is. */
+  recorder: User
+  /** Gives it texts and amounts that cannot be anywhere by chance */
+  marked: boolean
+}
+
+/**
+ * Gives a household one of everything the app stores, through the services. A new
+ * table needs its rows here.
+ */
+export async function fillHousehold({ household, owner, recorder, marked }: Options) {
+  const member = { id: recorder.id, householdId: household.id }
+  const date = today()
+  const month = currentMonth()
+  const text = (words: string) => `${marked ? MARK : 'My'} ${words}`
+  // More than ten million taka each, or a few hundred at most
+  const money = (size: number) => (marked ? size * 1_000_000_000 + 37 : size * 100)
+
+  const account = (type: 'bank' | 'wallet' | 'cash', name: string, size: number) =>
+    createAccount(type, { name: text(name), openingBalance: size && money(size) }, owner)
+  const bank = await account('bank', 'bank', 60)
+  const wallet = await account('wallet', 'wallet', 11)
+  const cash = await account('cash', 'purse', 13)
+  const spareAccount = await account('bank', 'unused account', 0)
+  const oldAccount = await account('bank', 'closed account', 0)
+  await archiveAccount(oldAccount.id, { id: owner.id, householdId: household.id })
+  const card = await createAccount(
+    'card',
+    {
+      name: text('card'),
+      amountOwed: money(17),
+      creditLimit: money(90),
+      statementDay: 1,
+      dueDay: 28,
+    },
+    owner
+  )
+
+  const category = (name: string, parentId: number | null = null) =>
+    createCategory(member, { name: text(name), kind: 'expense', parentId })
+  const food = await category('food')
+  const groceries = await category('groceries', food.id)
+  const spareCategory = await category('unused category')
+  const oldCategory = await category('closed category')
+  await archiveCategory(member, oldCategory.id)
+  const salary = await createCategory(member, { name: text('salary'), kind: 'income' })
+
+  await setDefaultLimit(member, food.id, money(2))
+  await setMonthLimit(member, groceries.id, month, money(4))
+  await setSavingsTarget(owner, money(6))
+
+  const entry = (input: Partial<EntryInput>) => (client?: TransactionClientContract) =>
+    createEntry({ date, note: text('note'), ...input } as EntryInput, member, { client })
+  const expense = await withFile(
+    entry({ type: 'expense', amount: money(3), fromAccountId: bank.id, categoryId: food.id })
+  )
+  await entry({
+    type: 'expense',
+    amount: money(5),
+    fromAccountId: card.id,
+    categoryId: groceries.id,
+  })()
+  const income = await entry({
+    type: 'income',
+    amount: money(29),
+    toAccountId: bank.id,
+    categoryId: salary.id,
+  })()
+  const transfer = await entry({
+    type: 'transfer',
+    amount: money(8),
+    fromAccountId: bank.id,
+    toAccountId: wallet.id,
+  })()
+
+  const costInput = {
+    categoryId: food.id,
+    accountId: bank.id,
+    frequency: 'monthly' as const,
+    nextDueOn: date,
+    note: text('note'),
+  }
+  const cost = await createScheduledItem(
+    { ...costInput, name: text('rent'), amount: money(7) },
+    member
+  )
+  const paidCost = await createScheduledItem(
+    { ...costInput, name: text('internet'), amount: money(1) },
+    member
+  )
+  const { payment } = await markPaid(
+    paidCost.id,
+    { dueOn: date, amount: money(1), date, fromAccountId: bank.id },
+    member
+  )
+
+  const loanInput = {
+    person: text('friend'),
+    direction: 'lent' as const,
+    amount: money(19),
+    date,
+    dueOn: date,
+    note: text('note'),
+    accountId: bank.id,
+    predatesApp: false,
+  }
+  const opening = await withFile(async (client) => {
+    const saved = await createLoan(loanInput, member, { client })
+    return saved.opening!
+  })
+  const repayment = await withFile((client) =>
+    addRepayment(
+      opening.entry.loanId!,
+      { amount: money(9), date, accountId: bank.id, note: text('note') },
+      member,
+      { client }
+    )
+  )
+  const { loan: unpaidLoan } = await createLoan({ ...loanInput, direction: 'borrowed' }, member)
+  const { loan: oldLoan } = await createLoan(
+    { ...loanInput, accountId: null, predatesApp: true },
+    member
+  )
+
+  const check = await LimitCheck.findByOrFail('transactionId', expense.entry.id)
+  await db
+    .table('reminder_days')
+    .insert({ household_id: household.id, day: date, created_at: new Date() })
+  const alert = (columns: Parameters<typeof saveAlert>[0]) =>
+    db.transaction((client) =>
+      saveAlert(
+        columns,
+        { recipients: [owner.id], expiresAt: DateTime.now().plus({ hours: 6 }) },
+        client
+      )
+    )
+  const limitAlert = await alert({
+    kind: 'limit',
+    householdId: household.id,
+    limitCheckId: check.id,
+    transactionId: expense.entry.id,
+    categoryId: food.id,
+    categoryName: food.name,
+    expenseCategoryName: food.name,
+    amount: money(3),
+    total: money(9),
+    limitAmount: money(2),
+    month,
+    createdBy: recorder.id,
+  })
+  const costAlert = await alert({
+    kind: 'cost_due',
+    householdId: household.id,
+    scheduledItemId: cost.id,
+    name: cost.name,
+    amount: money(7),
+    dueOn: date,
+    madeOn: date,
+  })
+  const cardAlert = await alert({
+    kind: 'card_due',
+    accountId: card.id,
+    name: card.name,
+    amount: money(17),
+    dueOn: date,
+    madeOn: date,
+  })
+
+  async function withFile(write: (client: TransactionClientContract) => Promise<Transaction>) {
+    const folder = await mkdtemp(join(tmpdir(), 'meowth-isolation-'))
+    try {
+      const tmpPath = join(folder, 'file')
+      const content = `%PDF-1.4 ${text('content')}`
+      await writeFile(tmpPath, content)
+      const file = { tmpPath, name: `${text('receipt')}.pdf`, size: content.length }
+      const saved = await saveWithAttachments(write, { add: [file], removeIds: [] }, member)
+      await saved.load('attachments')
+
+      return { entry: saved, file: saved.attachments[0].id }
+    } finally {
+      await rm(folder, { recursive: true })
+    }
+  }
+
+  return {
+    household: household.id,
+    person: owner.id,
+    bank: bank.id,
+    wallet: wallet.id,
+    cash: cash.id,
+    card: card.id,
+    spareAccount: spareAccount.id,
+    oldAccount: oldAccount.id,
+    food: food.id,
+    groceries: groceries.id,
+    salary: salary.id,
+    spareCategory: spareCategory.id,
+    oldCategory: oldCategory.id,
+    expense: expense.entry.id,
+    expenseFile: expense.file,
+    income: income.id,
+    transfer: transfer.id,
+    cost: cost.id,
+    /** The expense that paid a scheduled cost */
+    costPayment: payment.transactionId!,
+    /** Lent, with an opening entry and a repayment */
+    loan: opening.entry.loanId!,
+    openingFile: opening.file,
+    repayment: repayment.entry.id,
+    repaymentFile: repayment.file,
+    /** Borrowed, and nothing paid back */
+    unpaidLoan: unpaidLoan.id,
+    /** From before the app, so it has no entry */
+    oldLoan: oldLoan.id,
+    limitAlert: limitAlert.id,
+    costAlert: costAlert.id,
+    cardAlert: cardAlert.id,
+  }
+}

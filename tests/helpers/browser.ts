@@ -104,7 +104,7 @@ type InertiaPage = {
 /**
  * The page object Inertia embeds in the HTML of a full page load.
  */
-function readPage(html: string): InertiaPage | null {
+export function readPage(html: string): InertiaPage | null {
   const json = html.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s)
 
   return json && JSON.parse(json[1])

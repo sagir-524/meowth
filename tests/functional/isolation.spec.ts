@@ -1,0 +1,357 @@
+import { test } from '@japa/runner'
+import { alertChannel } from '#services/alert_text'
+import { limitStatuses } from '#services/budgets'
+import { currentMonth, today } from '#services/dates'
+import { countCash, deleteEntry, updateEntry } from '#services/ledger'
+import {
+  addRepayment,
+  deleteLoan,
+  deleteRepayment,
+  updateLoan,
+  updateRepayment,
+} from '#services/loans'
+import { costPaidBy } from '#services/scheduled_payments'
+import { inertiaPage } from '#tests/helpers/browser'
+import { MARK } from '#tests/helpers/full_household'
+import {
+  createSetting,
+  id,
+  PAID_ELSEWHERE,
+  problemsOf,
+  problemsOfCall,
+  registeredRoutes,
+  type Case,
+  type ServiceCall,
+  type Setting,
+} from '#tests/helpers/isolation'
+
+/**
+ * No household can see or change the data of another, on any route.
+ *
+ * Every route of the app needs a case here, or a reason in OPEN_ROUTES. A case is
+ * one complete request that works. Write every id in it as "id(...)", with a name
+ * from "fillHousehold". The test then sends each of them as one of the other
+ * household's, and expects what an id that does not exist gives, no text or
+ * amount of that household in the answer, and none of its rows changed.
+ *
+ * A new table needs rows in "tests/helpers/full_household.ts".
+ */
+
+const date = today()
+const month = currentMonth()
+
+const money = { amount: '12', date, note: 'New' }
+const expense = { type: 'expense', ...money, fromAccountId: id('bank'), categoryId: id('food') }
+const income = { type: 'income', ...money, toAccountId: id('bank'), categoryId: id('salary') }
+const transfer = {
+  type: 'transfer',
+  ...money,
+  fromAccountId: id('bank'),
+  toAccountId: id('wallet'),
+}
+const bank = { type: 'bank', name: 'New', openingBalance: '5' }
+const card = {
+  type: 'card',
+  name: 'New',
+  amountOwed: '5',
+  creditLimit: '50',
+  statementDay: '2',
+  dueDay: '20',
+}
+const cost = {
+  name: 'New',
+  amount: '12',
+  frequency: 'monthly',
+  nextDueOn: date,
+  accountId: id('bank'),
+  categoryId: id('food'),
+}
+const payment = { dueOn: date, amount: '12', date, fromAccountId: id('bank') }
+const loanBefore = { person: 'New', direction: 'lent', ...money, amount: '19' }
+const loan = { ...loanBefore, accountId: id('bank') }
+const repayment = { ...money, amount: '2', accountId: id('bank') }
+
+const goes = 'It only leads to the page of what the notification is about'
+
+const CASES: Record<string, Case | Case[]> = {
+  // For anyone signed in, also without a household
+  'GET /notifications/unread': {},
+  'POST /logout': {},
+  'GET /households/create': {},
+  'POST /households': { body: { name: 'New' } },
+  'POST /households/:id/open': {
+    path: { id: id('household') },
+    forMembers: 'It is one of their own households',
+  },
+  'GET /notifications': {},
+  'POST /notifications/read': {},
+  'POST /notifications/:id/open': [
+    { path: { id: id('limitAlert') }, silent: goes },
+    { path: { id: id('costAlert') }, silent: goes },
+    { path: { id: id('cardAlert') }, silent: goes },
+  ],
+  'POST /notifications/:id/read': { path: { id: id('limitAlert') } },
+  'GET /push/key': {},
+  // An endpoint is a secret of the browser that has it, so whoever sends it is
+  // that browser, and takes it over from the person who used it before
+  'POST /push/subscription': {
+    body: {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/new',
+      keys: {
+        p256dh:
+          'BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU',
+        auth: 'AAAAAAAAAAAAAAAAAAAAAA',
+      },
+    },
+  },
+  'DELETE /push/subscription': {},
+  'POST /push/test': {},
+  'GET /__transmit/events': { query: { uid: 'screen' } },
+  'POST /__transmit/subscribe': {
+    body: { uid: 'screen', channel: id('person', alertChannel) },
+    silent: 'Who listens is kept in memory',
+  },
+  'POST /__transmit/unsubscribe': {
+    body: { uid: 'screen', channel: id('person', alertChannel) },
+    silent: 'Who listens is kept in memory',
+  },
+
+  'GET /dashboard': {},
+  'GET /reports': [{ query: { month, kind: 'expense' } }, { query: { month, kind: 'income' } }],
+
+  'GET /transactions': [
+    {},
+    { query: { account: id('bank'), category: id('food'), person: id('person') } },
+    { query: { month: 'all', type: 'transfer', account: id('wallet') } },
+    { query: { q: 'note' } },
+  ],
+  'POST /transactions': [{ body: expense }, { body: income }, { body: transfer, upload: true }],
+  'PUT /transactions/:id': [
+    { path: { id: id('expense') }, body: { ...expense, removeAttachmentIds: [id('expenseFile')] } },
+    { path: { id: id('income') }, body: income },
+    { path: { id: id('transfer') }, body: transfer, upload: true },
+  ],
+  'DELETE /transactions/:id': [
+    { path: { id: id('expense') } },
+    { path: { id: id('income') } },
+    { path: { id: id('costPayment') } },
+  ],
+  'GET /attachments/:id': [
+    { path: { id: id('expenseFile') } },
+    { path: { id: id('repaymentFile') } },
+  ],
+
+  'GET /accounts': {},
+  'POST /accounts': [{ body: bank }, { body: card }],
+  'PUT /accounts/:id': [
+    { path: { id: id('bank') }, body: bank },
+    { path: { id: id('card') }, body: card },
+  ],
+  'DELETE /accounts/:id': { path: { id: id('spareAccount') } },
+  'POST /accounts/:id/archive': { path: { id: id('spareAccount') } },
+  'POST /accounts/:id/restore': { path: { id: id('oldAccount') } },
+  'POST /accounts/:id/count': { path: { id: id('cash') }, body: { countedAmount: '3' } },
+
+  'GET /scheduled': {},
+  'POST /scheduled': { body: cost },
+  'PUT /scheduled/:id': { path: { id: id('cost') }, body: cost },
+  'DELETE /scheduled/:id': { path: { id: id('cost') } },
+  'POST /scheduled/:id/pay': { path: { id: id('cost') }, body: payment },
+
+  'GET /loans': {},
+  'POST /loans': [
+    { body: loan, upload: true },
+    { body: { ...loanBefore, predatesApp: true } },
+    {
+      body: { ...loanBefore, predatesApp: true, removeAttachmentIds: [id('openingFile')] },
+      refused: 'Such a loan has no entry, and so no files',
+    },
+  ],
+  'GET /loans/:id': [{ path: { id: id('loan') } }, { path: { id: id('oldLoan') } }],
+  'PUT /loans/:id': [
+    { path: { id: id('loan') }, body: { ...loan, removeAttachmentIds: [id('openingFile')] } },
+    { path: { id: id('oldLoan') }, body: loanBefore },
+  ],
+  'DELETE /loans/:id': [{ path: { id: id('unpaidLoan') } }, { path: { id: id('oldLoan') } }],
+  'POST /loans/:id/repayments': [
+    { path: { id: id('loan') }, body: repayment },
+    { path: { id: id('oldLoan') }, body: repayment, upload: true },
+  ],
+  'PUT /loans/:id/repayments/:entryId': {
+    path: { id: id('loan'), entryId: id('repayment') },
+    body: { ...repayment, removeAttachmentIds: [id('repaymentFile')] },
+  },
+  'DELETE /loans/:id/repayments/:entryId': {
+    path: { id: id('loan'), entryId: id('repayment') },
+  },
+
+  'GET /budgets': [{}, { query: { month } }],
+  'PUT /budgets/categories/:id/limit': [
+    { path: { id: id('food') }, body: { scope: 'every', month, amount: '12' } },
+    { path: { id: id('groceries') }, body: { scope: 'month', month, amount: '12' } },
+  ],
+  'DELETE /budgets/categories/:id/default': { path: { id: id('food') } },
+  'POST /budgets/categories/:id/months/:month/none': { path: { id: id('groceries'), month } },
+  'DELETE /budgets/categories/:id/months/:month': { path: { id: id('groceries'), month } },
+  'PUT /budgets/savings': { body: { amount: '12' } },
+  'DELETE /budgets/savings': {},
+
+  'GET /categories': {},
+  'POST /categories': { body: { name: 'New', kind: 'expense', parentId: id('food') } },
+  'POST /categories/starter': { refused: 'Only a household without categories of its own can' },
+  'PUT /categories/:id': {
+    path: { id: id('spareCategory') },
+    body: { name: 'New', parentId: id('food') },
+  },
+  'DELETE /categories/:id': { path: { id: id('spareCategory') } },
+  'POST /categories/:id/archive': [
+    { path: { id: id('spareCategory') } },
+    { path: { id: id('food') } },
+  ],
+  'POST /categories/:id/restore': { path: { id: id('oldCategory') } },
+}
+
+/** Routes that work without signing in, each with the reason why it shows no data */
+const OPEN_ROUTES: Record<string, string> = {
+  'GET /': 'Only redirects, to the dashboard or the sign-in page',
+  'GET /login': 'The sign-in page, for guests only',
+  'POST /login': 'Signs a guest in, by their password and not by an id',
+}
+
+const repaid = { amount: 200, date, note: 'New' }
+const newLoan = { person: 'New', direction: 'lent' as const, dueOn: null, ...repaid, amount: 1900 }
+
+/**
+ * Services that check the household themselves although every route that calls
+ * them has looked the id up before. No request shows whether that second check
+ * is still there, so they are called directly. "ids" are those of either household.
+ */
+const SERVICES: Record<string, ServiceCall> = {
+  'updateEntry': ({ expense: entry, bank: from, food }, member) =>
+    updateEntry(
+      entry,
+      { type: 'expense', ...repaid, fromAccountId: from, categoryId: food },
+      member
+    ),
+  'deleteEntry': ({ expense: entry }, member) => deleteEntry(entry, member),
+  'countCash': ({ cash }, member) => countCash({ accountId: cash, countedAmount: 300 }, member),
+  'costPaidBy': ({ costPayment }, member) => costPaidBy(member, costPayment),
+  'updateLoan': ({ loan: lent, bank: accountId }, member) =>
+    updateLoan(lent, { ...newLoan, accountId }, member),
+  'updateLoan, one without an entry': ({ oldLoan }, member) =>
+    updateLoan(oldLoan, { ...newLoan, accountId: null }, member),
+  'deleteLoan': ({ unpaidLoan }, member) => deleteLoan(unpaidLoan, member),
+  'addRepayment': ({ loan: lent, bank: accountId }, member) =>
+    addRepayment(lent, { ...repaid, accountId }, member),
+  'updateRepayment': ({ repayment: entry, bank: accountId }, member) =>
+    updateRepayment(entry, { ...repaid, accountId }, member),
+  'deleteRepayment': ({ repayment: entry }, member) => deleteRepayment(entry, member),
+  'limitStatuses': ({ food }, member) => limitStatuses(member, food, month),
+}
+
+const SETTINGS = [
+  { title: 'Another household of strangers', inBoth: false },
+  // They have recorded what is in it, so being its creator must not help either
+  { title: 'Another household of the same person, not open', inBoth: true },
+]
+
+test.group('Every route', () => {
+  test('has a case here, or a reason not to', ({ assert }) => {
+    const routes = registeredRoutes()
+    const names = routes.map(({ route }) => route)
+    const problems: string[] = []
+
+    for (const { route, signedIn } of routes) {
+      if (!CASES[route] && !OPEN_ROUTES[route]) {
+        problems.push(`${route} has no case. Add one to CASES, with every id written as id("...")`)
+      }
+      if (OPEN_ROUTES[route] && (signedIn || CASES[route])) {
+        problems.push(`${route} needs sign-in or has a case, so take it out of OPEN_ROUTES`)
+      }
+    }
+    for (const route of [...Object.keys(CASES), ...Object.keys(OPEN_ROUTES)]) {
+      if (!names.includes(route)) problems.push(`${route} is no longer a route. Take it out`)
+    }
+
+    assert.deepEqual(problems, [])
+  })
+})
+
+for (const { title, inBoth } of SETTINGS) {
+  test.group(title, (group) => {
+    let setting: Setting
+
+    // Once for the group: every attempt takes back what it did
+    group.setup(async () => {
+      setting = await createSetting({ inBoth })
+      return () => setting.close()
+    })
+    group.each.timeout(30_000)
+
+    test('has rows in every table, or this would not notice a leak', ({ assert }) => {
+      const { tables, before, isTheirs } = setting
+      const filled = new Set(before.filter(isTheirs).map(({ table }) => table))
+      const problems = tables
+        .filter((table) => !filled.has(table))
+        .map(
+          (table) => `${table} is empty. Fill it in "fillHousehold", or add it to TABLES_LEFT_OUT`
+        )
+
+      assert.deepEqual(problems, [])
+    })
+
+    test('is found by the search for leaks on the pages of its owner', async ({ assert }) => {
+      const pages = ['dashboard', 'reports', 'transactions', 'accounts', 'scheduled', 'loans']
+      for (const page of [...pages, 'budgets', 'categories', 'notifications']) {
+        const { props } = await inertiaPage(setting.them, `/${page}`)
+        const leaks = setting.leaksIn(props, new Map())
+        assert.isTrue(
+          leaks.some((leak) => leak.startsWith(MARK)),
+          `texts on /${page}`
+        )
+        assert.isTrue(
+          leaks.some((leak) => /^-?\d+$/.test(leak)),
+          `numbers on /${page}`
+        )
+      }
+    })
+
+    test('is only in the balance of an account that paid there', async ({ assert }) => {
+      const { visit, ids } = setting
+      const { props } = await inertiaPage(visit, '/accounts')
+      const accounts = props.accounts as { id: number; balance: number }[]
+
+      // By hand from "fillHousehold": opening 6000, income 2900, borrowed 1900 and
+      // repaid 900, less expense 300, transfer 800, a paid cost 100 and lent 1900
+      const atHome = 8_600
+      const bankBalance = accounts.find((account) => account.id === ids.own.bank)?.balance
+      assert.equal(bankBalance, inBoth ? atHome - PAID_ELSEWHERE : atHome)
+    })
+
+    // Neither would show as a leak: a count is small, and one of two targets is
+    // simply used. So both people are asked.
+    test('has its own unread count and savings target', async ({ assert }) => {
+      const { visit, them } = setting
+      const seenBy = async (person: typeof visit) => {
+        const { props } = await inertiaPage(person, '/budgets')
+        return [props.unreadNotifications, props.currentTarget]
+      }
+
+      // Three alerts each, and the targets that "fillHousehold" sets
+      assert.deepEqual(await seenBy(visit), [3, 600])
+      assert.deepEqual(await seenBy(them), [3, 6_000_000_037])
+    })
+
+    for (const [name, work] of Object.entries(SERVICES)) {
+      test(`stays apart in the service: ${name}`, async ({ assert }) => {
+        assert.deepEqual(await problemsOfCall(work, setting), [])
+      })
+    }
+
+    for (const [route, cases] of Object.entries(CASES)) {
+      test(`stays apart: ${route}`, async ({ assert }) => {
+        assert.deepEqual(await problemsOf(route, [cases].flat(), setting, { inBoth }), [])
+      })
+    }
+  })
+}
