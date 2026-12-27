@@ -7,7 +7,7 @@ import { addDays, isDate, today, type Frequency } from '#services/dates'
 import { createEntry, isId, LedgerError, MAX_AMOUNT } from '#services/ledger'
 import { memberIds } from '#services/household_members'
 import { saveNextDue, unpaidDates } from '#services/scheduled_payments'
-import type { HouseholdRef, HouseholdScope, Member, PersonRef } from '#services/households'
+import type { HouseholdRef, Member, PersonRef } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -245,25 +245,23 @@ export async function markPaid(
 }
 
 /**
- * Every due date in a period that is not paid, the oldest first. Without
- * "from", it includes everything overdue. An item can be in it several times.
- * Screens give the household. The worker's reminders are about "all".
+ * Every due date of a household in a period that is not paid, the oldest first.
+ * Without "from", it includes everything overdue. An item can be in it several
+ * times.
  *
  * "lock" keeps the items from being paid, changed or deleted until the
  * transaction of "client" ends.
  */
 export async function unpaidOccurrences(
-  household: HouseholdScope,
+  { householdId }: HouseholdRef,
   period: { from?: string; to: string },
   { client, lock = false }: WriteOptions & { lock?: boolean } = {}
 ): Promise<UnpaidOccurrence[]> {
-  const due = dueBy(period.to, client)
+  const items = await dueBy(period.to, client)
+    .where({ householdId })
     .preload('category')
     .preload('account')
     .if(lock, (query) => query.forShare())
-  const items = await (household === 'all'
-    ? due
-    : due.where({ householdId: household.householdId }))
 
   return datesOf(items, period)
 }

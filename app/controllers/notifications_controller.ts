@@ -1,5 +1,13 @@
 import NotificationTransformer from '#transformers/notification_transformer'
-import { listNotifications, markAllRead, markRead, unreadCount } from '#services/notifications'
+import {
+  findNotification,
+  listNotifications,
+  markAllRead,
+  markRead,
+  unreadCount,
+} from '#services/notifications'
+import { findMember, HouseholdError, switchHousehold } from '#services/households'
+import type Notification from '#models/notification'
 import type { HttpContext } from '@adonisjs/core/http'
 
 export default class NotificationsController {
@@ -23,6 +31,35 @@ export default class NotificationsController {
     return { unread: await unreadCount(auth.use('web').user!) }
   }
 
+  /**
+   * Goes to what a notification is about, in its household. Where that is comes
+   * from the notification alone, never from the browser.
+   */
+  async open({ auth, params, response, session }: HttpContext) {
+    const user = auth.getUserOrFail()
+    const notification = await findNotification(user, Number(params.id))
+    const target = notification && targetOf(notification)
+    if (!target) {
+      session.flash('error', 'What this notification is about no longer exists')
+      return response.redirect().toRoute('notifications.index')
+    }
+
+    const { householdId } = notification
+    const open = await findMember(user)
+    if (householdId !== null && householdId !== open?.householdId) {
+      try {
+        const household = await switchHousehold(householdId, user)
+        session.flash('success', `Opened "${household.name}"`)
+      } catch (error) {
+        if (!(error instanceof HouseholdError)) throw error
+        session.flash('error', error.message)
+        return response.redirect().toRoute('notifications.index')
+      }
+    }
+
+    response.redirect().withQs(false).withQs(target.query).toRoute(target.route)
+  }
+
   async markRead({ auth, params, response }: HttpContext) {
     await markRead(auth.getUserOrFail(), Number(params.id))
     response.redirect().withQs().back()
@@ -33,4 +70,18 @@ export default class NotificationsController {
     session.flash('success', 'All notifications marked as read')
     response.redirect().withQs().back()
   }
+}
+
+/** The page that shows what a notification is about, or null if that is gone */
+function targetOf({ kind, categoryId, month, scheduledItemId, accountId }: Notification) {
+  if (kind === 'limit' && categoryId !== null) {
+    return { route: 'transactions.index', query: { category: categoryId, month } } as const
+  }
+  if (kind === 'cost_due' && scheduledItemId !== null) {
+    return { route: 'scheduled.index', query: {} } as const
+  }
+  if (kind === 'card_due' && accountId !== null) {
+    return { route: 'accounts.index', query: {} } as const
+  }
+  return null
 }

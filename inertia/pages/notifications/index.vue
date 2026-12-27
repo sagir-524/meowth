@@ -30,22 +30,17 @@ const when = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Dhaka',
 })
 
-/** Where to go from a notification, unless that no longer exists */
+/** What a notification leads to, unless that no longer exists */
 function linkOf(alert: AlertMessage) {
-  if (alert.kind === 'limit' && alert.categoryId) {
-    return {
-      href: `${urlFor('transactions.index')}?category=${alert.categoryId}&month=${alert.month}`,
-      label: 'View entries',
-      about: alert.categoryName,
-    }
-  }
-  if (alert.kind === 'cost_due' && alert.scheduledItemId) {
-    return { href: urlFor('scheduled.index'), label: 'View scheduled costs', about: alert.name }
-  }
-  if (alert.kind === 'card_due' && alert.accountId) {
-    return { href: urlFor('accounts.index'), label: 'View accounts', about: alert.name }
-  }
+  if (alert.kind === 'limit' && alert.categoryId) return 'View entries'
+  if (alert.kind === 'cost_due' && alert.scheduledItemId) return 'View scheduled costs'
+  if (alert.kind === 'card_due' && alert.accountId) return 'View accounts'
   return null
+}
+
+/** Not a link, because it may have to open another household first. The server knows where to. */
+function open(id: number) {
+  router.post(urlFor('notifications.open', { id }))
 }
 
 function pageHref(page: number) {
@@ -96,10 +91,8 @@ const action = 'h-11 md:h-9'
               <time :datetime="createdAt">{{ when.format(new Date(createdAt)) }}</time>
             </p>
             <div v-if="link || !read" class="flex flex-wrap gap-2">
-              <Button v-if="link" as-child variant="outline" :class="action">
-                <Link :href="link.href">
-                  {{ link.label }}<span class="sr-only"> for {{ link.about }}</span>
-                </Link>
+              <Button v-if="link" variant="outline" :class="action" @click="open(alert.id)">
+                {{ link }}<span class="sr-only">: {{ alertTitle(alert) }}</span>
               </Button>
               <Button v-if="!read" variant="ghost" :class="action" @click="markRead(alert.id)">
                 Mark as read<span class="sr-only">: {{ alertTitle(alert) }}</span>

@@ -3,6 +3,7 @@ import type Category from '#models/category'
 import type User from '#models/user'
 import HouseholdMember from '#models/household_member'
 import Loan from '#models/loan'
+import Notification from '#models/notification'
 import ScheduledItem from '#models/scheduled_item'
 import ScheduledPayment from '#models/scheduled_payment'
 import Transaction from '#models/transaction'
@@ -342,7 +343,7 @@ test.group('Scheduled costs and loans of two households', (group) => {
     }
   })
 
-  test('the reminders are still about the costs of every household', async ({ assert }) => {
+  test('the reminders are about the costs of every household', async ({ assert }) => {
     const { mine, theirs, housing, theirHousing } = await strangers()
     const due = { frequency: 'once', nextDueOn: '2026-03-15' } as const
     await createScheduledItem(cost(housing, null, { ...due, name: 'Mine' }), mine, { now: NOW })
@@ -463,6 +464,48 @@ test.group('Scheduled costs and loans of two households, in the database', (grou
       insertEntry({ ...row, loanId: loan.id })
     )
     await insertEntry({ ...row, loanId: own.id })
+  })
+
+  test('refuses an alert that links two households', async ({ assert }) => {
+    const { person, mine, theirs, housing, theirHousing, item, theirItem } = await strangers()
+    const { id: theirEntry } = await Transaction.firstOrFail()
+    const limit = {
+      kind: 'limit' as const,
+      householdId: mine.householdId,
+      categoryName: 'Food',
+      expenseCategoryName: 'Food',
+      amount: 1,
+      total: 1,
+      limitAmount: 1,
+      month: '2026-03',
+      createdBy: person.id,
+    }
+    const due = {
+      kind: 'cost_due' as const,
+      householdId: mine.householdId,
+      name: 'Rent',
+      amount: 1,
+      dueOn: '2026-03-31',
+      madeOn: '2026-03-31',
+    }
+
+    for (const [constraint, columns] of [
+      ['notifications_category_id_foreign', { ...limit, categoryId: theirHousing.id }],
+      ['notifications_transaction_id_foreign', { ...limit, transactionId: theirEntry }],
+      ['notifications_scheduled_item_id_foreign', { ...due, scheduledItemId: theirItem.id }],
+      [
+        'notifications_category_id_foreign',
+        { ...limit, categoryId: housing.id, householdId: theirs.householdId },
+      ],
+    ] as const) {
+      await assertRefused(assert, constraint, () => Notification.create(columns))
+    }
+
+    // Deleting what it is about clears the link and keeps the household
+    const alert = await Notification.create({ ...due, scheduledItemId: item.id })
+    await item.delete()
+    await alert.refresh()
+    assert.deepEqual([alert.scheduledItemId, alert.householdId], [null, mine.householdId])
   })
 
   test('refuses to move a cost, its payment or a loan to another household', async ({ assert }) => {

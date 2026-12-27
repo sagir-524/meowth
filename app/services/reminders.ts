@@ -1,14 +1,23 @@
+import Household from '#models/household'
 import db from '@adonisjs/lucid/services/db'
+import logger from '@adonisjs/core/services/logger'
 import { deliverAlerts, saveAlert } from '#services/alert_delivery'
 import { cardBills } from '#services/card_bills'
 import { addDays, currentHour, endOfDay, previousDay, today } from '#services/dates'
+import { findMemberIds } from '#services/household_members'
 import { unpaidOccurrences } from '#services/scheduled_items'
+import type Account from '#models/account'
 import type Notification from '#models/notification'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * Daily reminders of scheduled costs and card bills: one some days before the
- * due date and one on it, unless it is paid by then.
+ * due date and one on it, unless it is paid by then. Those of costs go to the
+ * members of the household, and those of a card once to its owner, however many
+ * households they are in.
+ *
+ * Each household is a series of days of its own ("reminder_days"), and all cards
+ * together are one more. So one that fails is made up for later, alone.
  *
  * The worker calls "runReminders" every minute rather than planning a job in
  * Redis, so that a day the worker was off for a while is made up for.
@@ -21,55 +30,143 @@ const DAYS_BEFORE = 3
 /** After a longer pause, what was due before this many days is not reminded of */
 const CATCH_UP_DAYS = 14
 
+/** A household, or null for the cards of everyone */
+type Series = number | null
+
 /**
- * Makes the reminders of today, from 08:00 on, unless that has been done. They
- * are saved in one transaction with the day itself, so of two runs at once the
- * second waits for the first and then finds the day done.
+ * Makes the reminders of today, from 08:00 on, for every series that does not
+ * have them yet. One that fails is logged and tried again by the next run. Stops
+ * early once the signal is aborted.
  */
-export async function runReminders(now = new Date()): Promise<Notification[]> {
+export async function runReminders(
+  now = new Date(),
+  signal?: AbortSignal
+): Promise<Notification[]> {
   const day = today(now)
   if (currentHour(now) < START_HOUR) return []
-  // Spares most runs the transaction
-  if (await db.from('reminder_days').where({ day }).first()) return []
 
-  const reminders = await db.transaction(async (client) => {
-    const { rowCount } = await client.rawQuery(
-      'insert into reminder_days (day, created_at) values (?, ?) on conflict (day) do nothing',
-      [day, now]
-    )
-    return rowCount === 0 ? [] : saveReminders(day, client)
-  })
+  const reminders: Notification[] = []
+  for (const series of await unfinishedSeries(day)) {
+    if (signal?.aborted) break
+    try {
+      reminders.push(...(await runSeries(series, day, now)))
+    } catch (error) {
+      logger.error(
+        { err: error, householdId: series, day },
+        series === null
+          ? 'Could not make the card reminders. Trying again in a minute'
+          : 'Could not make the reminders of a household. Trying again in a minute'
+      )
+    }
+  }
+  // Together, so that a person gets one message for the day
   await deliverAlerts(reminders)
 
   return reminders
 }
 
-async function saveReminders(day: string, client: TransactionClientContract) {
-  const { due, before } = periods(day, await lastDay(day, client))
-  // In one go, so that the items are locked in id order
-  const both = { from: due.from, to: before.to }
-  const isWanted = ({ dueOn }: { dueOn: string }) => dueOn <= due.to || dueOn >= before.from
-  const reminders: Notification[] = []
-  const save = async (columns: Parameters<typeof saveAlert>[0]) => {
-    // Tomorrow the text would be wrong
-    reminders.push(await saveAlert({ ...columns, madeOn: day }, endOfDay(day), client))
-  }
+/**
+ * The households whose day is not done, and then the cards. One query for all of
+ * them, since it runs every minute and mostly finds nothing.
+ */
+async function unfinishedSeries(day: string): Promise<Series[]> {
+  const rows: { series: Series }[] = await db
+    .from('households')
+    .leftJoin('reminder_days', (days) =>
+      days.on('reminder_days.household_id', 'households.id').andOnVal('reminder_days.day', day)
+    )
+    .whereNull('reminder_days.id')
+    .select('households.id as series')
+    .unionAll((cards) =>
+      cards
+        .select(db.raw('null'))
+        .whereNotExists((done) =>
+          done.from('reminder_days').where({ day }).whereNull('household_id')
+        )
+    )
 
+  return rows
+    .map(({ series }) => series)
+    .sort((a, b) => (a ?? Number.POSITIVE_INFINITY) - (b ?? Number.POSITIVE_INFINITY))
+}
+
+/**
+ * Saves the reminders in one transaction with the day itself, so of two runs at
+ * once the second waits for the first and then finds the day done.
+ */
+async function runSeries(series: Series, day: string, now: Date): Promise<Notification[]> {
+  return db.transaction(async (client) => {
+    const added = await client
+      .table('reminder_days')
+      .insert({ household_id: series, day, created_at: now })
+      .onConflict(['household_id', 'day'])
+      .ignore()
+      .returning('id')
+    if (added.length === 0) return []
+
+    const wanted = periods(day, await lastDay(series, day, client))
+    return series === null
+      ? remindOfCards(day, wanted, client)
+      : remindOfCosts({ householdId: series }, day, wanted, client)
+  })
+}
+
+type Periods = ReturnType<typeof periods>
+
+async function remindOfCosts(
+  household: { householdId: number },
+  day: string,
+  wanted: Periods,
+  client: TransactionClientContract
+) {
   // Locked, so that none is paid or deleted before its reminder is saved
-  const costs = await unpaidOccurrences('all', both, { client, lock: true })
-  for (const { item, dueOn } of costs.filter(isWanted)) {
-    const { id, name, amount } = item
-    await save({ kind: 'cost_due', scheduledItemId: id, name, amount, dueOn })
-  }
-  const bills = await cardBills('all', both, { client })
-  for (const { account, dueOn, unpaid } of bills.filter(isWanted)) {
-    if (unpaid === 0) continue
-    const { id, name } = account
-    await save({ kind: 'card_due', accountId: id, name, amount: unpaid, dueOn })
+  const costs = await unpaidOccurrences(household, span(wanted), { client, lock: true })
+  const due = costs.filter(({ dueOn }) => isWanted(dueOn, wanted))
+  if (due.length === 0) return []
+
+  const recipients = await findMemberIds(household, client)
+  const reminders: Notification[] = []
+  for (const { item, dueOn } of due) {
+    const { id, name, amount, householdId } = item
+    const columns = { kind: 'cost_due', householdId, scheduledItemId: id, name, amount } as const
+    reminders.push(await save({ ...columns, dueOn, madeOn: day }, recipients, client))
   }
 
   return reminders
 }
+
+async function remindOfCards(day: string, wanted: Periods, client: TransactionClientContract) {
+  const bills = await cardBills('all', span(wanted), { client })
+  const reminders: Notification[] = []
+  for (const { account, dueOn, unpaid } of bills) {
+    if (unpaid === 0 || !isWanted(dueOn, wanted)) continue
+    const { id, name } = account
+    const columns = { kind: 'card_due', accountId: id, name, amount: unpaid } as const
+    reminders.push(await save({ ...columns, dueOn, madeOn: day }, cardRecipients(account), client))
+  }
+
+  return reminders
+}
+
+/** The only place that decides who is reminded of a card. Each gets one, once. */
+function cardRecipients({ userId }: Account): number[] {
+  return [userId]
+}
+
+function save(
+  columns: Parameters<typeof saveAlert>[0] & { madeOn: string },
+  recipients: number[],
+  client: TransactionClientContract
+) {
+  // Tomorrow the text would be wrong
+  return saveAlert(columns, { recipients, expiresAt: endOfDay(columns.madeOn) }, client)
+}
+
+/** Both periods in one go, so that the items are locked in id order */
+const span = ({ due, before }: Periods) => ({ from: due.from, to: before.to })
+
+const isWanted = (dueOn: string, { due, before }: Periods) =>
+  dueOn <= due.to || dueOn >= before.from
 
 /**
  * The due dates to remind of today, when "last" is the last day that had its
@@ -86,15 +183,33 @@ export function periods(day: string, last: string) {
   }
 }
 
-/** Yesterday if there is none, so that a first run does not remind of the past */
-async function lastDay(day: string, client: TransactionClientContract): Promise<string> {
-  const row: { last: string | null } = await client
-    .from('reminder_days')
-    .where('day', '<', day)
+/** The last day before this one that a series had its reminders, or counts as if it had */
+async function lastDay(
+  series: Series,
+  day: string,
+  client: TransactionClientContract
+): Promise<string> {
+  const earlier = () => client.from('reminder_days').where('day', '<', day)
+  const own: { last: string | null } = await earlier()
+    .where((days) =>
+      series === null ? days.whereNull('household_id') : days.where('household_id', series)
+    )
     .max('day as last')
     .first()
-  const earliest = addDays(day, -CATCH_UP_DAYS)
 
-  if (!row.last) return previousDay(day)
-  return row.last > earliest ? row.last : earliest
+  const earliest = addDays(day, -CATCH_UP_DAYS)
+  const last = own.last ?? (await firstDay())
+  return last > earliest ? last : earliest
+
+  /** Without any day yet: yesterday, so that a first run does not remind of the past */
+  async function firstDay() {
+    const yesterday = previousDay(day)
+    if (series === null || !(await earlier().first())) return yesterday
+
+    // A household made while the worker was off has missed days too, but none
+    // from before it was made
+    const { createdAt } = await Household.findOrFail(series, { client })
+    const beforeIt = previousDay(today(createdAt.toJSDate()))
+    return beforeIt < yesterday ? beforeIt : yesterday
+  }
 }

@@ -41,6 +41,9 @@ router
     router.get('notifications', [controllers.Notifications, 'index'])
     router.post('notifications/read', [controllers.Notifications, 'markAllRead'])
     router
+      .post('notifications/:id/open', [controllers.Notifications, 'open'])
+      .where('id', router.matchers.number())
+    router
       .post('notifications/:id/read', [controllers.Notifications, 'markRead'])
       .where('id', router.matchers.number())
 

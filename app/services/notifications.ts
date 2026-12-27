@@ -1,4 +1,6 @@
 import User from '#models/user'
+import Household from '#models/household'
+import HouseholdMember from '#models/household_member'
 import type Notification from '#models/notification'
 import NotificationRecipient from '#models/notification_recipient'
 import { DateTime } from 'luxon'
@@ -6,17 +8,28 @@ import { isId } from '#services/ledger'
 import type { AlertMessage } from '#services/alert_text'
 
 /**
- * Saved limit alerts and reminders, as one person sees them. Everyone who had an
- * account when one was saved has their own "read" state for it.
+ * Saved limit alerts and reminders, as one person sees them, whichever household
+ * they have open. Whoever got one when it was saved has their own "read" state
+ * for it (see "saveAlert" in app/services/alert_delivery.ts).
  */
 
 export const PER_PAGE = 20
 
 type UserRef = { id: number }
 
+/** A notification and one of the people who have it */
+export type Copy = { notification: Notification; userId: number }
+
+export type ListedNotification = {
+  notification: Notification
+  readAt: DateTime | null
+  /** For "alertMessage" */
+  householdName: string | null
+}
+
 export type NotificationList = {
   /** Newest first, with "creator" (who entered the expense, or null) loaded */
-  items: { notification: Notification; readAt: DateTime | null }[]
+  items: ListedNotification[]
   /** "page" is never past "lastPage" */
   pagination: { page: number; lastPage: number; total: number }
 }
@@ -32,9 +45,14 @@ export async function listNotifications(user: UserRef, page = 1): Promise<Notifi
     .orderBy('notificationId', 'desc')
     .offset((current - 1) * PER_PAGE)
     .limit(PER_PAGE)
+  const householdName = await householdNames(rows)
 
   return {
-    items: rows.map(({ notification, readAt }) => ({ notification, readAt })),
+    items: rows.map((row) => ({
+      notification: row.notification,
+      readAt: row.readAt,
+      householdName: householdName(row),
+    })),
     pagination: { page: current, lastPage, total },
   }
 }
@@ -63,17 +81,60 @@ export async function markAllRead(user: UserRef): Promise<void> {
     .update({ readAt: DateTime.now().toJSDate() })
 }
 
-/** Alerts as they are sent out, in the same order */
-export async function alertMessages(alerts: Notification[]): Promise<AlertMessage[]> {
-  const ids = alerts.map(({ createdBy }) => createdBy).filter((id) => id !== null)
-  const users = await User.findMany(ids)
-  const creators = new Map(users.map((user) => [user.id, user]))
+/** A notification this person has. Null for any other, whether or not it exists. */
+export async function findNotification(user: UserRef, id: number): Promise<Notification | null> {
+  if (!isId(id)) return null
 
-  return alerts.map((alert) => alertMessage(alert, creators.get(alert.createdBy ?? 0) ?? null))
+  const row = await NotificationRecipient.query()
+    .where({ userId: user.id, notificationId: id })
+    .preload('notification')
+    .first()
+  return row && row.notification
+}
+
+/** Each notification as that person gets it, in the same order */
+export async function alertMessages(copies: Copy[]): Promise<AlertMessage[]> {
+  const ids = copies.flatMap(({ notification: { createdBy } }) => createdBy ?? [])
+  const users = await User.findMany([...new Set(ids)])
+  const creators = new Map(users.map((user) => [user.id, user]))
+  const householdName = await householdNames(copies)
+
+  return copies.map((copy) =>
+    alertMessage(copy.notification, {
+      creator: creators.get(copy.notification.createdBy ?? 0) ?? null,
+      householdName: householdName(copy),
+    })
+  )
+}
+
+/**
+ * Finds the household to name in a copy: only for a person who belongs to
+ * several now, as anyone else knows which one it is.
+ */
+async function householdNames(copies: Copy[]): Promise<(copy: Copy) => string | null> {
+  const ids = copies.flatMap(({ notification: { householdId } }) => householdId ?? [])
+  if (ids.length === 0) return () => null
+
+  const several = await HouseholdMember.query()
+    .whereIn('userId', [...new Set(copies.map(({ userId }) => userId))])
+    .select('userId')
+    .groupBy('userId')
+    .havingRaw('count(*) > 1')
+  if (several.length === 0) return () => null
+
+  const people = new Set(several.map(({ userId }) => userId))
+  const households = await Household.findMany([...new Set(ids)])
+  const names = new Map(households.map(({ id, name }) => [id, name]))
+
+  return ({ notification, userId }) =>
+    people.has(userId) ? (names.get(notification.householdId ?? 0) ?? null) : null
 }
 
 /** "creator" is who entered the expense. Reminders have none. */
-export function alertMessage(alert: Notification, creator: User | null): AlertMessage {
+export function alertMessage(
+  alert: Notification,
+  { creator, householdName }: { creator: User | null; householdName: string | null }
+): AlertMessage {
   const { id, kind, amount } = alert
 
   // The database makes sure that each kind has its own columns
@@ -81,6 +142,7 @@ export function alertMessage(alert: Notification, creator: User | null): AlertMe
     return {
       kind,
       id,
+      householdName,
       scheduledItemId: alert.scheduledItemId,
       accountId: alert.accountId,
       name: alert.name!,
@@ -93,6 +155,7 @@ export function alertMessage(alert: Notification, creator: User | null): AlertMe
   return {
     kind,
     id,
+    householdName,
     categoryId: alert.categoryId,
     categoryName: alert.categoryName!,
     expenseCategoryName: alert.expenseCategoryName!,

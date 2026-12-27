@@ -338,6 +338,7 @@ test.group('The household middleware', () => {
       'POST /households/:id/open',
       'GET /notifications',
       'POST /notifications/read',
+      'POST /notifications/:id/open',
       'POST /notifications/:id/read',
       'GET /push/key',
       'POST /push/subscription',

@@ -6,6 +6,7 @@ import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import { limitStatuses } from '#services/budgets'
 import { deliverAlerts, saveAlert } from '#services/alert_delivery'
+import { findMemberIds } from '#services/household_members'
 import { spendingOf } from '#services/limit_check_queue'
 import type Notification from '#models/notification'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -89,9 +90,10 @@ async function saveAlerts(
   if (!spending) return []
 
   const { amount, categoryId, month } = spending
-  // The worker has no person, so the household is that of the expense's category
+  // The worker has no person, so the household is that of the expense
+  const { householdId } = entry
   const category = await Category.findOrFail(categoryId, { client })
-  const limits = await limitStatuses(category, categoryId, month, { client })
+  const limits = await limitStatuses({ householdId }, categoryId, month, { client })
   const reached = limits.filter((limit) => limit.reached)
   if (reached.length === 0) return []
 
@@ -100,6 +102,10 @@ async function saveAlerts(
   const before = (limitCategoryId: number) =>
     check.previousMonth === month && previous.includes(limitCategoryId) ? check.previousAmount! : 0
 
+  const audience = {
+    recipients: await findMemberIds({ householdId }, client),
+    expiresAt: check.createdAt.plus({ hours: SEND_WITHIN_HOURS }),
+  }
   const alerts: Notification[] = []
   for (const limit of reached) {
     if (amount <= before(limit.categoryId)) continue
@@ -107,6 +113,7 @@ async function saveAlerts(
     const alert = await saveAlert(
       {
         kind: 'limit',
+        householdId,
         limitCheckId: check.id,
         transactionId: entry.id,
         categoryId: limit.categoryId,
@@ -118,7 +125,7 @@ async function saveAlerts(
         month,
         createdBy: entry.createdBy,
       },
-      check.createdAt.plus({ hours: SEND_WITHIN_HOURS }),
+      audience,
       client
     )
     alerts.push(alert)

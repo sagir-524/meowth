@@ -6,12 +6,22 @@ import { formatTaka } from '#services/money'
  * keep it free of server imports.
  */
 
-/** The live channel that every signed-in screen listens to */
-export const ALERT_CHANNEL = 'alerts'
+/** The live channel of one person, which only they may listen to (start/transmit.ts) */
+export const alertChannel = (userId: number) => `alerts/${userId}`
 
-export type LimitAlert = {
-  kind: 'limit'
+/** What every kind has */
+type Alert = {
   id: number
+  /**
+   * The household it is about, for someone who belongs to several. Null for
+   * anyone else, so the same alert can differ between two people. Always null
+   * for a card, which belongs to a person.
+   */
+  householdName: string | null
+}
+
+export type LimitAlert = Alert & {
+  kind: 'limit'
   /** The category with the limit, or null once it is deleted */
   categoryId: number | null
   categoryName: string
@@ -26,10 +36,9 @@ export type LimitAlert = {
   creatorName: string
 }
 
-export type ReminderAlert = {
+export type ReminderAlert = Alert & {
   /** A scheduled cost, or the bill of a credit card */
   kind: 'cost_due' | 'card_due'
-  id: number
   /** The scheduled cost or the card, or null once it is deleted */
   scheduledItemId: number | null
   accountId: number | null
@@ -43,10 +52,15 @@ export type ReminderAlert = {
   madeOn: string
 }
 
-/** One notification, as it is sent out. All of it is visible to everyone signed in. */
+/** One notification, as one person gets it. They may see all of it. */
 export type AlertMessage = LimitAlert | ReminderAlert
 
 export function alertTitle(alert: AlertMessage): string {
+  const title = titleOf(alert)
+  return alert.householdName === null ? title : `${title} (${alert.householdName})`
+}
+
+function titleOf(alert: AlertMessage): string {
   if (alert.kind === 'limit') {
     const { categoryName, total, limitAmount } = alert
     return total > limitAmount ? `Over the ${categoryName} limit` : `${categoryName} limit reached`

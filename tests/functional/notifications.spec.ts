@@ -4,6 +4,7 @@ import transmit from '@adonisjs/transmit/services/main'
 import type User from '#models/user'
 import Category from '#models/category'
 import Notification from '#models/notification'
+import { alertChannel } from '#services/alert_text'
 import { setMonthLimit } from '#services/budgets'
 import { currentMonth, today } from '#services/dates'
 import { createEntry, deleteEntry } from '#services/ledger'
@@ -104,11 +105,13 @@ test.group('Live channel', (group) => {
   test('every route of it refuses a signed-out request without redirecting', async ({ assert }) => {
     const visit = browser()
     await visit('/login')
+    const person = await createPerson()
+    const channel = alertChannel(person.id)
 
     const answers = [
       await visit('/__transmit/events?uid=nobody'),
-      await visit(SUBSCRIBE, { uid: 'nobody', channel: 'alerts' }),
-      await visit(UNSUBSCRIBE, { uid: 'nobody', channel: 'alerts' }),
+      await visit(SUBSCRIBE, { uid: 'nobody', channel }),
+      await visit(UNSUBSCRIBE, { uid: 'nobody', channel }),
       await visit('/notifications/unread'),
     ]
 
@@ -116,18 +119,19 @@ test.group('Live channel', (group) => {
       answers.map((response) => response.status),
       [401, 401, 401, 401]
     )
-    assert.isTrue(transmit.getSubscribersFor('alerts').length === 0)
+    assert.isTrue(transmit.getSubscribersFor(channel).length === 0)
   })
 
   test('its POST routes need the CSRF token', async ({ assert }) => {
-    const { visit } = await signedIn()
+    const { visit, user } = await signedIn()
+    const channel = alertChannel(user.id)
     const stream = await openStream(visit, 'csrf')
     visit.cookies.delete('XSRF-TOKEN')
 
-    const response = await visit(SUBSCRIBE, { uid: 'csrf', channel: 'alerts' })
+    const response = await visit(SUBSCRIBE, { uid: 'csrf', channel })
 
     assert.notEqual(response.status, 204)
-    assert.notInclude(transmit.getSubscribersFor('alerts'), 'csrf')
+    assert.notInclude(transmit.getSubscribersFor(channel), 'csrf')
     await stream.close()
   })
 
@@ -138,7 +142,8 @@ test.group('Live channel', (group) => {
     const { food, groceries, cash } = await limits()
     const stream = await openStream(visit, 'screen')
     assert.equal(stream.response.headers.get('content-type'), 'text/event-stream')
-    assert.equal(await statusOf(visit(SUBSCRIBE, { uid: 'screen', channel: 'alerts' })), 204)
+    const channel = alertChannel(user.id)
+    assert.equal(await statusOf(visit(SUBSCRIBE, { uid: 'screen', channel })), 204)
 
     await spend(user, 120_00, groceries, cash.id)
 
@@ -146,6 +151,7 @@ test.group('Live channel', (group) => {
     const [first, second] = await Notification.query().orderBy('id')
     const shared = {
       kind: 'limit',
+      householdName: null,
       expenseCategoryName: 'Groceries',
       amount: 120_00,
       total: 120_00,
@@ -153,7 +159,7 @@ test.group('Live channel', (group) => {
       creatorName: 'Ledger',
     }
     assert.deepEqual(message, {
-      channel: 'alerts',
+      channel,
       payload: {
         alerts: [
           {
@@ -179,11 +185,16 @@ test.group('Live channel', (group) => {
   test('a signed-in screen receives the reminders of a day, and lists them', async ({ assert }) => {
     const { visit, user } = await signedIn()
     const bank = await createAccount()
-    const visa = await createAccount({ ...cardFields, name: 'Visa', openingBalance: -50_00 })
+    const visa = await createAccount({
+      ...cardFields,
+      name: 'Visa',
+      openingBalance: -50_00,
+      userId: user.id,
+    })
     const housing = await createCategory()
     const item = await addItem({ person: user, bank, housing }, { nextDueOn: '2026-03-31' })
     const stream = await openStream(visit, 'reminded')
-    await visit(SUBSCRIBE, { uid: 'reminded', channel: 'alerts' })
+    await visit(SUBSCRIBE, { uid: 'reminded', channel: alertChannel(user.id) })
 
     // 08:00 in Dhaka
     await runReminders(new Date('2026-03-31T02:00:00Z'))
@@ -222,14 +233,15 @@ test.group('Live channel', (group) => {
     const other = await signedIn()
     const stream = await openStream(visit, 'reset')
     const kept = await openStream(other.visit, 'kept')
-    await other.visit(SUBSCRIBE, { uid: 'kept', channel: 'alerts' })
+    const channel = alertChannel(other.user.id)
+    await other.visit(SUBSCRIBE, { uid: 'kept', channel })
 
     await resetPassword(user, { password: 'another-one', passwordConfirmation: 'another-one' })
     await closeOutdatedStreams()
 
     assert.isNull(await stream.next())
-    transmit.broadcast('alerts', { still: 'here' })
-    assert.deepEqual(await kept.next(), { channel: 'alerts', payload: { still: 'here' } })
+    transmit.broadcast(channel, { still: 'here' })
+    assert.deepEqual(await kept.next(), { channel, payload: { still: 'here' } })
     await kept.close()
   })
 
@@ -247,11 +259,11 @@ test.group('Live channel', (group) => {
   })
 
   test('its requests leave a waiting flash message for the page', async ({ assert }) => {
-    const { visit } = await signedIn()
+    const { visit, user } = await signedIn()
     await visit('/notifications/read', {})
 
     const stream = await openStream(visit, 'flash')
-    await visit(SUBSCRIBE, { uid: 'flash', channel: 'alerts' })
+    await visit(SUBSCRIBE, { uid: 'flash', channel: alertChannel(user.id) })
     await visit('/notifications/unread')
 
     const page = await inertiaPage(visit, '/notifications')

@@ -262,6 +262,7 @@ test.group('Scheduled', (group) => {
       .table('notifications')
       .insert({
         kind: 'cost_due',
+        household_id: item.householdId,
         scheduled_item_id: item.id,
         name: 'Rent',
         amount: 15_000,

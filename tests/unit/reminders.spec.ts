@@ -2,33 +2,59 @@ import Notification from '#models/notification'
 import NotificationRecipient from '#models/notification_recipient'
 import PushDelivery from '#models/push_delivery'
 import User from '#models/user'
+import Household from '#models/household'
 import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
+import { DateTime } from 'luxon'
+import emitter from '@adonisjs/core/services/emitter'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { alertTitle } from '#services/alert_text'
 import { addDays, endOfDay, today } from '#services/dates'
 import { createEntry } from '#services/ledger'
-import { alertMessages } from '#services/notifications'
+import { alertMessage } from '#services/notifications'
 import { pushesSettled, sweepPushes } from '#services/push_delivery'
 import { periods, runReminders } from '#services/reminders'
 import { markPaid } from '#services/scheduled_items'
-import { cardFields, createAccount, createPerson, waitForLocks } from '#tests/helpers/ledger'
+import {
+  cardFields,
+  createAccount,
+  createCategory,
+  createPerson,
+  waitForLocks,
+} from '#tests/helpers/ledger'
 import { fakePushService } from '#tests/helpers/push'
 import { addItem, household, payment, removeAll, type Home } from '#tests/helpers/scheduled'
-import { memberFor } from '#tests/helpers/households'
+import { createOtherHousehold, enter, memberFor } from '#tests/helpers/households'
 
 /** A moment in Bangladesh */
 const at = (day: string, time = '08:00:00') => new Date(`${day}T${time}+06:00`)
 
 /** The titles of the reminders made then */
 async function remind(day: string, time?: string) {
-  const messages = await alertMessages(await runReminders(at(day, time)))
-  return messages.map(alertTitle)
+  const reminders = await runReminders(at(day, time))
+  return reminders.map((reminder) =>
+    alertTitle(alertMessage(reminder, { creator: null, householdName: null }))
+  )
 }
 
-/** As if the reminders of that day were made */
-const markDone = (day: string) => db.table('reminder_days').insert({ day, created_at: new Date() })
+/** As if the reminders of that day were made, for each household there is and for the cards */
+async function markDone(day: string) {
+  const households = await Household.all()
+  await db.table('reminder_days').multiInsert(
+    [...households.map(({ id }) => id), null].map((id) => ({
+      household_id: id,
+      day,
+      created_at: new Date(),
+    }))
+  )
+}
+
+/** The series that have this day: households, and null for the cards */
+async function doneOn(day: string) {
+  const rows = await db.from('reminder_days').where({ day }).orderBy('household_id')
+  return rows.map((row) => row.household_id as number | null)
+}
 
 test.group('Reminder periods', () => {
   test('on {day} after {last}')
@@ -232,11 +258,181 @@ test.group('Reminders', (group) => {
       create trigger fail_on_second before insert on notifications
         for each row execute function fail_on_second();
     `)
-    await assert.rejects(() => runReminders(at('2026-03-31')), /halfway/)
+    assert.deepEqual(await remind('2026-03-31'), [])
     assert.lengthOf(await Notification.all(), 0)
+    assert.deepEqual(await doneOn('2026-03-31'), [null])
 
     await db.rawQuery('drop trigger fail_on_second on notifications')
     assert.deepEqual(await remind('2026-03-31'), ['First due today', 'Second due today'])
+  })
+})
+
+test.group('Reminders of several households', (group) => {
+  let home: Home
+  let office: Home
+
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(async () => {
+    home = await household()
+    const { household: other, owner } = await createOtherHousehold('Office')
+    office = {
+      person: owner,
+      bank: await createAccount({ userId: owner.id }),
+      housing: await createCategory({ householdId: other.id }),
+    }
+  })
+
+  /** Makes saving a reminder with this name fail, until "repair" */
+  async function failOn(name: string) {
+    await db.rawQuery(`
+      create function fail_on_name() returns trigger language plpgsql as $$
+      begin
+        if new.name = '${name}' then raise exception 'halfway'; end if;
+        return new;
+      end $$;
+      create trigger fail_on_name before insert on notifications
+        for each row execute function fail_on_name();
+    `)
+    return () => db.rawQuery('drop trigger fail_on_name on notifications')
+  }
+
+  const ids = () => [home, office].map(({ person }) => person.currentHouseholdId!)
+
+  test('one that fails stops neither the others nor the cards', async ({ assert }) => {
+    const [homeId, officeId] = ids()
+    await markDone('2026-03-28')
+    await addItem(home, { name: 'Broken', nextDueOn: '2026-03-31' })
+    await addItem(office, { name: 'Office rent', nextDueOn: '2026-03-31' })
+    await createAccount({ ...cardFields, name: 'Visa', openingBalance: -5_000 })
+    const repair = await failOn('Broken')
+
+    assert.deepEqual(await remind('2026-03-31'), [
+      'Office rent due today',
+      'Visa card payment due today',
+    ])
+    assert.deepEqual(await doneOn('2026-03-31'), [officeId, null])
+    assert.deepEqual(await remind('2026-03-31', '08:01:00'), [])
+
+    // Still broken the next day. Only the one that failed makes up for both.
+    assert.deepEqual(await remind('2026-04-01'), [])
+    await repair()
+    assert.deepEqual(await remind('2026-04-01', '08:01:00'), ['Broken was due on 31 Mar'])
+    assert.deepEqual(await doneOn('2026-04-01'), [homeId, officeId, null])
+    assert.deepEqual(await doneOn('2026-03-31'), [officeId, null])
+  })
+
+  test('cards that fail are made up for without repeating the costs', async ({ assert }) => {
+    await addItem(home, { nextDueOn: '2026-03-31' })
+    await createAccount({ ...cardFields, name: 'Visa', openingBalance: -5_000 })
+    const repair = await failOn('Visa')
+
+    assert.deepEqual(await remind('2026-03-31'), ['Rent due today'])
+    assert.deepEqual(await doneOn('2026-03-31'), ids())
+    await repair()
+    assert.deepEqual(await remind('2026-03-31', '08:01:00'), ['Visa card payment due today'])
+  })
+
+  test('each makes up for its own missed days', async ({ assert }) => {
+    const [homeId, officeId] = ids()
+    const done = (id: number, day: string) =>
+      db.table('reminder_days').insert({ household_id: id, day, created_at: new Date() })
+    await done(homeId, '2026-03-05')
+    await done(officeId, '2026-03-08')
+    for (const place of [home, office]) {
+      for (const day of ['05', '07', '08', '09']) {
+        await addItem(place, { name: `${place.person.id}: ${day}`, nextDueOn: `2026-03-${day}` })
+      }
+    }
+
+    assert.deepEqual(await remind('2026-03-09'), [
+      `${home.person.id}: 07 was due on 7 Mar`,
+      `${home.person.id}: 08 was due on 8 Mar`,
+      `${home.person.id}: 09 due today`,
+      `${office.person.id}: 09 due today`,
+    ])
+  })
+
+  test('a new one is not reminded of the past', async ({ assert }) => {
+    // The others have a pause behind them, which the new one was not in
+    await markDone('2026-03-01')
+    const { household: added, owner } = await createOtherHousehold('New')
+    const createdAt = DateTime.fromISO('2026-03-10T15:00:00+06:00')
+    await added.merge({ createdAt }).save()
+    const place = {
+      person: owner,
+      bank: await createAccount({ userId: owner.id }),
+      housing: await createCategory({ householdId: added.id }),
+    }
+    for (const day of ['08', '09', '10', '12', '13']) {
+      await addItem(place, { name: `Due ${day}`, nextDueOn: `2026-03-${day}` })
+    }
+
+    assert.deepEqual(await remind('2026-03-10', '15:01:00'), [
+      'Due 10 due today',
+      'Due 13 due in 3 days',
+    ])
+  })
+
+  test('one made during a pause is reminded of what came after that', async ({ assert }) => {
+    await markDone('2026-03-01')
+    const { household: added, owner } = await createOtherHousehold('New')
+    await added.merge({ createdAt: DateTime.fromISO('2026-03-08T15:00:00+06:00') }).save()
+    const place = {
+      person: owner,
+      bank: await createAccount({ userId: owner.id }),
+      housing: await createCategory({ householdId: added.id }),
+    }
+    for (const day of ['07', '08', '09']) {
+      await addItem(place, { name: `Due ${day}`, nextDueOn: `2026-03-${day}` })
+    }
+
+    assert.deepEqual(await remind('2026-03-10'), [
+      'Due 08 was due on 8 Mar',
+      'Due 09 was due on 9 Mar',
+    ])
+  })
+
+  test('a card whose owner is in two gives one reminder, to them alone', async ({ assert }) => {
+    await createPerson()
+    await enter(office.person, await Household.findOrFail(home.person.currentHouseholdId))
+    const { id } = await createAccount({
+      ...cardFields,
+      name: 'Visa',
+      openingBalance: -5_000,
+      userId: office.person.id,
+    })
+
+    assert.deepEqual(await remind('2026-03-31'), ['Visa card payment due today'])
+
+    const reminder = await Notification.firstOrFail()
+    assert.deepEqual([reminder.accountId, reminder.householdId], [id, null])
+    const recipients = await NotificationRecipient.all()
+    assert.deepEqual(
+      recipients.map(({ userId }) => userId),
+      [office.person.id]
+    )
+  })
+
+  test('when all is done, a run is one query', async ({ assert, cleanup }) => {
+    await remind('2026-03-31')
+    const queries: string[] = []
+    cleanup(emitter.on('db:query', ({ sql }) => void queries.push(sql)))
+    // Reports queries only when asked to
+    const connection = db.connection()
+    connection.debug = true
+    cleanup(() => {
+      connection.debug = false
+    })
+
+    await runReminders(at('2026-03-31', '09:00:00'))
+
+    assert.lengthOf(queries, 1)
+  })
+
+  test('a worker that is stopping starts no other', async ({ assert }) => {
+    await addItem(home, { nextDueOn: '2026-03-31' })
+    assert.lengthOf(await runReminders(at('2026-03-31'), AbortSignal.abort()), 0)
+    assert.deepEqual(await doneOn('2026-03-31'), [])
   })
 })
 
@@ -312,7 +508,12 @@ test.group('Reminders, at the same time', (group) => {
     const recipients = await NotificationRecipient.all()
     const people = await User.all()
     assert.lengthOf(recipients, people.length)
-    assert.lengthOf(await db.from('reminder_days'), 1)
+    // Once for the household, and once for the cards
+    const days = await db.from('reminder_days').orderBy('household_id')
+    assert.deepEqual(
+      days.map((row) => row.household_id),
+      [home.person.currentHouseholdId, null]
+    )
   }
 
   test('two workers make them once', async ({ assert }) => {

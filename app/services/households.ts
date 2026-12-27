@@ -26,9 +26,6 @@ export type HouseholdRef = Pick<Member, 'householdId'>
 /** For what belongs to the person, whichever household is open */
 export type PersonRef = Pick<Member, 'id'>
 
-/** For reads that the worker also does over every household. Screens always name one. */
-export type HouseholdScope = HouseholdRef | 'all'
-
 export type HouseholdField = 'household'
 
 /** Thrown for input that breaks a business rule. The message can be shown to people. */

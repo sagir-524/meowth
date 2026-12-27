@@ -92,6 +92,7 @@ test.group('Scheduled tables', (group) => {
     const card = await createAccount(cardFields)
     const limit = {
       kind: 'limit',
+      householdId: item.householdId,
       amount: 1,
       categoryName: 'Food',
       expenseCategoryName: 'Food',
@@ -101,7 +102,12 @@ test.group('Scheduled tables', (group) => {
       createdBy: home.person.id,
     } as const
     const reminder = { amount: 1, name: 'Rent', dueOn: '2026-03-31', madeOn: '2026-03-28' }
-    const cost = { ...reminder, kind: 'cost_due', scheduledItemId: item.id } as const
+    const cost = {
+      ...reminder,
+      kind: 'cost_due',
+      householdId: item.householdId,
+      scheduledItemId: item.id,
+    } as const
     const bill = { ...reminder, kind: 'card_due', accountId: card.id } as const
     for (const columns of [limit, cost, bill]) await Notification.create(columns)
 
@@ -117,8 +123,10 @@ test.group('Scheduled tables', (group) => {
           'createdBy',
         ] as const
       ).map((column) => ({ ...limit, [column]: null })),
+      { ...limit, householdId: null },
       { ...limit, name: 'Rent' },
       { ...limit, scheduledItemId: item.id },
+      { ...cost, householdId: null },
       { ...cost, name: null },
       { ...cost, dueOn: null },
       { ...cost, madeOn: null },
@@ -127,6 +135,7 @@ test.group('Scheduled tables', (group) => {
       { ...cost, createdBy: home.person.id },
       { ...cost, categoryId: home.housing.id },
       { ...bill, scheduledItemId: item.id },
+      { ...bill, householdId: item.householdId },
       { ...bill, dueOn: null },
       { ...bill, month: '2026-03' },
     ]

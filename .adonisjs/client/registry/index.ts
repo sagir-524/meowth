@@ -68,6 +68,12 @@ const routes = {
     tokens: [[0,"notifications"],[0,"read"]],
     types: placeholder as Registry['notifications.mark_all_read']['types'],
   },
+  'notifications.open': {
+    methods: ["POST"],
+    pattern: '/notifications/:id/open',
+    tokens: [[0,"notifications"],[1,"id"],[0,"open"]],
+    types: placeholder as Registry['notifications.open']['types'],
+  },
   'notifications.mark_read': {
     methods: ["POST"],
     pattern: '/notifications/:id/read',

@@ -28,6 +28,10 @@ const COSTS = 'database/migrations/1798502400006_add_household_to_scheduled_item
 /** Where savings targets got a person */
 const TARGETS = 'database/migrations/1798502400008_add_user_to_savings_targets'
 
+/** Where alerts got a household, and the days of reminders next */
+const ALERTS = 'database/migrations/1798502400009_add_household_to_notifications'
+const DAYS = 'database/migrations/1798502400010_add_household_to_reminder_days'
+
 test.group('Households migration', (group) => {
   group.each.timeout(30_000)
 
@@ -721,5 +725,239 @@ test.group('Households migration', (group) => {
     await migrate('up')
 
     assert.lengthOf(await rows('savings_targets'), 0)
+  })
+
+  /** Tables without "updated_at", and some without "created_at" */
+  const add = async (table: string, fields: Record<string, unknown>) => {
+    const [row] = await db.connection(SCHEMA).table(table).insert(fields).returning('id')
+    return row.id as number
+  }
+
+  const join = (household: number, user: number) =>
+    add('household_members', { household_id: household, user_id: user, created_at: new Date() })
+
+  const limitAlert = (user: number, fields: Record<string, unknown> = {}) =>
+    add('notifications', {
+      kind: 'limit',
+      category_name: 'Food',
+      expense_category_name: 'Food',
+      amount: 1,
+      total: 1,
+      limit_amount: 1,
+      month: '2026-01',
+      created_by: user,
+      created_at: new Date(),
+      ...fields,
+    })
+
+  const reminder = (kind: 'cost_due' | 'card_due', fields: Record<string, unknown> = {}) =>
+    add('notifications', {
+      kind,
+      name: 'Rent',
+      amount: 1,
+      due_on: '2026-01-31',
+      made_on: '2026-01-31',
+      created_at: new Date(),
+      ...fields,
+    })
+
+  /** Gives alerts to people as it was until now, with push on for each: to everyone */
+  async function giveToAll(alerts: number[], users: number[]) {
+    for (const user of users) {
+      const device = await add('push_subscriptions', {
+        user_id: user,
+        endpoint: `https://push.example.com/${user}`,
+        p256dh: 'key',
+        auth: 'secret',
+        created_at: new Date(),
+      })
+      for (const alert of alerts) {
+        await add('notification_recipients', { notification_id: alert, user_id: user })
+        await add('push_deliveries', {
+          notification_id: alert,
+          push_subscription_id: device,
+          next_attempt_at: new Date(),
+          expires_at: new Date(),
+        })
+      }
+    }
+  }
+
+  /** [alert, person] of what is saved, and of what is yet to be sent */
+  async function whoHas() {
+    const connection = db.connection(SCHEMA)
+    const recipients = await rows('notification_recipients')
+    const deliveries = await connection
+      .from('push_deliveries')
+      .join('push_subscriptions', 'push_subscriptions.id', 'push_subscription_id')
+      .select('notification_id', 'user_id')
+    const pairs = (found: { notification_id: number; user_id: number }[]) =>
+      found
+        .map((row) => [row.notification_id, row.user_id])
+        .sort(([a, b], [c, d]) => a - c || b - d)
+
+    return { saved: pairs(recipients), pushes: pairs(deliveries) }
+  }
+
+  test('gives alerts to their household, and only its members keep them', async ({ assert }) => {
+    await migrate('up')
+    const [home, office] = await twoHouseholds()
+    await rollBackFrom(ALERTS)
+    const connection = db.connection(SCHEMA)
+    // Someone in both, and someone without a household
+    const both = await addUser('both@example.com')
+    for (const household of [home.household, office.household]) await join(household, both)
+    const nobody = await addUser('nobody@example.com')
+    const [homeEntry, officeEntry] = await rows('transactions')
+    const [, officeFood] = await rows('categories')
+    const item = await plan(officeFood.id, office.user, { household_id: office.household })
+    const card = await insert('accounts', {
+      name: 'Visa',
+      type: 'card',
+      user_id: office.user,
+      credit_limit: 1,
+      statement_day: 1,
+      due_day: 2,
+    })
+    const byEntry = await limitAlert(home.user, { transaction_id: homeEntry.id })
+    const byCategory = await limitAlert(office.user, { category_id: officeFood.id })
+    const byBoth = await limitAlert(office.user, {
+      transaction_id: officeEntry.id,
+      category_id: officeFood.id,
+    })
+    const byCost = await reminder('cost_due', { scheduled_item_id: item })
+    const byCard = await reminder('card_due', { account_id: card })
+    // Nobody can tell whose these are
+    const lost = [
+      await limitAlert(home.user),
+      await reminder('cost_due'),
+      await reminder('card_due'),
+    ]
+    const kept = [byEntry, byCategory, byBoth, byCost, byCard]
+    await giveToAll([...kept, ...lost], [home.user, office.user, both, nobody])
+    const before = await rows('notifications')
+
+    await migrate('up')
+
+    const alerts = await rows('notifications')
+    assert.deepEqual(
+      alerts.map((row) => [row.id, row.household_id]),
+      [
+        [byEntry, home.household],
+        [byCategory, office.household],
+        [byBoth, office.household],
+        [byCost, office.household],
+        [byCard, null],
+      ]
+    )
+    const expected = [
+      [byEntry, home.user],
+      [byEntry, both],
+      [byCategory, office.user],
+      [byCategory, both],
+      [byBoth, office.user],
+      [byBoth, both],
+      [byCost, office.user],
+      [byCost, both],
+      // Its owner alone
+      [byCard, office.user],
+    ]
+    assert.deepEqual(await whoHas(), { saved: expected, pushes: expected })
+
+    // Back: whoever has one keeps it, and nobody else gets it again
+    await rollBackFrom(ALERTS)
+    assert.deepEqual(
+      await rows('notifications'),
+      before.filter(({ id }) => kept.includes(id))
+    )
+    assert.deepEqual(await whoHas(), { saved: expected, pushes: expected })
+    // With the old rules: any category will do, and deleting it clears the link
+    await connection
+      .from('notifications')
+      .where('id', byEntry)
+      .update({ category_id: officeFood.id })
+    await connection.from('scheduled_items').where('id', item).delete()
+    const [cleared] = await connection.from('notifications').where('id', byCost)
+    assert.isNull(cleared.scheduled_item_id)
+  })
+
+  test('gives alerts without any link to the only household', async ({ assert }) => {
+    await migrate('up')
+    await rollBackFrom(ALERTS)
+    const [first, second, other] = [
+      await addUser('first@example.com'),
+      await addUser('second@example.com'),
+      await addUser('other@example.com'),
+    ]
+    const home = await insert('households', { name: 'Home', owner_id: first })
+    await join(home, first)
+    await join(home, second)
+    const alerts = [await limitAlert(first), await reminder('cost_due')]
+    // Without its card, even one household does not say whose it was
+    await reminder('card_due')
+    await giveToAll(alerts, [first, second, other])
+
+    await migrate('up')
+
+    const found = await rows('notifications')
+    assert.deepEqual(
+      found.map((row) => [row.id, row.household_id]),
+      alerts.map((id) => [id, home])
+    )
+    const { saved } = await whoHas()
+    assert.deepEqual(
+      saved,
+      alerts.flatMap((id) => [
+        [id, first],
+        [id, second],
+      ])
+    )
+  })
+
+  test('carries the days of reminders over to every household and the cards', async ({
+    assert,
+  }) => {
+    await migrate('up')
+    await rollBackFrom(DAYS)
+    const user = await addUser('first@example.com')
+    const home = await insert('households', { name: 'Home', owner_id: user })
+    const office = await insert('households', { name: 'Office', owner_id: user })
+    const createdAt = new Date('2026-03-02T02:00:00Z')
+    for (const day of ['2026-03-01', '2026-03-02']) {
+      await add('reminder_days', { day, created_at: createdAt })
+    }
+    const days = async () => {
+      const found = await db
+        .connection(SCHEMA)
+        .from('reminder_days')
+        .orderBy(['day', 'household_id'] as never)
+      return found.map((row) => [row.day, row.household_id])
+    }
+
+    await migrate('up')
+
+    assert.deepEqual(await days(), [
+      ['2026-03-01', home],
+      ['2026-03-01', office],
+      ['2026-03-01', null],
+      ['2026-03-02', home],
+      ['2026-03-02', office],
+      ['2026-03-02', null],
+    ])
+    const again = add('reminder_days', { day: '2026-03-02', created_at: createdAt })
+    await assert.rejects(() => again, /reminder_days_household_id_day_unique/)
+
+    // One household had its reminders of the 3rd, and neither the other nor the cards
+    await add('reminder_days', { household_id: office, day: '2026-03-03', created_at: createdAt })
+    await rollBackFrom(DAYS)
+    const before = await rows('reminder_days')
+    assert.deepEqual(before.map(({ day }) => day).sort(), [
+      '2026-03-01',
+      '2026-03-02',
+      '2026-03-03',
+    ])
+    assert.notProperty(before[0], 'household_id')
+    await migrate('up')
+    assert.lengthOf(await days(), 9)
   })
 })

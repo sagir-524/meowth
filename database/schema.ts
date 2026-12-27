@@ -208,7 +208,7 @@ export class NotificationRecipientSchema extends BaseModel {
 }
 
 export class NotificationSchema extends BaseModel {
-  static $columns = ['accountId', 'amount', 'categoryId', 'categoryName', 'createdAt', 'createdBy', 'dueOn', 'expenseCategoryName', 'id', 'kind', 'limitAmount', 'limitCheckId', 'madeOn', 'month', 'name', 'scheduledItemId', 'total', 'transactionId'] as const
+  static $columns = ['accountId', 'amount', 'categoryId', 'categoryName', 'createdAt', 'createdBy', 'dueOn', 'expenseCategoryName', 'householdId', 'id', 'kind', 'limitAmount', 'limitCheckId', 'madeOn', 'month', 'name', 'scheduledItemId', 'total', 'transactionId'] as const
   $columns = NotificationSchema.$columns
   @column()
   declare accountId: number | null
@@ -226,6 +226,8 @@ export class NotificationSchema extends BaseModel {
   declare dueOn: string | null
   @column()
   declare expenseCategoryName: string | null
+  @column()
+  declare householdId: number | null
   @column({ isPrimary: true })
   declare id: number
   @column()
@@ -302,12 +304,14 @@ export class RememberMeTokenSchema extends BaseModel {
 }
 
 export class ReminderDaySchema extends BaseModel {
-  static $columns = ['createdAt', 'day', 'id'] as const
+  static $columns = ['createdAt', 'day', 'householdId', 'id'] as const
   $columns = ReminderDaySchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column()
   declare day: string
+  @column()
+  declare householdId: number | null
   @column({ isPrimary: true })
   declare id: number
 }

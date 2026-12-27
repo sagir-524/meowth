@@ -4,6 +4,7 @@ import { alertBody, alertTitle, type LimitAlert, type ReminderAlert } from '#ser
 const alert: LimitAlert = {
   kind: 'limit',
   id: 1,
+  householdName: null,
   categoryId: 1,
   categoryName: 'Food',
   expenseCategoryName: 'Groceries',
@@ -17,6 +18,7 @@ const alert: LimitAlert = {
 const reminder: ReminderAlert = {
   kind: 'cost_due',
   id: 2,
+  householdName: null,
   scheduledItemId: 1,
   accountId: null,
   name: 'Rent',
@@ -59,6 +61,18 @@ test.group('Alert text', () => {
         `Visa card payment ${title}`
       )
     })
+
+  test('a household is named in the title, and only there', ({ assert }) => {
+    for (const [about, title] of [
+      [alert, 'Over the Food limit (Home)'],
+      [{ ...alert, total: 10_000_00 }, 'Food limit reached (Home)'],
+      [reminder, 'Rent due in 3 days (Home)'],
+    ] as const) {
+      const named = { ...about, householdName: 'Home' }
+      assert.equal(alertTitle(named), title)
+      assert.equal(alertBody(named), alertBody(about))
+    }
+  })
 
   test('a reminder says how much and by when', ({ assert }) => {
     assert.equal(

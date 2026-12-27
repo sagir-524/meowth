@@ -11,7 +11,7 @@ import { toast } from 'vue-sonner'
 import { urlFor } from '~/client'
 // Written to run in the browser too, like the money service
 // eslint-disable-next-line @adonisjs/no-backend-import-in-frontend
-import { ALERT_CHANNEL, alertBody, alertTitle, type AlertMessage } from '#services/alert_text'
+import { alertBody, alertChannel, alertTitle, type AlertMessage } from '#services/alert_text'
 
 export { alertBody, alertTitle, type AlertMessage } from '#services/alert_text'
 
@@ -34,11 +34,19 @@ export function useLiveAlerts() {
   )
 
   let cleanUp = () => {}
-  onMounted(() => (cleanUp = listen()))
+  const start = () => {
+    cleanUp()
+    const id = page.props.user?.id
+    cleanUp = id ? listen(id) : () => {}
+  }
+  onMounted(start)
   onUnmounted(() => cleanUp())
+  // Someone else may have signed in from another tab
+  watch(() => page.props.user?.id, start)
 }
 
-function listen() {
+/** To the alerts of this person, who has to be the one signed in */
+function listen(userId: number) {
   let transmit: Transmit | undefined
   let source: EventSource | undefined
   let retry: number | undefined
@@ -113,7 +121,7 @@ function listen() {
       onSubscribeFailed: retryThis,
     })
 
-    const subscription = client.subscription(ALERT_CHANNEL)
+    const subscription = client.subscription(alertChannel(userId))
     subscription.onMessage<{ alerts: AlertMessage[] }>(({ alerts }) => {
       lastAlert = Date.now()
       alertsReceived.value++
@@ -179,7 +187,7 @@ function listen() {
     window.removeEventListener('online', wake)
     window.clearInterval(timer)
     disconnect()
-    // Nothing about the household stays on the login screen
+    // Nothing about their households stays on the login screen
     shown.forEach((id) => toast.dismiss(id))
   }
 }

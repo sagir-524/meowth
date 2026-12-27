@@ -45,7 +45,7 @@ export default class Worker extends QueueWork {
         logger.error({ err: error }, 'Could not look for unfinished limit checks')
       }
       try {
-        if (!signal.aborted) await runReminders()
+        if (!signal.aborted) await runReminders(new Date(), signal)
       } catch (error) {
         logger.error({ err: error }, "Could not make today's reminders. Trying again in a minute")
       }

@@ -1,7 +1,8 @@
 import Notification from '#models/notification'
+import NotificationRecipient from '#models/notification_recipient'
 import logger from '@adonisjs/core/services/logger'
 import transmit from '@adonisjs/transmit/services/main'
-import { ALERT_CHANNEL, type AlertMessage } from '#services/alert_text'
+import { alertChannel, type AlertMessage } from '#services/alert_text'
 import { alertMessages } from '#services/notifications'
 import { queuePushes, startPushes } from '#services/push_delivery'
 import type { DateTime } from 'luxon'
@@ -9,26 +10,25 @@ import type { ModelAttributes } from '@adonisjs/lucid/types/model'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /** Each way out of the app. Web push finds the alerts in "push_deliveries" by itself. */
-const CHANNELS: ((alerts: AlertMessage[]) => void | Promise<void>)[] = [
-  sendToOpenScreens,
-  startPushes,
-]
+const CHANNELS: ((alerts: Notification[]) => Promise<void>)[] = [sendToOpenScreens, startPushes]
 
 /**
- * Saves a limit alert or a reminder for everyone, with the web push that is to
- * be sent before "expiresAt". Hand it to "deliverAlerts" after the commit.
+ * Saves an alert for exactly these people, with the web push to their devices
+ * that is to be sent before "expiresAt". Hand it to "deliverAlerts" after the
+ * commit.
  */
 export async function saveAlert(
   columns: Partial<ModelAttributes<Notification>>,
-  expiresAt: DateTime,
+  { recipients, expiresAt }: { recipients: number[]; expiresAt: DateTime },
   client: TransactionClientContract
 ): Promise<Notification> {
   const alert = await Notification.create(columns, { client })
   // Columns that were left out are undefined until it is read back
   await alert.refresh()
   await client.rawQuery(
-    'insert into notification_recipients (notification_id, user_id) select ?, id from users',
-    [alert.id]
+    `insert into notification_recipients (notification_id, user_id)
+     select ?, id from users where id = any(?)`,
+    [alert.id, recipients]
   )
   await queuePushes(alert, expiresAt, client)
 
@@ -36,12 +36,12 @@ export async function saveAlert(
 }
 
 /**
- * Where limit alerts and reminders leave the worker for people's devices.
+ * Where alerts leave for the devices of the people they were saved for.
  *
- * Called in the worker process, once per checked expense or day of reminders,
- * right after "saveAlert" is committed. It never throws, and is not called again
- * if it fails or the worker stops halfway: trying again would not help, as the
- * alerts are saved. People still find them in the app, and the worker's sweep
+ * Called once per checked expense or run of reminders, right after "saveAlert"
+ * is committed, in the worker or the web server. It never throws, and is not
+ * called again if it fails or the process stops halfway: trying again would not
+ * help, as the alerts are saved. People still find them in the app, and the worker's sweep
  * sends the web push that is left. One channel, or one device, must not stop
  * the others.
  */
@@ -53,23 +53,33 @@ export async function deliverAlerts(alerts: Notification[]): Promise<void> {
       'Could not send alerts'
     )
 
-  try {
-    const messages = await alertMessages(alerts)
-
-    const results = await Promise.allSettled(CHANNELS.map(async (send) => send(messages)))
-    for (const result of results) {
-      if (result.status === 'rejected') failed(result.reason)
-    }
-  } catch (error) {
-    failed(error)
+  const results = await Promise.allSettled(CHANNELS.map((send) => send(alerts)))
+  for (const result of results) {
+    if (result.status === 'rejected') failed(result.reason)
   }
 }
 
 /**
- * One message for all the alerts of an expense or a day. The web server passes
- * it on to its open streams; this process has none. Publishing does not wait
- * for Redis.
+ * One message for each person, on their own channel, with all of these alerts
+ * that are theirs. It reaches the streams of this process, and through Redis
+ * those of the others, once each. Publishing does not wait for Redis.
  */
-function sendToOpenScreens(alerts: AlertMessage[]) {
-  transmit.broadcast(ALERT_CHANNEL, { alerts })
+async function sendToOpenScreens(alerts: Notification[]) {
+  const saved = new Map(alerts.map((alert) => [alert.id, alert]))
+  const recipients = await NotificationRecipient.query()
+    .whereIn('notificationId', [...saved.keys()])
+    .orderBy(['userId', 'notificationId'])
+  const copies = recipients.map(({ notificationId, userId }) => ({
+    notification: saved.get(notificationId)!,
+    userId,
+  }))
+  const messages = await alertMessages(copies)
+
+  const byPerson = new Map<number, AlertMessage[]>()
+  copies.forEach(({ userId }, index) => {
+    byPerson.set(userId, [...(byPerson.get(userId) ?? []), messages[index]])
+  })
+  for (const [userId, theirs] of byPerson) {
+    transmit.broadcast(alertChannel(userId), { alerts: theirs })
+  }
 }

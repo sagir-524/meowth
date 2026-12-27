@@ -1,5 +1,6 @@
 import PushDelivery from '#models/push_delivery'
 import PushSubscription from '#models/push_subscription'
+import NotificationRecipient from '#models/notification_recipient'
 import { DateTime } from 'luxon'
 import { generateRequestDetails } from 'web-push'
 import db from '@adonisjs/lucid/services/db'
@@ -43,8 +44,9 @@ type Push = { title: string; body: string; tag: string }
 const sending = new Set<Promise<void>>()
 
 /**
- * Call it in the transaction that saves the alert. From "expiresAt" on it would
- * look like news, so it is no longer sent.
+ * For the devices of the alert's recipients. Call it in the transaction that
+ * saves both. From "expiresAt" on it would look like news, so it is no longer
+ * sent.
  */
 export async function queuePushes(
   alert: Notification,
@@ -58,8 +60,10 @@ export async function queuePushes(
   await client.rawQuery(
     `insert into push_deliveries
        (notification_id, push_subscription_id, attempts, next_attempt_at, expires_at)
-     select ?, id, 0, ?, ? from push_subscriptions order by id for key share`,
-    [alert.id, now.toJSDate(), expiresAt.toJSDate()]
+     select ?, id, 0, ?, ? from push_subscriptions
+     where user_id in (select user_id from notification_recipients where notification_id = ?)
+     order by id for key share`,
+    [alert.id, now.toJSDate(), expiresAt.toJSDate(), alert.id]
   )
 }
 
@@ -71,10 +75,15 @@ export async function startPushes(): Promise<void> {
   const keys = pushKeys()
   if (!keys) return
 
-  const deliveries = await claimDue()
+  const deliveries = await onlyToRecipients(await claimDue())
   if (deliveries.length === 0) return
 
-  const messages = await alertMessages(deliveries.map(({ notification }) => notification))
+  const messages = await alertMessages(
+    deliveries.map(({ notification, pushSubscription }) => ({
+      notification,
+      userId: pushSubscription.userId,
+    }))
+  )
   deliveries.forEach((delivery, index) => {
     const alert = messages[index]
     const push = { title: alertTitle(alert), body: alertBody(alert), tag: `alert-${alert.id}` }
@@ -139,6 +148,33 @@ async function claimDue(): Promise<PushDelivery[]> {
     .preload('notification')
     .preload('pushSubscription')
     .orderBy('id')
+}
+
+/**
+ * Drops what was queued for a device before someone else took it over, as its
+ * subscription is then theirs. Asks at the last moment, whatever happened since.
+ */
+async function onlyToRecipients(deliveries: PushDelivery[]): Promise<PushDelivery[]> {
+  if (deliveries.length === 0) return []
+
+  const recipients = await NotificationRecipient.query().whereIn('notificationId', [
+    ...new Set(deliveries.map(({ notificationId }) => notificationId)),
+  ])
+  const copies = new Set(recipients.map((row) => `${row.notificationId} ${row.userId}`))
+  const isTheirs = ({ notificationId, pushSubscription }: PushDelivery) =>
+    copies.has(`${notificationId} ${pushSubscription.userId}`)
+
+  const others = deliveries.filter((delivery) => !isTheirs(delivery))
+  if (others.length > 0) {
+    await PushDelivery.query()
+      .whereIn(
+        'id',
+        others.map(({ id }) => id)
+      )
+      .delete()
+  }
+
+  return deliveries.filter(isTheirs)
 }
 
 async function deliver(delivery: PushDelivery, push: Push, keys: PushKeys): Promise<void> {

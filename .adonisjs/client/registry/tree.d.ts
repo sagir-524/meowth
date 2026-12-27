@@ -7,6 +7,7 @@ export interface ApiDefinition {
     unread: typeof routes['notifications.unread']
     index: typeof routes['notifications.index']
     markAllRead: typeof routes['notifications.mark_all_read']
+    open: typeof routes['notifications.open']
     markRead: typeof routes['notifications.mark_read']
   }
   session: {

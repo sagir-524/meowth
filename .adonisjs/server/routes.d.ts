@@ -14,6 +14,7 @@ export type ScannedRoutes = {
     'households.open': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'notifications.index': { paramsTuple?: []; params?: {} }
     'notifications.mark_all_read': { paramsTuple?: []; params?: {} }
+    'notifications.open': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'notifications.mark_read': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'push.key': { paramsTuple?: []; params?: {} }
     'push.store': { paramsTuple?: []; params?: {} }
@@ -108,6 +109,7 @@ export type ScannedRoutes = {
     'households.store': { paramsTuple?: []; params?: {} }
     'households.open': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'notifications.mark_all_read': { paramsTuple?: []; params?: {} }
+    'notifications.open': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'notifications.mark_read': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'push.store': { paramsTuple?: []; params?: {} }
     'push.test': { paramsTuple?: []; params?: {} }

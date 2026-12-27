@@ -1,7 +1,7 @@
 import Account from '#models/account'
 import { dayInMonth, monthOf, nextMonth, previousMonth } from '#services/dates'
 import { memberIds } from '#services/household_members'
-import type { HouseholdScope } from '#services/households'
+import type { HouseholdRef } from '#services/households'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 
 /** What is to be paid on a card by one due date */
@@ -31,7 +31,7 @@ export type CardBill = {
  * reminders are about "all".
  */
 export async function cardBills(
-  household: HouseholdScope,
+  household: HouseholdRef | 'all',
   { from, to }: { from: string; to: string },
   { client }: { client?: QueryClientContract } = {}
 ): Promise<CardBill[]> {

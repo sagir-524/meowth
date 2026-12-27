@@ -98,7 +98,8 @@ export async function subscribeDevice(
     }
 
     if (row.endpoint !== endpoint) row.createdAt = DateTime.now()
-    // An updated row keeps the alerts it has yet to get
+    // An updated row keeps the alerts it has yet to get, but those of a previous
+    // person are not sent (see "onlyToRecipients" in push_delivery.ts)
     return row.merge({ endpoint, p256Dh: keys.p256dh, auth: keys.auth, userId: user.id }).save()
   })
 
