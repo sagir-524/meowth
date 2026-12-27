@@ -66,7 +66,10 @@ const overLimit = computed(() =>
 
     <div class="flex flex-wrap justify-end gap-2">
       <Button as-child variant="ghost" class="h-11 md:h-9">
-        <Link :href="entriesHref(account.id)" :aria-label="`View entries of ${account.name}`">
+        <Link
+          :href="entriesHref(account.id)"
+          :aria-label="`View entries of ${account.name}, ${ownerName}`"
+        >
           View entries
         </Link>
       </Button>

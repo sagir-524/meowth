@@ -52,7 +52,7 @@ The logic is in `app/services/user_accounts.ts`. Emails are stored in lower case
 
 ## Households
 
-A person can belong to several households and has one open (`users.current_household_id`), on all their devices. PostgreSQL makes sure that it is one of theirs. Categories, and the limits on them, belong to a household. **Entries, accounts, loans, scheduled costs, the savings target and alerts are not separated by household yet** (tasks 1.4 to 1.7 in `docs/TASKS.md`): everyone still sees all of those.
+A person can belong to several households and has one open (`users.current_household_id`), on all their devices. PostgreSQL makes sure that it is one of theirs. Entries, and categories with the limits on them, belong to a household. Accounts belong to a person, who uses them in all their households: the accounts of a household are those its members own (`memberIds` in `app/services/household_members.ts`). **Loans, scheduled costs, the savings target and alerts are not separated by household yet** (tasks 1.5 to 1.7 in `docs/TASKS.md`): everyone still sees all of those.
 
 - `app/services/households.ts` is the only place that creates, joins and opens households; it throws `HouseholdError` with a `field`. Creating or joining opens the household, a new one gets its built-in categories, and a person's first one gives them their cash account. Both take `{ client }` and lock the person's row first.
 - Services about household data take a `Member` (`{ id, householdId }`), or only a `HouseholdRef` (`{ householdId }`) if no person matters. In a controller it is `memberOf(ctx)`, set by `middleware.household()`. To them, an id from another household does not exist: the same 404 or message as for a missing one.
@@ -61,13 +61,15 @@ A person can belong to several households and has one open (`users.current_house
 - **A page belongs to the household it was opened in** (`householdId`). `inertia/lib/household.ts` sends that as `X-Household-Id` with every Inertia request, and the middleware refuses a change when it is missing or not the open one. A plain `fetch` that changes household data must send it too.
 - After such a refusal, any other form error, or a partial reload, the page stays in its own household (`openMember`), so a second try is refused as well. So never make `householdId` an `always` prop.
 - When a page of another household arrives, `useHouseholdChange` clears Inertia's history and prefetched pages and closes the entry form. That needs encrypted history, which only works over HTTPS and on localhost, so `inertia_middleware.ts` leaves it off elsewhere.
-- In tests, `createPerson()` puts everyone in one household, without a cash account. Use `createOtherHousehold()` for a separate one, `createPerson({ household })` to add people to it, `memberFor(person)` for services, and `removePeople(...ids)` in tests that commit. `browser()` sends the household like a tab does (`visit.page.householdId`).
+- In tests, `insertEntry` writes an entry without the ledger's checks and fills in its household and owners. `createPerson()` puts everyone in one household, without a cash account. Use `createOtherHousehold()` for a separate one, `createPerson({ household })` to add people to it, `memberFor(person)` for services, and `removePeople(...ids)` in tests that commit. `browser()` sends the household like a tab does (`visit.page.householdId`).
 
 ## Money, dates and the ledger
 
 **Money** is whole paisa in a JavaScript number. `app/services/pg_types.ts` (set in `config/database.ts`) makes every `bigint` and `numeric` value, including `SUM` and `COUNT` in raw queries, a safe integer, and throws if it is not one. So cast fractions such as `AVG` to `float8`. Use `parseTaka` and `formatTaka` from `app/services/money.ts` for text. Both sides can import it as `#services/money`, so keep it free of server imports.
 
 **Dates** without a time are `YYYY-MM-DD` strings in models and queries, not `DateTime`, and months are `YYYY-MM`. Get "today" and "this month" (Asia/Dhaka) and month ranges from `app/services/dates.ts`, never from `DateTime.now()`.
+
+**An entry stays in the household it was made in.** Its row has `household_id`, and `from_owner_id` and `to_owner_id`, the owners of its accounts. With those, PostgreSQL refuses a category of another household, and an account owner or creator who is not a member. `checkAccounts` returns the owners: save them whenever you save the accounts. A balance counts the entries of **all** households, while lists, totals and reports count one.
 
 **Ledger**: a `transactions` row has a positive `amount` that leaves `from_account_id` and arrives in `to_account_id`, so a balance is `opening_balance + sum(to) - sum(from)`. Database checks enforce the shapes:
 
@@ -85,7 +87,9 @@ New columns limited to a few values get a union type through `oneOf` in `databas
 
 ## Account screens and shared form pieces
 
-`app/services/accounts.ts` is the only place that creates, changes, archives, restores and deletes accounts; it throws `AccountError` with a `field`. Every account belongs to the person who added it (`user_id`, never changed). Everyone sees all accounts, but only the owner can edit, archive, restore, delete or cash count one: the services take the user and refuse others, and the screen hides those buttons. Entries are not limited, so anyone can record them on any account. A person can have several cash accounts; `ownCashAccountId` is the oldest active one. Only an empty account can be archived, archived ones cannot be edited, and only one without entries can be deleted. The ledger still lets an old entry on an archived account be changed or deleted, which gives that account a balance that the totals leave out, so entry screens must deal with this. `inertia/pages/accounts/index.vue` is the pattern for a page with forms in dialogs; its controller shows how service errors become field errors (forms) or an error toast (buttons).
+`app/services/accounts.ts` is the only place that creates, changes, archives, restores and deletes accounts; it throws `AccountError` with a `field`. Every account belongs to the person who added it (`user_id`, which a trigger keeps from changing), and its name is unique among that person's active accounts. Members of a household see each other's accounts, and any other gives a 404. Only the owner can edit, archive, restore, delete or cash count one: the services take the `Member` and refuse others, and the screen hides those buttons. Any member can record entries on them. A person can have several cash accounts; `ownCashAccountId` is the oldest active one. Only an empty account can be archived, archived ones cannot be edited, and only one without entries can be deleted, counting the entries of all households. The ledger still lets an old entry on an archived account be changed or deleted, which gives that account a balance that the totals leave out, so entry screens must deal with this. `inertia/pages/accounts/index.vue` is the pattern for a page with forms in dialogs; its controller shows how service errors become field errors (forms) or an error toast (buttons).
+
+Two people can use the same account name, so never show one by itself: `useAccountNames` (`inertia/lib/accounts.ts`) adds the owner to those that are not one's own. Data for it needs `userId` and `owner`.
 
 Reuse these for money forms:
 
@@ -114,7 +118,7 @@ The theme preference (`light`, `dark` or `system`, the default) is in the `app_t
 ## Entries: the form and the list
 
 - The add and edit form is `inertia/components/transactions/entry_form.vue`, hosted once by the app layout. Open it with `openNewEntry()` or `openEditEntry(entry)` from `inertia/lib/entry_form.ts`.
-- Its choices come from the shared prop `entryForm` (`entryFormOptions` in `app/services/transactions.ts`), sent with every signed-in page: active accounts and the household's categories, own cash account, today. Keep it to two light queries.
+- Its choices come from the shared prop `entryForm` (`entryFormOptions` in `app/services/transactions.ts`), sent with every signed-in page: the household's active accounts, with their owners, and categories, own cash account, today. Keep it to two light queries.
 - Saving redirects back with the query string (`response.redirect().withQs().back()`); plain `back()` drops the list's filters.
 - The list's filters are in the URL and read by `readFilters`, which ignores bad values.
 - Flash `warning` is a second toast that does not replace `success`.
@@ -125,16 +129,16 @@ The theme preference (`light`, `dark` or `system`, the default) is in the `app_t
 
 Files of an entry (any `transactions` row, loan repayments included) are handled only by `app/services/attachments.ts`. They are stored under a random name in `ATTACHMENTS_PATH` (default `storage/attachments` under the app root, ignored by git; set an absolute path on a persistent volume in production), with details in `attachments`.
 
-- To save: `saveWithAttachments((client) => ledgerWrite(..., { client }), { add, removeIds }, user)`. The write must leave the entry's row locked, which enforces the limit of 10. Files are written before the commit and removed if anything fails; removed ones are unlinked after it. It throws `AttachmentError` for the `attachments` field.
+- To save: `saveWithAttachments((client) => ledgerWrite(..., { client }), { add, removeIds }, member)`. The write must leave the entry's row locked, which enforces the limit of 10. Files are written before the commit and removed if anything fails; removed ones are unlinked after it. It throws `AttachmentError` for the `attachments` field.
 - Uploads: `multipart.autoProcess` is off in `config/bodyparser.ts`, because the body parser runs before auth. A route that takes files must be inside the `auth` group and use `middleware.entryUploads()`, which sets `ctx.uploads`; elsewhere a multipart body is ignored. The CSRF token has to be in the header.
 - The type comes from the content (`app/services/file_type.ts`), never the name or the browser. Limits and messages are shared with the browser in `app/services/attachment_rules.ts`, so keep it free of server imports.
-- `GET /attachments/:id` needs sign-in and sends a sandbox CSP and `no-store`; images and PDFs open inline, the rest download.
+- `GET /attachments/:id` needs sign-in, opens only files of the open household, and sends a sandbox CSP and `no-store`; images and PDFs open inline, the rest download.
 - The form field is `inertia/components/transactions/attachment_field.vue`; loan screens can reuse it.
 - Tests get their own temporary folder (`tests/suite_env.ts`).
 
 ## Reports
 
-Read month and category figures only from `app/services/reports.ts` (`monthTotals`, `monthSeries`, `categoryTotals`, `compareMonths`), so every screen agrees. They take the household first, and count the entries in its categories. Only income and expense count. Categories roll up to their current parent, and archived ones stay in, flagged. Percentages are left to the screen; `previous` can be 0.
+Read month and category figures only from `app/services/reports.ts` (`monthTotals`, `monthSeries`, `categoryTotals`, `compareMonths`), so every screen agrees. They take the household first, and count only its entries. Only income and expense count. Categories roll up to their current parent, and archived ones stay in, flagged. Percentages are left to the screen; `previous` can be 0.
 
 ## Limits and savings
 
@@ -194,7 +198,7 @@ An expense that reaches a limit goes through these steps:
 - `next_due_on` is the first unpaid date and is only set by `saveNextDue` or a new schedule. Read due dates with `unpaidOccurrences({ from?, to })`, as an item can have several.
 - Deleting the expense makes its date unpaid again: `deleteEntry` calls `reopenPaymentOf` (`app/services/scheduled_payments.ts`, which must not import the ledger). The payment's row stays with a null `transaction_id`, because the schedule may have moved since. Any other way of deleting entries must call it too, or the database refuses.
 - Lock order: entry, scheduled item, accounts by id, category.
-- A card's bill is what was owed at the end of its last statement date before the due date, minus what arrived since: `cardBills` in `app/services/card_bills.ts`. It is not the card's whole debt.
+- A card's bill is what was owed at the end of its last statement date before the due date, minus what arrived since: `cardBills` in `app/services/card_bills.ts`. It is not the card's whole debt. Screens pass `household`; the reminders are about all cards.
 - `runReminders` (`app/services/reminders.ts`) is called by the worker's sweep every minute, not planned in Redis. From 08:00 in Dhaka it saves the day in `reminder_days` together with its reminders, for dates 3 days ahead and today. After a pause it also covers missed days, up to 14. Pass `now` in tests.
 - `notifications.kind` is `limit`, `cost_due` or `card_due`, and a database check says which columns each has. In code, use the `AlertMessage` union from `alertMessage`, not the nullable columns.
 
@@ -208,6 +212,7 @@ An expense that reaches a limit goes through these steps:
 
 - `app/services/loans.ts` owns loans and their entries and throws `LoanError` with a `field`. The ledger refuses to change or delete a loan entry. Loans are not income or spending, and never queue limit checks.
 - A loan has at most one `opening` entry (lent: from the account; borrowed: to it); `repayment` entries go the other way. A loan with `predates_app` has no opening entry, because opening balances include it; its amount is what was still owed.
+- `loans` has no household yet, so a loan belongs to that of its entries (`inHousehold`), and one without entries to any household of whoever added it. The writes and `findLoan` take the household; `listLoans` and `loanTotals` do not yet.
 - Outstanding (amount minus repayments) and settled are computed, never stored. Screens take them, and the totals, from `listLoans`, `findLoan` and `loanTotals`.
 - Lock order: entry, loan `for update`, accounts by id. Read the repayment sum only after locking the loan.
 - With files, pass `addRepayment` or `updateRepayment` to `saveWithAttachments`; for the opening entry, return `(await createLoan(...)).opening!` (or `updateLoan`) from the write. `deleteRepayment` returns the entry with attachments, `deleteLoan` returns `storagePaths`; pass them to `removeFiles` after the commit.

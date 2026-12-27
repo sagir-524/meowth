@@ -12,6 +12,7 @@ export default class AccountTransformer extends BaseTransformer<
       name: account.name,
       type: account.type,
       userId: account.userId,
+      owner: account.user.displayName,
       openingBalance: account.openingBalance,
       creditLimit: account.creditLimit,
       statementDay: account.statementDay,

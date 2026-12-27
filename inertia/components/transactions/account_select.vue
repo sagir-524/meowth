@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAccountNames, type NamedAccount } from '~/lib/accounts'
 import { archivedLabel } from '~/lib/entries'
 import {
   Select,
@@ -9,9 +10,10 @@ import {
 } from '~/components/ui/select'
 
 defineOptions({ inheritAttrs: false })
-defineProps<{ accounts: { id: number; name: string; archived?: boolean }[] }>()
+defineProps<{ accounts: (NamedAccount & { id: number })[] }>()
 
 const value = defineModel<string>({ required: true })
+const { ownerOf } = useAccountNames()
 </script>
 
 <template>
@@ -29,7 +31,13 @@ const value = defineModel<string>({ required: true })
         :value="String(account.id)"
         class="min-h-11 break-all md:min-h-8"
       >
-        {{ archivedLabel(account.name, account.archived) }}
+        <!-- One element, as the item lays out its children side by side -->
+        <span
+          >{{ archivedLabel(account.name, account.archived)
+          }}<span v-if="ownerOf(account)" class="text-muted-foreground">
+            · {{ ownerOf(account) }}</span
+          ></span
+        >
       </SelectItem>
     </SelectContent>
   </Select>

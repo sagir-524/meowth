@@ -4,15 +4,20 @@ import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import { findBalance } from '#services/balances'
 import { isDate, today } from '#services/dates'
+import { memberIds } from '#services/household_members'
 import { queueLimitCheck, spendingOf } from '#services/limit_check_queue'
 import { reopenPaymentOf } from '#services/scheduled_payments'
-import type { Member } from '#services/households'
+import type { HouseholdRef, Member } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * The only place that writes income, expense and transfer entries. Loan entries
  * are written by app/services/loans.ts, which uses the checks and the account
  * locks of this file.
+ *
+ * Households: an entry belongs to the household it was made in, for good. One of
+ * another household does not exist here, and neither does an account that no
+ * member owns. Every query says so itself, so that no such row is locked either.
  *
  * Locking: a cash count must not miss an entry that is being saved. So every
  * write first locks the accounts it affects "for share", and a cash count locks
@@ -89,9 +94,12 @@ export async function createEntry(
   const row = toRow(input)
 
   return inTransaction(options, async (client) => {
-    await checkReferences(member, row, null, client)
+    const owners = await checkReferences(member, row, null, client)
 
-    const entry = await Transaction.create({ ...row, createdBy: member.id }, { client })
+    const entry = await Transaction.create(
+      { ...row, ...owners, householdId: member.householdId, createdBy: member.id },
+      { client }
+    )
     await queueLimitCheck(entry, null, client)
 
     return entry
@@ -99,7 +107,8 @@ export async function createEntry(
 }
 
 /**
- * Replaces everything about an entry except who created it. The type can change.
+ * Replaces everything about an entry except who created it and its household. The
+ * type can change.
  */
 export async function updateEntry(
   id: number,
@@ -110,11 +119,11 @@ export async function updateEntry(
   const row = toRow(input)
 
   return inTransaction(options, async (client) => {
-    const entry = await lockEntry(id, client)
-    await checkReferences(member, row, entry, client)
+    const entry = await lockEntry(id, member, client)
+    const owners = await checkReferences(member, row, entry, client)
 
     const before = spendingOf(entry)
-    await entry.merge(row).save()
+    await entry.merge({ ...row, ...owners }).save()
     await queueLimitCheck(entry, before, client)
 
     return entry
@@ -126,11 +135,15 @@ export async function updateEntry(
  * again. The result has "attachments" loaded, so that their files can be removed
  * once the transaction is committed.
  */
-export async function deleteEntry(id: number, options: WriteOptions = {}): Promise<Transaction> {
+export async function deleteEntry(
+  id: number,
+  member: Member,
+  options: WriteOptions = {}
+): Promise<Transaction> {
   return inTransaction(options, async (client) => {
-    const entry = await lockEntry(id, client)
+    const entry = await lockEntry(id, member, client)
     await reopenPaymentOf(entry, client)
-    await lockAccounts([entry.fromAccountId, entry.toAccountId], client)
+    await lockAccounts(member, [entry.fromAccountId, entry.toAccountId], client)
     await entry.load('attachments')
     await entry.delete()
 
@@ -149,8 +162,9 @@ export type CashCount = {
 
 /**
  * Makes the balance of a cash account match the money that was counted, by
- * recording the difference as unrecorded spending or income. Only the owner of
- * the account can count it.
+ * recording the difference as unrecorded spending or income in the member's
+ * household. The expected amount is the real balance, with the entries of all
+ * households. Only the owner of the account can count it.
  */
 export async function countCash(
   input: { accountId: number; countedAmount: number },
@@ -167,7 +181,11 @@ export async function countCash(
 
   return inTransaction(options, async (client) => {
     const account = isId(accountId)
-      ? await Account.query({ client }).where('id', accountId).forUpdate().first()
+      ? await Account.query({ client })
+          .where('id', accountId)
+          .whereIn('userId', memberIds(member))
+          .forUpdate()
+          .first()
       : null
     if (!account) {
       throw new LedgerError('accountId', 'This account does not exist')
@@ -189,10 +207,11 @@ export async function countCash(
       return { expected, difference, entry: null }
     }
 
+    const { householdId } = member
     const short = difference < 0
     const category = await Category.query({ client })
       .where({
-        householdId: member.householdId,
+        householdId,
         systemKey: short ? 'unrecorded_cash_expense' : 'unrecorded_cash_income',
       })
       .firstOrFail()
@@ -201,8 +220,11 @@ export async function countCash(
         type: short ? 'expense' : 'income',
         amount: Math.abs(difference),
         date: today(),
+        householdId,
         fromAccountId: short ? accountId : null,
+        fromOwnerId: short ? account.userId : null,
         toAccountId: short ? null : accountId,
+        toOwnerId: short ? null : account.userId,
         categoryId: category.id,
         note: null,
         createdBy: member.id,
@@ -271,18 +293,18 @@ function toRow(input: EntryInput): EntryRow {
 /**
  * Locks and checks the accounts and category of a new or changed entry. An
  * entry can keep an archived account or category it already has. The category
- * has to be one of the member's household.
+ * has to be one of the member's household. Returns the owners of the accounts.
  */
 async function checkReferences(
   { householdId }: Member,
   row: EntryRow,
   current: Transaction | null,
   client: TransactionClientContract
-) {
-  await checkAccounts(row, current, client)
+): Promise<Owners> {
+  const owners = await checkAccounts({ householdId }, row, current, client)
 
   if (row.categoryId === null) {
-    return
+    return owners
   }
 
   const category = isId(row.categoryId)
@@ -297,21 +319,29 @@ async function checkReferences(
   if (category.archivedAt && category.id !== current?.categoryId) {
     throw new LedgerError('categoryId', `"${category.name}" is archived. Choose another category`)
   }
+
+  return owners
 }
 
 type Sides = Pick<EntryRow, 'fromAccountId' | 'toAccountId'>
 
+/** Whose the accounts of an entry are. Every row has them beside the accounts. */
+type Owners = { fromOwnerId: number | null; toOwnerId: number | null }
+
 /**
  * Locks "for share" and checks the accounts of a new or changed entry, and
- * locks the ones it had. It can keep an archived account it already has.
+ * locks the ones it had. It can keep an archived account it already has. Returns
+ * the owners, which have to be saved with the accounts.
  */
 export async function checkAccounts(
+  household: HouseholdRef,
   row: Sides,
   current: Transaction | null,
   client: TransactionClientContract
-) {
+): Promise<Owners> {
   const currentAccounts = [current?.fromAccountId, current?.toAccountId]
   const accounts = await lockAccounts(
+    household,
     [row.fromAccountId, row.toAccountId, ...currentAccounts],
     client
   )
@@ -330,11 +360,18 @@ export async function checkAccounts(
       throw new LedgerError(field, `"${account.name}" is archived. Choose another account`)
     }
   }
+
+  const ownerOf = (id: number | null) => accounts.find((item) => item.id === id)?.userId ?? null
+  return { fromOwnerId: ownerOf(row.fromAccountId), toOwnerId: ownerOf(row.toAccountId) }
 }
 
-async function lockEntry(id: number, client: TransactionClientContract) {
+async function lockEntry(
+  id: number,
+  { householdId }: HouseholdRef,
+  client: TransactionClientContract
+) {
   const entry = isId(id)
-    ? await Transaction.query({ client }).where('id', id).forUpdate().first()
+    ? await Transaction.query({ client }).where({ id, householdId }).forUpdate().first()
     : null
   if (!entry) {
     throw new LedgerError('entry', 'This entry no longer exists')
@@ -346,11 +383,17 @@ async function lockEntry(id: number, client: TransactionClientContract) {
   return entry
 }
 
+/** Accounts that no member of the household owns are passed over */
 export function lockAccounts(
+  household: HouseholdRef,
   ids: (number | null | undefined)[],
   client: TransactionClientContract
 ) {
-  return Account.query({ client }).whereIn('id', ids.filter(isId)).orderBy('id').forShare()
+  return Account.query({ client })
+    .whereIn('id', ids.filter(isId))
+    .whereIn('userId', memberIds(household))
+    .orderBy('id')
+    .forShare()
 }
 
 /**

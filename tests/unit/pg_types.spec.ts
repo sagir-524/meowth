@@ -1,5 +1,4 @@
-import User from '#models/user'
-import { loanColumns } from '#tests/helpers/ledger'
+import { createPerson, loanColumns } from '#tests/helpers/ledger'
 import Account from '#models/account'
 import Transaction from '#models/transaction'
 import { test } from '@japa/runner'
@@ -7,13 +6,15 @@ import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 
 async function createLoans(amounts: number[], date = '2026-01-31') {
-  const user = await User.create({ email: 'types@example.com', password: 'password' })
+  const user = await createPerson()
   const account = await Account.create({ name: 'Types', type: 'bank', userId: user.id })
 
   const columns = await loanColumns(user)
 
   return Transaction.createMany(
     amounts.map((amount) => ({
+      householdId: user.currentHouseholdId!,
+      fromOwnerId: user.id,
       ...columns,
       type: 'loan' as const,
       amount,

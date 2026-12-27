@@ -9,7 +9,8 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
  * entries count: transfers (card bill payments and cash withdrawals included)
  * and loans never do. Amounts are whole paisa, months are "YYYY-MM" text.
  *
- * A household's figures are those of the entries in its categories.
+ * Everything is limited to the entries of one household. What its members did
+ * with the same accounts in another one is not in it.
  */
 
 export type MonthTotals = {
@@ -118,8 +119,7 @@ export async function monthSeries(
   const rows: { month: string; income: number; expense: number }[] = await client
     .query()
     .from('transactions')
-    .join('categories', 'categories.id', 'transactions.category_id')
-    .where('categories.household_id', householdId)
+    .where('household_id', householdId)
     .select(
       client.raw(`to_char(date, 'YYYY-MM') as month`),
       client.raw(`coalesce(sum(amount) filter (where type = 'income'), 0) as income`),
@@ -203,7 +203,7 @@ export async function compareMonths(
       client.raw('coalesce(sum(amount) filter (where date >= ?), 0) as current', [start]),
       client.raw('coalesce(sum(amount) filter (where date < ?), 0) as previous', [start])
     )
-    .where('categories.household_id', householdId)
+    .where('transactions.household_id', householdId)
     .where('transactions.type', kind)
     .whereBetween('date', [monthRange(before).start, end])
     .groupBy('categories.id', 'parent.id')

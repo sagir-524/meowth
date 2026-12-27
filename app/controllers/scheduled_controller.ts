@@ -44,12 +44,13 @@ async function readItem(request: HttpRequest): Promise<ScheduledItemInput> {
 }
 
 export default class ScheduledController {
-  async index({ inertia }: HttpContext) {
+  async index(ctx: HttpContext) {
+    const { inertia } = ctx
     const items = await listScheduledItems()
 
     return inertia.render('scheduled/index', {
       items: ScheduledItemTransformer.transform(items),
-      upcoming: await upcoming({ days: DAYS_AHEAD }),
+      upcoming: await upcoming(memberOf(ctx), { days: DAYS_AHEAD }),
       days: DAYS_AHEAD,
       today: today(),
     })

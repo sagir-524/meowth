@@ -4,7 +4,6 @@ import type Category from '#models/category'
 import LimitCheck from '#models/limit_check'
 import Notification from '#models/notification'
 import NotificationRecipient from '#models/notification_recipient'
-import Transaction from '#models/transaction'
 import UserModel from '#models/user'
 import { createServer, type AddressInfo } from 'node:net'
 import { test } from '@japa/runner'
@@ -28,6 +27,7 @@ import {
   createPerson,
   waitForLocks,
   loanColumns,
+  insertEntry,
 } from '#tests/helpers/ledger'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { removePeople, memberFor } from '#tests/helpers/households'
@@ -233,7 +233,7 @@ test.group('Limit checks, new expenses', (group) => {
     assert.deepEqual(await check(), [], 'limit raised before the check')
 
     const deleted = await spend(home.bus, 500)
-    await deleteEntry(deleted.id)
+    await deleteEntry(deleted.id, memberFor(home.person))
     assert.deepEqual(await check(), [], 'deleted before the check')
     assert.lengthOf(await unfinished(), 0)
 
@@ -264,7 +264,7 @@ test.group('Limit checks, new expenses', (group) => {
       { ...details, type: 'transfer', fromAccountId: cash.id, toAccountId: bank.id },
       memberFor(person)
     )
-    await Transaction.create({
+    await insertEntry({
       ...details,
       type: 'loan',
       fromAccountId: cash.id,
@@ -536,7 +536,7 @@ test.group('Limit checks, repeats and leftovers', (group) => {
   test('an alert outlives its expense and its category', async ({ assert }) => {
     const entry = await spend(home.bus, 200)
     await check()
-    await deleteEntry(entry.id)
+    await deleteEntry(entry.id, memberFor(home.person))
     await deleteCategory(memberFor(home.person), home.bus.id)
 
     const alert = await Notification.firstOrFail()
@@ -688,7 +688,7 @@ test.group('Limit checks, commits and the queue', (group) => {
     const { id } = await LimitCheck.firstOrFail()
 
     const deleting = await db.transaction()
-    await deleteEntry(entry.id, { client: deleting })
+    await deleteEntry(entry.id, memberFor(home.person), { client: deleting })
     const run = runLimitCheck(id)
     await waitForLocks(1)
     await deleting.commit()

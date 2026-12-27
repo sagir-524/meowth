@@ -20,7 +20,7 @@ async function inOurHousehold() {
 
 /** NOW is 15 March 2026 */
 async function figures(now = NOW) {
-  const { totals } = await accountOverview()
+  const { totals } = await accountOverview(ours)
 
   return safeToSpend(ours, totals, { now })
 }

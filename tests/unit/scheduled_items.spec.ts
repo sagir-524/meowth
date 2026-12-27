@@ -229,7 +229,7 @@ test.group('Scheduled items', (group) => {
     assert.lengthOf(await ScheduledPayment.all(), 0)
     assert.equal(await balance(home), 85_000)
     const entry = await Transaction.firstOrFail()
-    await deleteEntry(entry.id)
+    await deleteEntry(entry.id, memberFor(home.person))
     assert.equal(await balance(home), 100_000)
   })
 
@@ -242,10 +242,13 @@ test.group('Scheduled items', (group) => {
     assert.instanceOf(refused, CategoryError)
     assert.match(refused.message, /scheduled cost "Rent" uses this category/)
 
-    await deleteAccount(home.bank.id, { id: home.bank.userId })
+    await deleteAccount(home.bank.id, { ...memberFor(home.person), id: home.bank.userId })
     await item.refresh()
     assert.isNull(item.accountId)
-    await assert.rejects(() => deleteAccount(home.bank.id, { id: home.bank.userId }), /not found/i)
+    await assert.rejects(
+      () => deleteAccount(home.bank.id, { ...memberFor(home.person), id: home.bank.userId }),
+      /not found/i
+    )
   })
 })
 
@@ -382,7 +385,7 @@ test.group('Marking a scheduled item as paid', (group) => {
     const item = await addItem(home)
     const first = await markPaid(item.id, payment(home, '2026-01-31'), memberFor(home.person))
 
-    await deleteEntry(first.payment.transactionId!)
+    await deleteEntry(first.payment.transactionId!, memberFor(home.person))
     assert.equal(await nextDue(item), '2026-01-31')
     assert.equal(await balance(home), 100_000)
 
@@ -397,7 +400,7 @@ test.group('Marking a scheduled item as paid', (group) => {
     const january = await markPaid(item.id, payment(home, '2026-01-31'), memberFor(home.person))
     await markPaid(item.id, payment(home, '2026-02-28'), memberFor(home.person))
 
-    await deleteEntry(january.payment.transactionId!)
+    await deleteEntry(january.payment.transactionId!, memberFor(home.person))
     assert.equal(await nextDue(item), '2026-01-31')
     const february = await markPaid(item.id, payment(home, '2026-02-28'), memberFor(home.person))
     assert.isTrue(february.alreadyPaid)
@@ -418,8 +421,8 @@ test.group('Marking a scheduled item as paid', (group) => {
       { now: NOW }
     )
 
-    await deleteEntry(january.payment.transactionId!)
-    await deleteEntry(february.payment.transactionId!)
+    await deleteEntry(january.payment.transactionId!, memberFor(home.person))
+    await deleteEntry(february.payment.transactionId!, memberFor(home.person))
     const unpaid = await unpaidOccurrences({ to: '2026-05-31' })
     assert.deepEqual(
       unpaid.map(({ dueOn }) => dueOn),
@@ -438,7 +441,7 @@ test.group('Marking a scheduled item as paid', (group) => {
       payment(home, '2026-05-05'),
       memberFor(home.person)
     )
-    await deleteEntry(may.transactionId!)
+    await deleteEntry(may.transactionId!, memberFor(home.person))
     await updateScheduledItem(
       item.id,
       itemInput(home, { nextDueOn: '2026-07-01' }),
@@ -555,7 +558,7 @@ test.group('Marking as paid, at the same time', (group) => {
     )
 
     const deleting = await db.transaction()
-    await deleteEntry(saved.transactionId!, { client: deleting })
+    await deleteEntry(saved.transactionId!, memberFor(home.person), { client: deleting })
     const press = markPaid(item.id, payment(home, '2026-01-31'), memberFor(home.person))
     await waitForLocks(1)
     await deleting.commit()
@@ -579,7 +582,7 @@ test.group('Marking as paid, at the same time', (group) => {
         client: paying,
       }
     )
-    const deleting = deleteAccount(other.id, { id: other.userId })
+    const deleting = deleteAccount(other.id, { ...memberFor(home.person), id: other.userId })
     await waitForLocks(1)
     await paying.commit()
     await assert.rejects(() => deleting, /only be archived/)

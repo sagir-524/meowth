@@ -5,7 +5,7 @@ import { router } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
-import { archivedLabel } from '~/lib/entries'
+import { useAccountNames } from '~/lib/accounts'
 import { directionLabel, outstandingLabel, repaidShare } from '~/lib/loans'
 import { taka } from '~/lib/money'
 import { longDate } from '~/lib/scheduled'
@@ -52,9 +52,11 @@ function entryName(entry: Data.Transaction) {
   return `Money ${props.loan.direction}`
 }
 
+const { accountName } = useAccountNames()
+
 function accountText({ fromAccount, toAccount }: Data.Transaction) {
   const account = (fromAccount ?? toAccount)!
-  const name = archivedLabel(account.name, account.archived)
+  const name = accountName(account)
   return fromAccount ? `Paid from ${name}` : `Received in ${name}`
 }
 

@@ -3,10 +3,17 @@ import type Transaction from '#models/transaction'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 
 const account = (item: Account | null) =>
-  item && { id: item.id, name: item.name, type: item.type, archived: item.archivedAt !== null }
+  item && {
+    id: item.id,
+    name: item.name,
+    type: item.type,
+    userId: item.userId,
+    owner: item.user.displayName,
+    archived: item.archivedAt !== null,
+  }
 
 /**
- * Needs both accounts, the category with its parent, the creator, the loan and
+ * Needs both accounts with their users, the category with its parent, the creator, the loan and
  * the attachments loaded
  */
 export default class TransactionTransformer extends BaseTransformer<Transaction> {
@@ -39,7 +46,7 @@ export default class TransactionTransformer extends BaseTransformer<Transaction>
             archived: category.archivedAt !== null,
           }
         : null,
-      createdBy: creator.fullName || creator.email,
+      createdBy: creator.displayName,
       loan: loan
         ? {
             id: loan.id,

@@ -7,6 +7,11 @@ import { DbRememberMeTokensProvider } from '@adonisjs/auth/session'
 export default class User extends compose(UserSchema, withAuthFinder(hash)) {
   static rememberMeTokens = DbRememberMeTokensProvider.forModel(User)
 
+  /** What others see. Not everyone gives a name. */
+  get displayName() {
+    return this.fullName || this.email
+  }
+
   get initials() {
     const [first, last] = this.fullName ? this.fullName.split(' ') : this.email.split('@')
     if (first && last) {

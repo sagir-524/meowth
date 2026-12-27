@@ -1,5 +1,6 @@
 import { openAttachment } from '#services/attachments'
 import { errors } from '@adonisjs/lucid'
+import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'
 
 /**
@@ -21,8 +22,9 @@ export function contentDisposition(kind: 'inline' | 'attachment', name: string) 
 }
 
 export default class AttachmentsController {
-  async show({ params, response }: HttpContext) {
-    const found = await openAttachment(Number(params.id))
+  async show(ctx: HttpContext) {
+    const { params, response } = ctx
+    const found = await openAttachment(memberOf(ctx), Number(params.id))
     if (!found) throw new errors.E_ROW_NOT_FOUND()
 
     const { attachment, size, stream } = found

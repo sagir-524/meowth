@@ -3,7 +3,7 @@
 import { computed } from 'vue'
 import type { Data } from '@generated/data'
 import { archivedLabel, categoryLabel, categoryTree } from '~/lib/entries'
-import { personName } from '~/lib/accounts'
+import { personName, useAccountNames } from '~/lib/accounts'
 import FormField from '~/components/form_field.vue'
 import { Input } from '~/components/ui/input'
 import {
@@ -32,12 +32,23 @@ const model = defineModel<Filters>({ required: true })
 /** A choice was made, or a search was entered */
 const emit = defineEmits<{ change: [] }>()
 
+const { ownerOf } = useAccountNames()
+
 /** A select cannot hold an empty value */
 const ALL = 'all'
 
-const selects = computed(() => [
+type Option = { value: string; label: string; owner?: string }
+
+const selects = computed<
   {
-    key: 'type' as const,
+    key: 'type' | 'account' | 'category' | 'person'
+    label: string
+    all: string
+    options: Option[]
+  }[]
+>(() => [
+  {
+    key: 'type',
     label: 'Type',
     all: 'All types',
     options: [
@@ -47,16 +58,17 @@ const selects = computed(() => [
     ],
   },
   {
-    key: 'account' as const,
+    key: 'account',
     label: 'Account',
     all: 'All accounts',
     options: props.accounts.map((item) => ({
       value: String(item.id),
       label: archivedLabel(item.name, item.archived),
+      owner: ownerOf(item),
     })),
   },
   {
-    key: 'category' as const,
+    key: 'category',
     label: 'Category',
     all: 'All categories',
     options: categoryTree(props.categories).map((item) => ({
@@ -65,7 +77,7 @@ const selects = computed(() => [
     })),
   },
   {
-    key: 'person' as const,
+    key: 'person',
     label: 'Entered by',
     all: 'Anyone',
     options: props.people.map((item) => ({ value: String(item.id), label: personName(item) })),
@@ -114,7 +126,13 @@ function choose(key: keyof Filters, value: unknown) {
             :value="option.value"
             class="min-h-11 wrap-anywhere md:min-h-8"
           >
-            {{ option.label }}
+            <!-- One element, as the item lays out its children side by side -->
+            <span
+              >{{ option.label
+              }}<span v-if="option.owner" class="text-muted-foreground">
+                · {{ option.owner }}</span
+              ></span
+            >
           </SelectItem>
         </SelectContent>
       </Select>

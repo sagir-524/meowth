@@ -2,6 +2,7 @@ import User from '#models/user'
 import Account from '#models/account'
 import Loan from '#models/loan'
 import Category from '#models/category'
+import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import { createPerson, defaultHousehold } from '#tests/helpers/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -36,14 +37,36 @@ export async function createCategory(fields: Partial<Category> = {}) {
   return Category.create({ name: `Category ${++names}`, kind: 'expense', ...fields, householdId })
 }
 
+type Rows = { client?: TransactionClientContract }
+
+/**
+ * Writes an entry without the ledger's checks, for tests of the database or of
+ * what only reads. Fills in the household its creator has open and the owners of
+ * its accounts, unless they are given.
+ */
+export async function insertEntry(fields: Partial<Transaction>, { client }: Rows = {}) {
+  const ownerOf = async (id?: number | null) => {
+    const account = id ? await Account.find(id, { client }) : null
+    return account?.userId ?? null
+  }
+  const creator = await User.findOrFail(fields.createdBy, { client })
+
+  return Transaction.create(
+    {
+      householdId: creator.currentHouseholdId!,
+      fromOwnerId: await ownerOf(fields.fromAccountId),
+      toOwnerId: await ownerOf(fields.toAccountId),
+      ...fields,
+    },
+    { client }
+  )
+}
+
 /**
  * What a bare "loan" entry needs besides its account, for tests that write one
  * without the loan service: a loan of its own, which it repays
  */
-export async function loanColumns(
-  { id }: { id: number },
-  { client }: { client?: TransactionClientContract } = {}
-) {
+export async function loanColumns({ id }: { id: number }, { client }: Rows = {}) {
   const loan = await Loan.create(
     {
       person: 'Borrower',

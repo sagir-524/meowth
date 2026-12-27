@@ -374,7 +374,7 @@ export class ScheduledPaymentSchema extends BaseModel {
 }
 
 export class TransactionSchema extends BaseModel {
-  static $columns = ['amount', 'categoryId', 'createdAt', 'createdBy', 'date', 'fromAccountId', 'id', 'loanId', 'loanPart', 'note', 'toAccountId', 'type', 'updatedAt'] as const
+  static $columns = ['amount', 'categoryId', 'createdAt', 'createdBy', 'date', 'fromAccountId', 'fromOwnerId', 'householdId', 'id', 'loanId', 'loanPart', 'note', 'toAccountId', 'toOwnerId', 'type', 'updatedAt'] as const
   $columns = TransactionSchema.$columns
   @column()
   declare amount: number
@@ -388,6 +388,10 @@ export class TransactionSchema extends BaseModel {
   declare date: string
   @column()
   declare fromAccountId: number | null
+  @column()
+  declare fromOwnerId: number | null
+  @column()
+  declare householdId: number
   @column({ isPrimary: true })
   declare id: number
   @column()
@@ -398,6 +402,8 @@ export class TransactionSchema extends BaseModel {
   declare note: string | null
   @column()
   declare toAccountId: number | null
+  @column()
+  declare toOwnerId: number | null
   @column()
   declare type: 'income' | 'expense' | 'transfer' | 'loan'
   @column.dateTime({ autoCreate: true, autoUpdate: true })

@@ -12,7 +12,7 @@ import { browser, inertiaPage } from '#tests/helpers/browser'
 import { createAccount, createPerson } from '#tests/helpers/ledger'
 import { fakes } from '#tests/helpers/files'
 import { readdir, rm } from 'node:fs/promises'
-import { inDefaultHousehold } from '#tests/helpers/households'
+import { inDefaultHousehold, memberFor } from '#tests/helpers/households'
 import type { HouseholdRef } from '#services/households'
 
 /** The household that "createCategory" and "createPerson" use. Set before each test. */
@@ -100,7 +100,7 @@ async function setup() {
         predatesApp: false,
         ...fields,
       },
-      person
+      memberFor(person)
     )
 
   async function list() {

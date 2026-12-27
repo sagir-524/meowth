@@ -18,6 +18,10 @@ const FIRST = 'database/migrations/1798502400000_create_households_table'
 /** The one that gives each household its own categories */
 const CATEGORIES = 'database/migrations/1798502400003_add_household_to_categories'
 
+/** Where account names stopped being unique among everyone, and entries got a household next */
+const ACCOUNTS = 'database/migrations/1798502400004_make_account_names_unique_per_owner'
+const ENTRIES = 'database/migrations/1798502400005_add_household_to_transactions'
+
 test.group('Households migration', (group) => {
   group.each.timeout(30_000)
 
@@ -187,6 +191,12 @@ test.group('Households migration', (group) => {
       await insert('households', { name: 'Home', owner_id: user }),
       await insert('households', { name: 'Office', owner_id: user }),
     ]
+    for (const household of [home, office]) {
+      await db
+        .connection(SCHEMA)
+        .table('household_members')
+        .insert({ household_id: household, user_id: user, created_at: new Date() })
+    }
     const account = await insert('accounts', { name: 'Bank', type: 'bank', user_id: user })
     const add = (householdId: number, name: string, fields: Record<string, unknown> = {}) =>
       insert('categories', { household_id: householdId, name, kind: 'expense', ...fields })
@@ -202,7 +212,9 @@ test.group('Households migration', (group) => {
         type: 'expense',
         amount: 100,
         date: '2026-01-01',
+        household_id: office,
         from_account_id: account,
+        from_owner_id: user,
         category_id: category,
         created_by: user,
       })
@@ -231,5 +243,188 @@ test.group('Households migration', (group) => {
         ['Unrecorded cash', 'unrecorded_cash_income', false],
       ]
     )
+  })
+
+  /** Every account's balance, by id, in SQL that knows nothing of households */
+  async function balances() {
+    const { rows: found } = await db.connection(SCHEMA).rawQuery(
+      `select id, opening_balance
+          + coalesce((select sum(amount) from transactions where to_account_id = accounts.id), 0)
+          - coalesce((select sum(amount) from transactions where from_account_id = accounts.id), 0)
+          as balance
+        from accounts order by id`
+    )
+    return found.map((row: { id: number; balance: number }) => [row.id, row.balance])
+  }
+
+  test('gives entries of every type to "Home" with their owners, and keeps every balance', async ({
+    assert,
+  }) => {
+    await migrate('up')
+    await rollBack()
+    const [first, second] = [
+      await addUser('first@example.com'),
+      await addUser('second@example.com'),
+    ]
+    const account = (name: string, user: number, balance: number) =>
+      insert('accounts', { name, type: 'bank', user_id: user, opening_balance: balance })
+    const bank = await account('Bank', first, 100_000)
+    const cash = await account('Cash', second, 5_000)
+    const unused = await account('Unused', second, 70)
+    const food = await insert('categories', { name: 'Food', kind: 'expense' })
+    const salary = await insert('categories', { name: 'Salary', kind: 'income' })
+    const loan = await insert('loans', {
+      person: 'Rahim',
+      direction: 'lent',
+      amount: 900,
+      date: '2026-01-01',
+      created_by: first,
+    })
+    const add = (type: string, amount: number, fields: Record<string, unknown>) =>
+      insert('transactions', { type, amount, date: '2026-01-02', created_by: second, ...fields })
+    await add('expense', 1_000, { from_account_id: bank, category_id: food })
+    await add('income', 20_000, { to_account_id: cash, category_id: salary })
+    await add('transfer', 3_000, { from_account_id: bank, to_account_id: cash })
+    await add('loan', 900, { from_account_id: cash, loan_id: loan, loan_part: 'opening' })
+    await add('loan', 400, { to_account_id: bank, loan_id: loan, loan_part: 'repayment' })
+    const expected = [
+      // 100,000 - 1,000 - 3,000 + 400
+      [bank, 96_400],
+      // 5,000 + 20,000 + 3,000 - 900
+      [cash, 27_100],
+      [unused, 70],
+    ]
+    const before = await rows('transactions')
+    assert.deepEqual(await balances(), expected)
+
+    await migrate('up')
+
+    assert.deepEqual(await balances(), expected)
+    const [home] = await rows('households')
+    const entries = await rows('transactions')
+    assert.deepEqual(
+      entries.map((row) => [row.type, row.household_id, row.from_owner_id, row.to_owner_id]),
+      [
+        ['expense', home.id, first, null],
+        ['income', home.id, null, second],
+        ['transfer', home.id, first, second],
+        ['loan', home.id, second, null],
+        ['loan', home.id, null, first],
+      ]
+    )
+
+    await rollBackFrom(ENTRIES)
+    assert.deepEqual(await rows('transactions'), before)
+    assert.deepEqual(await balances(), expected)
+  })
+
+  /** "Home" and "Office", each with its owner, account and category */
+  async function twoHouseholds() {
+    const make = async (name: string, email: string, accounts: string[]) => {
+      const user = await addUser(email)
+      const household = await insert('households', { name, owner_id: user })
+      await db
+        .connection(SCHEMA)
+        .table('household_members')
+        .insert({ household_id: household, user_id: user, created_at: new Date() })
+      const ids: number[] = []
+      for (const account of accounts) {
+        ids.push(
+          await insert('accounts', {
+            name: account,
+            type: 'bank',
+            user_id: user,
+            opening_balance: 1_000,
+          })
+        )
+      }
+      const category = await insert('categories', {
+        household_id: household,
+        name: 'Food',
+        kind: 'expense',
+      })
+      await insert('transactions', {
+        type: 'expense',
+        amount: 100,
+        date: '2026-01-01',
+        household_id: household,
+        from_account_id: ids[0],
+        from_owner_id: user,
+        category_id: category,
+        created_by: user,
+      })
+
+      return { user, household, accounts: ids }
+    }
+
+    return [
+      await make('Home', 'first@example.com', ['City Bank', 'City Bank 2']),
+      await make('Office', 'second@example.com', ['CITY bank', 'Purse']),
+    ]
+  }
+
+  test('goes back with two households, numbering account names that clash', async ({ assert }) => {
+    await migrate('up')
+    const [home, office] = await twoHouseholds()
+    // An archived one may share a name before and after
+    await insert('accounts', {
+      name: 'Purse',
+      type: 'bank',
+      user_id: home.user,
+      archived_at: new Date(),
+    })
+    const before = await balances()
+
+    await rollBackFrom(ACCOUNTS)
+
+    assert.deepEqual(await balances(), before)
+    const accounts = await rows('accounts')
+    assert.deepEqual(
+      accounts.map(({ name, user_id: user }) => [name, user]),
+      [
+        ['City Bank', home.user],
+        ['City Bank 2', home.user],
+        // "2" is taken
+        ['CITY bank 3', office.user],
+        ['Purse', office.user],
+        ['Purse', home.user],
+      ]
+    )
+    assert.lengthOf(await rows('transactions'), 2)
+    // The old rules are back
+    const again = insert('accounts', { name: 'purse', type: 'bank', user_id: home.user })
+    await assert.rejects(() => again, /accounts_active_name_unique/)
+    await rollBack()
+    assert.deepEqual(await balances(), before)
+  })
+
+  test('refuses to guess which household entries belong to', async ({ assert }) => {
+    await migrate('up')
+    await twoHouseholds()
+    await rollBackFrom(ENTRIES)
+
+    await assert.rejects(() => migrate('up'), /Cannot tell which household the entries belong to/)
+    const [entry] = await rows('transactions')
+    assert.notProperty(entry, 'household_id')
+
+    // Without entries there is nothing to guess
+    await db.connection(SCHEMA).from('transactions').delete()
+    await migrate('up')
+  })
+
+  test('refuses entries of someone who is not in the one household', async ({ assert }) => {
+    await migrate('up')
+    const [, office] = await twoHouseholds()
+    await rollBackFrom(ENTRIES)
+    // Only "Home" is left, without the owner of the other account
+    const connection = db.connection(SCHEMA)
+    const [food] = await connection.from('categories').where('household_id', '<>', office.household)
+    await connection
+      .from('transactions')
+      .where('created_by', office.user)
+      .update({ category_id: food.id })
+    await connection.from('households').where('id', office.household).delete()
+
+    await assert.rejects(() => migrate('up'), /transactions_\w+_member_foreign/)
   })
 })

@@ -95,13 +95,13 @@ test.group('Attachments, changes at the same time', (group) => {
         return saved
       },
       { add, removeIds: [] },
-      person
+      memberFor(person)
     )
     await locked.promise
     const second = saveWithAttachments(
       (client) => updateEntry(entry.id, input, memberFor(person), { client }),
       { add, removeIds: [] },
-      person
+      memberFor(person)
     )
     const settled = Promise.allSettled([first, second])
 

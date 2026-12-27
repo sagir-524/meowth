@@ -1,6 +1,5 @@
 import { currentMonth, previousMonth, today } from '#services/dates'
 import { createEntry, type EntryInput } from '#services/ledger'
-import Transaction from '#models/transaction'
 import { browser } from '#tests/helpers/browser'
 import {
   cardFields,
@@ -8,6 +7,7 @@ import {
   createCategory,
   createPerson,
   loanColumns,
+  insertEntry,
 } from '#tests/helpers/ledger'
 import { memberFor } from '#tests/helpers/households'
 
@@ -62,7 +62,7 @@ export async function twoMonths() {
   await spend(bank.id, rent.id, 1_500_000)
   await move(bank.id, card.id, 200_000)
   await move(bank.id, cash.id, 300_000)
-  await Transaction.create({
+  await insertEntry({
     type: 'loan',
     amount: 50_000,
     date: today(),

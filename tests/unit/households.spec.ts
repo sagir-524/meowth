@@ -188,16 +188,15 @@ test.group('Households', (group) => {
     assert.lengthOf(await cashNames(person), 0)
   })
 
-  test('adds a number when the name of the cash account is taken', async ({ assert }) => {
-    const owner = await createPerson()
-    await Account.create({ name: "SAGIR'S CASH", type: 'bank', userId: owner.id })
+  test('adds a number when they have an account with that name already', async ({ assert }) => {
     const [one, two] = [await newcomer('Sagir One'), await newcomer('sagir Two')]
+    await Account.create({ name: "SAGIR'S CASH", type: 'bank', userId: one.id })
 
     await createHousehold({ name: 'Home' }, one)
     await createHousehold({ name: 'Home' }, two)
 
-    assert.deepEqual(await cashNames(one), ["Sagir's cash 2"])
-    assert.deepEqual(await cashNames(two), ["sagir's cash 3"])
+    assert.deepEqual(await cashNames(one), ["SAGIR'S CASH", "Sagir's cash 2"])
+    assert.deepEqual(await cashNames(two), ["sagir's cash"])
   })
 
   test('names the cash account after the email for a person without a name', async ({ assert }) => {

@@ -207,7 +207,7 @@ function runConfirmed() {
               <Button v-if="account.hasEntries" as-child variant="ghost" class="h-11 md:h-9">
                 <Link
                   :href="entriesHref(account.id)"
-                  :aria-label="`View entries of ${account.name}`"
+                  :aria-label="`View entries of ${account.name}, ${ownerName(account)}`"
                 >
                   View entries
                 </Link>

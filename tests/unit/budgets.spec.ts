@@ -3,7 +3,6 @@ import type Category from '#models/category'
 import Budget from '#models/budget'
 import CategoryLimit from '#models/category_limit'
 import SavingsTarget from '#models/savings_target'
-import Transaction from '#models/transaction'
 import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
@@ -35,6 +34,7 @@ import {
   createCategory,
   createPerson,
   loanColumns,
+  insertEntry,
 } from '#tests/helpers/ledger'
 import { removePeople, inDefaultHousehold, memberFor } from '#tests/helpers/households'
 import type { HouseholdRef } from '#services/households'
@@ -282,7 +282,7 @@ test.group('Budget service, a month', (group) => {
       memberFor(person)
     )
     for (const side of [{ fromAccountId: cash.id }, { toAccountId: cash.id }]) {
-      await Transaction.create({
+      await insertEntry({
         type: 'loan',
         amount: 9_000,
         date: `${MONTH}-20`,

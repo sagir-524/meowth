@@ -1,7 +1,7 @@
-import User from '#models/user'
 import AccountTransformer from '#transformers/account_transformer'
 import UserTransformer from '#transformers/user_transformer'
 import { countCash, LedgerError, type CashCount } from '#services/ledger'
+import { membersOf } from '#services/household_members'
 import { formatTaka } from '#services/money'
 import {
   AccountError,
@@ -42,9 +42,11 @@ function countMessage({ difference }: CashCount) {
 }
 
 export default class AccountsController {
-  async index({ inertia }: HttpContext) {
-    const { accounts, totals } = await accountOverview()
-    const people = await User.query().orderBy('id')
+  async index(ctx: HttpContext) {
+    const { inertia } = ctx
+    const member = memberOf(ctx)
+    const { accounts, totals } = await accountOverview(member)
+    const people = await membersOf(member)
 
     return inertia.render('accounts/index', {
       accounts: AccountTransformer.transform(accounts),
@@ -63,11 +65,13 @@ export default class AccountsController {
     response.redirect().toRoute('accounts.index')
   }
 
-  async update({ params, request, response, session, auth }: HttpContext) {
-    const { type } = await findAccountOrFail(params.id)
+  async update(ctx: HttpContext) {
+    const { params, request, response, session } = ctx
+    const member = memberOf(ctx)
+    const { type } = await findAccountOrFail(member, params.id)
     const input = await validateAccount(request, type)
 
-    const account = await asFieldError(() => updateAccount(params.id, input, auth.getUserOrFail()))
+    const account = await asFieldError(() => updateAccount(params.id, input, member))
 
     session.flash('success', `Saved "${account.name}"`)
     response.redirect().toRoute('accounts.index')
@@ -87,25 +91,22 @@ export default class AccountsController {
 
   async count(ctx: HttpContext) {
     const { params, request, response, session } = ctx
-    const { id } = await findAccountOrFail(params.id)
+    const member = memberOf(ctx)
+    const { id } = await findAccountOrFail(member, params.id)
     const { countedAmount } = await request.validateUsing(countCashValidator)
 
-    const result = await asFieldError(() =>
-      countCash({ accountId: id, countedAmount }, memberOf(ctx))
-    )
+    const result = await asFieldError(() => countCash({ accountId: id, countedAmount }, member))
 
     session.flash('success', countMessage(result))
     response.redirect().toRoute('accounts.index')
   }
 
   /** A button without a form, so a refusal is shown as a toast */
-  async #act(
-    { params, response, session, auth }: HttpContext,
-    action: typeof archiveAccount,
-    done: string
-  ) {
+  async #act(ctx: HttpContext, action: typeof archiveAccount, done: string) {
+    const { params, response, session } = ctx
+
     try {
-      const account = await action(params.id, auth.getUserOrFail())
+      const account = await action(params.id, memberOf(ctx))
       session.flash('success', `${done} "${account.name}"`)
     } catch (error) {
       if (!(error instanceof AccountError)) throw error

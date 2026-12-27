@@ -4,12 +4,15 @@
  * be done about a row.
  */
 import { CreditCard, TriangleAlert } from '@lucide/vue'
+import { useAccountNames } from '~/lib/accounts'
 import Money from '~/components/money.vue'
 import { dueText, longDate, type UpcomingRow } from '~/lib/scheduled'
 import { taka } from '~/lib/money'
 
 const props = defineProps<{ rows: UpcomingRow[]; today: string }>()
 defineSlots<{ default?(props: { row: UpcomingRow }): unknown }>()
+
+const { ownerOf } = useAccountNames()
 
 const isOverdue = (row: UpcomingRow) =>
   row.kind === 'card' ? row.overdueSince !== null : row.dueOn < props.today
@@ -37,7 +40,7 @@ function status(row: UpcomingRow) {
         <h3 class="min-w-0 font-medium wrap-anywhere">
           {{ row.name }}
           <span v-if="row.kind === 'card'" class="text-muted-foreground font-normal">
-            card bill
+            card bill{{ ownerOf(row) ? ` · ${ownerOf(row)}` : '' }}
           </span>
         </h3>
         <Money :paisa="row.amount" class="ml-auto font-semibold" />

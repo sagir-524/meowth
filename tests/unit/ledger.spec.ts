@@ -17,6 +17,7 @@ import {
   createCategory,
   createPerson,
   loanColumns,
+  insertEntry,
 } from '#tests/helpers/ledger'
 import {
   countCash,
@@ -81,7 +82,7 @@ const balanceOf = async (account: Account) => (await findBalance(account.id))!.b
 const cardOf = async (account: Account) => (await findBalance(account.id))!.card
 const archive = (row: Account | Category) => row.merge({ archivedAt: DateTime.now() }).save()
 const loan = async (from: Account, person: User) =>
-  Transaction.create({
+  insertEntry({
     type: 'loan',
     amount: 500,
     date: DATE,
@@ -247,7 +248,7 @@ test.group('Ledger | balances', (group) => {
     const client = db.connection()
     const listener = (query: { sql: string }) => queries.push(query.sql)
     client.getReadClient().on('query', listener)
-    const active = await listBalances({ client })
+    const active = await listBalances(memberFor(person), { client })
     client.getReadClient().off('query', listener)
     assert.lengthOf(queries, 1)
 
@@ -261,10 +262,10 @@ test.group('Ledger | balances', (group) => {
       active.map((row) => row.card !== null),
       active.map((row) => row.account.type === 'card')
     )
-    assert.sameDeepMembers(pairs(await listBalances({ includeArchived: true })), [
-      [bank.id, 98_500],
-      ...pairs(active),
-    ])
+    assert.sameDeepMembers(
+      pairs(await listBalances(memberFor(person), { includeArchived: true })),
+      [[bank.id, 98_500], ...pairs(active)]
+    )
     assert.equal(await balanceOf(bank), 98_500)
     assert.isNull(await findBalance(0))
   })
@@ -393,7 +394,7 @@ test.group('Ledger | entries', (group) => {
     const entry = await createEntry(expense(bank, food, 1_000), memberFor(person))
     await archive(bank)
 
-    await deleteEntry(entry.id)
+    await deleteEntry(entry.id, memberFor(person))
     assert.equal(await balanceOf(bank), 100_000)
   })
 
@@ -466,12 +467,16 @@ test.group('Ledger | entries', (group) => {
     await assertRefused(assert, 'entry', /belongs to a loan/, () =>
       updateEntry(id, expense(cash, food, 1), memberFor(person))
     )
-    await assertRefused(assert, 'entry', /belongs to a loan/, () => deleteEntry(id))
+    await assertRefused(assert, 'entry', /belongs to a loan/, () =>
+      deleteEntry(id, memberFor(person))
+    )
     for (const missing of [0, 2_147_483_648]) {
       await assertRefused(assert, 'entry', /no longer exists/, () =>
         updateEntry(missing, expense(cash, food, 1), memberFor(person))
       )
-      await assertRefused(assert, 'entry', /no longer exists/, () => deleteEntry(missing))
+      await assertRefused(assert, 'entry', /no longer exists/, () =>
+        deleteEntry(missing, memberFor(person))
+      )
     }
     assert.equal(await balanceOf(cash), 9_500)
   })
@@ -488,7 +493,7 @@ test.group('Ledger | entries', (group) => {
       uploadedBy: person.id,
     })
 
-    const deleted = await deleteEntry(id)
+    const deleted = await deleteEntry(id, memberFor(person))
 
     assert.deepEqual(
       deleted.attachments.map(({ storagePath }) => storagePath),
@@ -507,7 +512,7 @@ test.group('Ledger | entries', (group) => {
     const client = await db.transaction()
     const created = await createEntry(expense(bank, food, 500), memberFor(person), { client })
     await updateEntry(kept.id, expense(cash, food, 9_000), memberFor(person), { client })
-    await deleteEntry(removed.id, { client })
+    await deleteEntry(removed.id, memberFor(person), { client })
     // A refusal does not end the transaction around it
     await assertRefused(assert, 'categoryId', /does not exist/, () =>
       createEntry({ ...expense(cash, food, 1), categoryId: 0 } as EntryInput, memberFor(person), {
@@ -687,13 +692,13 @@ test.group('Ledger | cash count while others save', (group) => {
     {
       title: 'a deleted entry',
       expected: 10_000,
-      write: (options) => deleteEntry(entry.id, options),
+      write: (options) => deleteEntry(entry.id, memberFor(home.person), options),
     },
     {
       title: 'an insert that skips the service',
       expected: 8_500,
       write: async ({ client }) =>
-        Transaction.create(
+        insertEntry(
           {
             type: 'loan',
             amount: 500,

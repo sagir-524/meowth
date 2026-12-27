@@ -5,12 +5,13 @@ import { TriangleAlert } from '@lucide/vue'
 import type { Data } from '@generated/data'
 import { Link } from '@adonisjs/inertia/vue'
 import Money from '~/components/money.vue'
-import { accountTypes } from '~/lib/accounts'
+import { accountTypes, useAccountNames } from '~/lib/accounts'
 import { entriesHref } from '~/lib/entries'
 import { taka } from '~/lib/money'
 
 const props = defineProps<{ account: Data.Account }>()
 
+const { ownerOf } = useAccountNames()
 const type = computed(() => accountTypes.find((item) => item.type === props.account.type)!)
 const overLimit = computed(() =>
   props.account.card ? Math.max(0, -props.account.card.available) : 0
@@ -27,7 +28,10 @@ const overLimit = computed(() =>
       <span class="grid min-w-0 flex-1 gap-0.5">
         <span class="flex flex-wrap items-baseline justify-between gap-x-3">
           <span class="min-w-0 font-medium wrap-anywhere">
-            {{ account.name }}<span class="sr-only">, {{ type.label }}</span>
+            {{ account.name
+            }}<span v-if="ownerOf(account)" class="text-muted-foreground font-normal">
+              · {{ ownerOf(account) }}</span
+            ><span class="sr-only">, {{ type.label }}</span>
           </span>
           <span v-if="account.card" class="ml-auto">
             <span class="text-muted-foreground text-xs">

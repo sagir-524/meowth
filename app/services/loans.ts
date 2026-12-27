@@ -9,8 +9,11 @@ import {
   LedgerError,
   lockAccounts,
 } from '#services/ledger'
+import { memberIds } from '#services/household_members'
 import { formatTaka } from '#services/money'
 import { entriesQuery } from '#services/transactions'
+import type { HouseholdRef, Member } from '#services/households'
+import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -30,6 +33,9 @@ import type { QueryClientContract, TransactionClientContract } from '@adonisjs/l
  * with the loan. Holding the loan, nothing else can add to its repayments, so
  * they are read after that lock, in a query of their own, which sees what the
  * lock waited for.
+ *
+ * Households: a loan has no household of its own yet, so it belongs to that of its
+ * entries (see "inHousehold"). Its entries never end up in two households.
  */
 
 export type LoanDirection = Loan['direction']
@@ -127,23 +133,21 @@ type WriteOptions = { client?: TransactionClientContract }
 
 type ReadOptions = { client?: QueryClientContract }
 
-type UserRef = { id: number }
-
 /**
  * Saves a loan and, unless it predates the app, its opening entry. To attach
  * files to that entry:
  *
  *   saveWithAttachments(
- *     async (client) => (await createLoan(input, user, { client })).opening!,
+ *     async (client) => (await createLoan(input, member, { client })).opening!,
  *     changes,
- *     user
+ *     member
  *   )
  *
  * A loan that predates the app has no entry to attach them to.
  */
 export async function createLoan(
   input: NewLoanInput,
-  user: UserRef,
+  member: Member,
   options: WriteOptions = {}
 ): Promise<SavedLoan> {
   const details = toDetails(input)
@@ -153,17 +157,23 @@ export async function createLoan(
     // Before anything is written, so that a refusal leaves a caller's
     // transaction as it was
     let accountId: number | null = null
+    let owners = null
     if (!predatesApp) {
       accountId = checkAccountId(input.accountId)
       const row = sides(details.direction, 'opening', accountId)
-      await fromLedger(() => checkAccounts(row, null, client))
+      owners = await fromLedger(() => checkAccounts(member, row, null, client))
     }
 
-    const loan = await Loan.create({ ...details, predatesApp, createdBy: user.id }, { client })
+    const loan = await Loan.create({ ...details, predatesApp, createdBy: member.id }, { client })
     if (predatesApp) return { loan, opening: null }
 
     const opening = await Transaction.create(
-      { ...openingRow(loan, accountId), createdBy: user.id },
+      {
+        ...openingRow(loan, accountId),
+        ...owners,
+        householdId: member.householdId,
+        createdBy: member.id,
+      },
       { client }
     )
 
@@ -178,13 +188,14 @@ export async function createLoan(
 export async function updateLoan(
   id: number,
   input: LoanInput,
+  member: Member,
   options: WriteOptions = {}
 ): Promise<SavedLoan> {
   const details = toDetails(input)
 
   return inTransaction(options, async (client) => {
-    const opening = await lockOpening(id, client)
-    const loan = await lockLoan(id, client)
+    const opening = await lockOpening(id, member, client)
+    const loan = await lockLoan(id, member, client)
 
     const { total, first } = await repaymentsOf(loan.id, client)
     if (total > 0 && details.direction !== loan.direction) {
@@ -209,8 +220,8 @@ export async function updateLoan(
 
     if (opening) {
       const row = openingRow(loan, input.accountId)
-      await fromLedger(() => checkAccounts(row, opening, client))
-      await opening.merge(row).save()
+      const owners = await fromLedger(() => checkAccounts(member, row, opening, client))
+      await opening.merge({ ...row, ...owners }).save()
     }
     await loan.save()
 
@@ -219,10 +230,14 @@ export async function updateLoan(
 }
 
 /** Removes a loan without repayments, with its opening entry and that one's files */
-export async function deleteLoan(id: number, options: WriteOptions = {}): Promise<DeletedLoan> {
+export async function deleteLoan(
+  id: number,
+  member: Member,
+  options: WriteOptions = {}
+): Promise<DeletedLoan> {
   return inTransaction(options, async (client) => {
-    const opening = await lockOpening(id, client)
-    const loan = await lockLoan(id, client)
+    const opening = await lockOpening(id, member, client)
+    const loan = await lockLoan(id, member, client)
 
     const { total } = await repaymentsOf(loan.id, client)
     if (total > 0) {
@@ -231,7 +246,7 @@ export async function deleteLoan(id: number, options: WriteOptions = {}): Promis
 
     let storagePaths: string[] = []
     if (opening) {
-      await lockAccounts([opening.fromAccountId, opening.toAccountId], client)
+      await lockAccounts(member, [opening.fromAccountId, opening.toAccountId], client)
       await opening.load('attachments')
       storagePaths = opening.attachments.map((file) => file.storagePath)
       await opening.delete()
@@ -246,26 +261,29 @@ export async function deleteLoan(id: number, options: WriteOptions = {}): Promis
  * Records money paid back. The result fits "saveWithAttachments":
  *
  *   saveWithAttachments(
- *     (client) => addRepayment(loanId, input, user, { client }),
+ *     (client) => addRepayment(loanId, input, member, { client }),
  *     changes,
- *     user
+ *     member
  *   )
  */
 export async function addRepayment(
   loanId: number,
   input: RepaymentInput,
-  user: UserRef,
+  member: Member,
   options: WriteOptions = {}
 ): Promise<Transaction> {
   await fromLedger(async () => checkAmountAndDate(input.amount, input.date))
 
   return inTransaction(options, async (client) => {
-    const loan = await lockLoan(loanId, client)
+    const loan = await lockLoan(loanId, member, client)
     const { total } = await repaymentsOf(loan.id, client)
     const row = repaymentRow(loan, input, loan.amount - total)
-    await fromLedger(() => checkAccounts(row, null, client))
+    const owners = await fromLedger(() => checkAccounts(member, row, null, client))
 
-    return Transaction.create({ ...row, createdBy: user.id }, { client })
+    return Transaction.create(
+      { ...row, ...owners, householdId: member.householdId, createdBy: member.id },
+      { client }
+    )
   })
 }
 
@@ -273,19 +291,20 @@ export async function addRepayment(
 export async function updateRepayment(
   entryId: number,
   input: RepaymentInput,
+  member: Member,
   options: WriteOptions = {}
 ): Promise<Transaction> {
   await fromLedger(async () => checkAmountAndDate(input.amount, input.date))
 
   return inTransaction(options, async (client) => {
     // The loan of an entry never changes, so the locked row names the right one
-    const entry = await lockRepayment(entryId, client)
-    const loan = await lockLoan(entry.loanId!, client)
+    const entry = await lockRepayment(entryId, member, client)
+    const loan = await lockLoan(entry.loanId!, member, client)
     const { total } = await repaymentsOf(loan.id, client)
     const row = repaymentRow(loan, input, loan.amount - (total - entry.amount))
-    await fromLedger(() => checkAccounts(row, entry, client))
+    const owners = await fromLedger(() => checkAccounts(member, row, entry, client))
 
-    return entry.merge(row).save()
+    return entry.merge({ ...row, ...owners }).save()
   })
 }
 
@@ -296,12 +315,13 @@ export async function updateRepayment(
  */
 export async function deleteRepayment(
   entryId: number,
+  member: Member,
   options: WriteOptions = {}
 ): Promise<Transaction> {
   return inTransaction(options, async (client) => {
-    const entry = await lockRepayment(entryId, client)
-    await lockLoan(entry.loanId!, client)
-    await lockAccounts([entry.fromAccountId, entry.toAccountId], client)
+    const entry = await lockRepayment(entryId, member, client)
+    await lockLoan(entry.loanId!, member, client)
+    await lockAccounts(member, [entry.fromAccountId, entry.toAccountId], client)
     await entry.load('attachments')
     await entry.delete()
 
@@ -325,12 +345,12 @@ export async function listLoans(options: ReadOptions = {}): Promise<LoanSummary[
   })
 }
 
-/** One loan with its entries, or null if there is no such loan */
-export async function findLoan(id: number): Promise<LoanDetails | null> {
-  const loan = isId(id) ? await withRepaid().where('id', id).first() : null
+/** One loan with its entries, or null if the household has no such loan */
+export async function findLoan(household: HouseholdRef, id: number): Promise<LoanDetails | null> {
+  const loan = isId(id) ? await inHousehold(withRepaid(), household).where('id', id).first() : null
   if (!loan) return null
 
-  const entries = await entriesQuery().where('loanId', loan.id)
+  const entries = await entriesQuery(household).where('loanId', loan.id)
 
   return { ...toSummary(loan), entries }
 }
@@ -447,24 +467,65 @@ function checkAccountId(accountId: number | null): number {
   return accountId
 }
 
-async function lockOpening(loanId: number, client: TransactionClientContract) {
-  if (!isId(loanId)) return null
+/**
+ * Limits loans to those of a household: with its entries, or without any entry
+ * and added by a member. The second is a loan from before the app that nobody has
+ * repaid yet. Its first repayment decides which household it is in.
+ */
+function inHousehold(query: ModelQueryBuilderContract<typeof Loan>, household: HouseholdRef) {
+  const entries = () => db.from('transactions').whereColumn('loan_id', 'loans.id')
 
-  return Transaction.query({ client }).where({ loanId, loanPart: 'opening' }).forUpdate().first()
+  return query.where((either) =>
+    either
+      .whereExists(entries().where('household_id', household.householdId))
+      .orWhere((unused) =>
+        unused.whereNotExists(entries()).whereIn('createdBy', memberIds(household))
+      )
+  )
 }
 
-async function lockRepayment(id: number, client: TransactionClientContract) {
+async function lockOpening(
+  loanId: number,
+  { householdId }: HouseholdRef,
+  client: TransactionClientContract
+) {
+  if (!isId(loanId)) return null
+
+  return Transaction.query({ client })
+    .where({ loanId, loanPart: 'opening', householdId })
+    .forUpdate()
+    .first()
+}
+
+async function lockRepayment(
+  id: number,
+  { householdId }: HouseholdRef,
+  client: TransactionClientContract
+) {
   const entry = isId(id)
-    ? await Transaction.query({ client }).where({ id, loanPart: 'repayment' }).forUpdate().first()
+    ? await Transaction.query({ client })
+        .where({ id, loanPart: 'repayment', householdId })
+        .forUpdate()
+        .first()
     : null
   if (!entry) throw new LoanError('repayment', 'This repayment no longer exists')
 
   return entry
 }
 
-async function lockLoan(id: number, client: TransactionClientContract) {
-  const loan = isId(id) ? await Loan.query({ client }).where('id', id).forUpdate().first() : null
-  if (!loan) throw new LoanError('loan', 'This loan no longer exists')
+async function lockLoan(id: number, household: HouseholdRef, client: TransactionClientContract) {
+  const loan = isId(id)
+    ? await inHousehold(Loan.query({ client }), household).where('id', id).forUpdate().first()
+    : null
+  // Asked again after the lock, which may have waited for the first repayment
+  const elsewhere =
+    loan &&
+    (await client
+      .from('transactions')
+      .where('loan_id', loan.id)
+      .whereNot('household_id', household.householdId)
+      .first())
+  if (!loan || elsewhere) throw new LoanError('loan', 'This loan no longer exists')
 
   return loan
 }

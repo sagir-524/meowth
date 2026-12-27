@@ -21,6 +21,8 @@ import { loanValidator, repaymentValidator } from '#validators/loan'
 import { validateRemovals } from '#validators/transaction'
 import { errors as lucidErrors } from '@adonisjs/lucid'
 import { errors as vineErrors } from '@vinejs/vine'
+import { memberOf } from '#middleware/household_middleware'
+import type { HouseholdRef } from '#services/households'
 import type Transaction from '#models/transaction'
 import type { HttpContext, HttpRequest } from '@adonisjs/core/http'
 
@@ -39,16 +41,16 @@ async function asFieldError<T>(write: () => Promise<T>): Promise<T> {
 }
 
 /** A loan with its entries, or a 404 */
-async function findLoanOrFail(id: number) {
-  const found = await findLoan(Number(id))
+async function findLoanOrFail(household: HouseholdRef, id: number) {
+  const found = await findLoan(household, Number(id))
   if (!found) throw new lucidErrors.E_ROW_NOT_FOUND()
 
   return found
 }
 
 /** A repayment of the loan in the URL, or a 404 */
-async function findRepaymentOrFail(params: HttpContext['params']) {
-  const entry = await findEntryOrFail(Number(params.entryId))
+async function findRepaymentOrFail(household: HouseholdRef, params: HttpContext['params']) {
+  const entry = await findEntryOrFail(household, Number(params.entryId))
   if (entry.loanId !== Number(params.id) || entry.loanPart !== 'repayment') {
     throw new lucidErrors.E_ROW_NOT_FOUND()
   }
@@ -100,8 +102,9 @@ export default class LoansController {
     })
   }
 
-  async show({ params, inertia }: HttpContext) {
-    const found = await findLoanOrFail(params.id)
+  async show(ctx: HttpContext) {
+    const { params, inertia } = ctx
+    const found = await findLoanOrFail(memberOf(ctx), params.id)
     const { entries } = found
 
     return inertia.render('loans/show', {
@@ -118,24 +121,24 @@ export default class LoansController {
   }
 
   async store(ctx: HttpContext) {
-    const { request, response, session, auth } = ctx
+    const { request, response, session } = ctx
+    const member = memberOf(ctx)
     const input = await readLoan(request)
-    const user = auth.getUserOrFail()
     let id: number
 
     if (input.predatesApp) {
       await refuseFiles(ctx)
-      const { loan } = await asFieldError(() => createLoan(input, user))
+      const { loan } = await asFieldError(() => createLoan(input, member))
       id = loan.id
     } else {
       const opening = await asFieldError(() =>
         saveWithAttachments(
           async (client) => {
-            const saved = await createLoan(input, user, { client })
+            const saved = await createLoan(input, member, { client })
             return saved.opening!
           },
           { add: ctx.uploads ?? [], removeIds: [] },
-          user
+          member
         )
       )
       id = opening.loanId!
@@ -146,24 +149,25 @@ export default class LoansController {
   }
 
   async update(ctx: HttpContext) {
-    const { params, request, response, session, auth } = ctx
-    const before = await findLoanOrFail(params.id)
+    const { params, request, response, session } = ctx
+    const member = memberOf(ctx)
+    const before = await findLoanOrFail(member, params.id)
     const { id, predatesApp } = before.loan
     const input = await readLoan(request)
 
     if (predatesApp) {
       await refuseFiles(ctx)
-      await asFieldError(() => updateLoan(id, input))
+      await asFieldError(() => updateLoan(id, input, member))
     } else {
       const changes = { add: ctx.uploads ?? [], removeIds: await validateRemovals(request) }
       const opening = await asFieldError(() =>
         saveWithAttachments(
           async (client) => {
-            const saved = await updateLoan(id, input, { client })
+            const saved = await updateLoan(id, input, member, { client })
             return saved.opening!
           },
           changes,
-          auth.getUserOrFail()
+          member
         )
       )
       const replaced = before.entries.find((entry) => entry.loanPart === 'opening')
@@ -177,10 +181,11 @@ export default class LoansController {
   /** A button without a form, so a refusal is shown as a toast */
   async destroy(ctx: HttpContext) {
     const { params, response, session } = ctx
-    const { loan } = await findLoanOrFail(params.id)
+    const member = memberOf(ctx)
+    const { loan } = await findLoanOrFail(member, params.id)
 
     try {
-      const { opening, storagePaths } = await deleteLoan(loan.id)
+      const { opening, storagePaths } = await deleteLoan(loan.id, member)
       await removeFiles(storagePaths)
       session.flash('success', `Deleted the loan of ৳${formatTaka(loan.amount)}`)
       await this.#warn(ctx, accountsOf(opening))
@@ -194,16 +199,16 @@ export default class LoansController {
   }
 
   async storeRepayment(ctx: HttpContext) {
-    const { params, request, response, session, auth } = ctx
-    const { loan } = await findLoanOrFail(params.id)
+    const { params, request, response, session } = ctx
+    const member = memberOf(ctx)
+    const { loan } = await findLoanOrFail(member, params.id)
     const input = await readRepayment(request)
-    const user = auth.getUserOrFail()
 
     await asFieldError(() =>
       saveWithAttachments(
-        (client) => addRepayment(loan.id, input, user, { client }),
+        (client) => addRepayment(loan.id, input, member, { client }),
         { add: ctx.uploads ?? [], removeIds: [] },
-        user
+        member
       )
     )
 
@@ -212,17 +217,18 @@ export default class LoansController {
   }
 
   async updateRepayment(ctx: HttpContext) {
-    const { params, request, response, session, auth } = ctx
-    const before = await findRepaymentOrFail(params)
+    const { params, request, response, session } = ctx
+    const member = memberOf(ctx)
+    const before = await findRepaymentOrFail(member, params)
     const replaced = accountsOf(before)
     const input = await readRepayment(request)
     const changes = { add: ctx.uploads ?? [], removeIds: await validateRemovals(request) }
 
     const entry = await asFieldError(() =>
       saveWithAttachments(
-        (client) => updateRepayment(before.id, input, { client }),
+        (client) => updateRepayment(before.id, input, member, { client }),
         changes,
-        auth.getUserOrFail()
+        member
       )
     )
 
@@ -234,10 +240,11 @@ export default class LoansController {
   /** A button without a form, so a refusal is shown as a toast */
   async destroyRepayment(ctx: HttpContext) {
     const { params, response, session } = ctx
-    const { id, loanId } = await findRepaymentOrFail(params)
+    const member = memberOf(ctx)
+    const { id, loanId } = await findRepaymentOrFail(member, params)
 
     try {
-      const entry = await deleteRepayment(id)
+      const entry = await deleteRepayment(id, member)
       await removeFiles(entry.attachments.map((file) => file.storagePath))
       session.flash('success', `Deleted repayment of ৳${formatTaka(entry.amount)}`)
       await this.#warn(ctx, accountsOf(entry))
@@ -249,8 +256,8 @@ export default class LoansController {
     response.redirect().toRoute('loans.show', { id: loanId! })
   }
 
-  async #warn({ session }: HttpContext, accountIds: (number | null)[]) {
-    const warnings = await archivedBalanceWarnings(accountIds)
-    if (warnings.length) session.flash('warning', warnings.join('. '))
+  async #warn(ctx: HttpContext, accountIds: (number | null)[]) {
+    const warnings = await archivedBalanceWarnings(memberOf(ctx), accountIds)
+    if (warnings.length) ctx.session.flash('warning', warnings.join('. '))
   }
 }

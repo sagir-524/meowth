@@ -2,7 +2,7 @@ import type User from '#models/user'
 import Account from '#models/account'
 import Category from '#models/category'
 import Attachment from '#models/attachment'
-import Transaction from '#models/transaction'
+import type Transaction from '#models/transaction'
 import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
@@ -14,6 +14,7 @@ import {
   createCategory as category,
   createPerson as user,
   loanColumns,
+  insertEntry,
 } from '#tests/helpers/ledger'
 import { defaultHousehold } from '#tests/helpers/households'
 
@@ -44,7 +45,7 @@ async function ledger() {
     await category({ kind: 'income' }),
   ]
   const entry = (fields: Partial<Transaction>) =>
-    Transaction.create({ amount: 100, date: '2026-01-31', createdBy: person.id, ...fields })
+    insertEntry({ amount: 100, date: '2026-01-31', createdBy: person.id, ...fields })
 
   return {
     person,
@@ -275,11 +276,13 @@ test.group('Transactions table', (group) => {
   })
 
   test('keeps accounts, categories and people that have entries', async ({ assert }) => {
-    const { entry, from, to, bank, cash, expense, person } = await ledger()
+    const { entry, expense, person } = await ledger()
     const owner = await user()
-    await Account.query().update({ user_id: owner.id })
-    await entry({ type: 'expense', ...from, categoryId: expense.id })
-    await entry({ type: 'loan', ...to, ...(await loanColumns(person)) })
+    await Account.query().delete()
+    const bank = await account({ userId: owner.id })
+    const cash = await account({ type: 'cash', userId: owner.id })
+    await entry({ type: 'expense', fromAccountId: bank.id, categoryId: expense.id })
+    await entry({ type: 'loan', toAccountId: cash.id, ...(await loanColumns(person)) })
 
     const refused = (constraint: string, row: Account | Category | User) =>
       assertRefused(assert, constraint, () => row.delete())

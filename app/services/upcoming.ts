@@ -1,6 +1,7 @@
 import { cardBills, type CardBill } from '#services/card_bills'
 import { addDays, today } from '#services/dates'
 import { unpaidOccurrences } from '#services/scheduled_items'
+import type { HouseholdRef } from '#services/households'
 
 /**
  * What has to be paid soon, scheduled costs and card bills together, for the
@@ -22,6 +23,9 @@ export type UpcomingCard = {
   kind: 'card'
   accountId: number
   name: string
+  /** Two people can use the same name for a card */
+  userId: number
+  owner: string
   /** Paisa: what is unpaid of the bill */
   amount: number
   dueOn: string
@@ -38,8 +42,15 @@ export type Upcoming = UpcomingCost | UpcomingCard
 /** Far enough back to have the last due date of every card */
 const BILL_DAYS_BACK = 31
 
-/** Everything overdue and due within "days" days, the longest waiting first */
-export async function upcoming({ days, now }: { days: number; now?: Date }): Promise<Upcoming[]> {
+/**
+ * Everything overdue and due within "days" days, the longest waiting first. The
+ * cards are those of the household's members. Scheduled costs have no household
+ * yet, so all are in it.
+ */
+export async function upcoming(
+  household: HouseholdRef,
+  { days, now }: { days: number; now?: Date }
+): Promise<Upcoming[]> {
   const day = today(now)
   const to = addDays(day, days)
 
@@ -52,7 +63,7 @@ export async function upcoming({ days, now }: { days: number; now?: Date }): Pro
     dueOn,
     payable: dueOn === item.nextDueOn,
   }))
-  const bills = await cardBills({ from: addDays(day, -BILL_DAYS_BACK), to })
+  const bills = await cardBills({ from: addDays(day, -BILL_DAYS_BACK), to }, { household })
 
   const since = (row: Upcoming) => (row.kind === 'card' && row.overdueSince) || row.dueOn
   return [...costs, ...cardRows(bills, day)].sort(
@@ -78,6 +89,8 @@ function cardRows(bills: CardBill[], day: string): UpcomingCard[] {
       kind: 'card',
       accountId: shown.account.id,
       name: shown.account.name,
+      userId: shown.account.userId,
+      owner: shown.account.user.displayName,
       amount: shown.unpaid,
       dueOn: shown.dueOn,
       overdueSince: overdue?.dueOn ?? null,

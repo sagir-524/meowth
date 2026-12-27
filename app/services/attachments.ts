@@ -12,12 +12,14 @@ import {
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
+import type { HouseholdRef, Member } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * The only place that stores, reads and removes attached files. It knows
  * nothing about the kind of entry, so anything that writes a "transactions" row
- * can use it.
+ * can use it. It does know that an entry belongs to a household, and handles only
+ * the files of the member's own.
  *
  * A file is written before its row is committed and removed after its row is
  * gone, so a row never points at nothing.
@@ -99,10 +101,10 @@ async function check(uploads: Upload[]) {
  * leave the entry's row locked (the ledger does), so that two changes at once
  * cannot go over the limit together.
  */
-export async function saveWithAttachments<T extends { id: number }>(
+export async function saveWithAttachments<T extends { id: number; householdId: number }>(
   write: (client: TransactionClientContract) => Promise<T>,
   { add, removeIds }: AttachmentChanges,
-  user: { id: number }
+  member: Member
 ): Promise<T> {
   const files = await check(add)
   const written: string[] = []
@@ -121,7 +123,10 @@ export async function saveWithAttachments<T extends { id: number }>(
 
     entry = await db.transaction(async (client) => {
       const saved = await write(client)
-      removed = await removeRows(saved.id, removeIds, client)
+      if (saved.householdId !== member.householdId) {
+        throw new AttachmentError('This entry does not exist')
+      }
+      removed = await removeRows(saved, removeIds, client)
 
       if (files.length) {
         const [{ count }] = await client
@@ -140,7 +145,7 @@ export async function saveWithAttachments<T extends { id: number }>(
             mimeType: file.type,
             size: file.size,
             storagePath: file.storagePath,
-            uploadedBy: user.id,
+            uploadedBy: member.id,
           })),
           { client }
         )
@@ -159,13 +164,20 @@ export async function saveWithAttachments<T extends { id: number }>(
 
 /**
  * Deletes the rows of an entry's own attachments, and says which files they
- * had. One that is already gone is passed over.
+ * had. One that is already gone is passed over, and so is one of another
+ * household, which must look the same.
  */
-async function removeRows(entryId: number, ids: number[], client: TransactionClientContract) {
+async function removeRows(
+  { id: entryId, householdId }: { id: number } & HouseholdRef,
+  ids: number[],
+  client: TransactionClientContract
+) {
   const safeIds = ids.filter((id) => Number.isInteger(id) && id > 0 && id <= MAX_ID)
   if (safeIds.length === 0) return []
 
-  const rows = await Attachment.query({ client }).whereIn('id', safeIds)
+  const rows = await Attachment.query({ client })
+    .whereIn('id', safeIds)
+    .whereHas('transaction', (entry) => entry.where('householdId', householdId))
   if (rows.some((row) => row.transactionId !== entryId)) {
     throw new AttachmentError('That file is not attached to this entry')
   }
@@ -195,13 +207,16 @@ export async function removeFiles(storagePaths: string[]) {
 }
 
 /**
- * An attachment with its content, or null if there is no such attachment or its
- * file is missing
+ * An attachment with its content, or null if the household has no such
+ * attachment or its file is missing
  */
-export async function openAttachment(id: number) {
+export async function openAttachment({ householdId }: HouseholdRef, id: number) {
   if (!Number.isInteger(id) || id <= 0 || id > MAX_ID) return null
 
-  const attachment = await Attachment.find(id)
+  const attachment = await Attachment.query()
+    .where('id', id)
+    .whereHas('transaction', (entry) => entry.where('householdId', householdId))
+    .first()
   if (!attachment) return null
 
   try {

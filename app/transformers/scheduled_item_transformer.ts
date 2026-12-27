@@ -1,7 +1,7 @@
 import type ScheduledItem from '#models/scheduled_item'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 
-/** Needs the account and the category with its parent loaded */
+/** Needs the account with its user, and the category with its parent loaded */
 export default class ScheduledItemTransformer extends BaseTransformer<ScheduledItem> {
   toObject() {
     const { id, name, amount, frequency, nextDueOn, note, category, account } = this.resource
@@ -21,7 +21,13 @@ export default class ScheduledItemTransformer extends BaseTransformer<ScheduledI
         archived: category.archivedAt !== null,
       },
       account: account
-        ? { id: account.id, name: account.name, archived: account.archivedAt !== null }
+        ? {
+            id: account.id,
+            name: account.name,
+            userId: account.userId,
+            owner: account.user.displayName,
+            archived: account.archivedAt !== null,
+          }
         : null,
     }
   }

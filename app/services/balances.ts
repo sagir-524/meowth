@@ -1,5 +1,13 @@
 import Account from '#models/account'
+import { memberIds } from '#services/household_members'
+import type { HouseholdRef } from '#services/households'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+
+/**
+ * An account has one real balance. Its owner can use it in several households,
+ * so a balance always counts the entries of all of them, never only those of the
+ * household that is open. Callers check that the account may be seen there.
+ */
 
 /**
  * What is owed on a card. A bill payment is a transfer to the card, so it
@@ -28,13 +36,15 @@ export type AccountBalance = {
 type ReadOptions = { client?: QueryClientContract }
 
 /**
- * The balance of every account in one query, by name. Archived accounts are
- * left out unless asked for.
+ * The balance of every account of a household's members in one query, by name.
+ * Archived accounts are left out unless asked for.
  */
 export async function listBalances(
+  household: HouseholdRef,
   options: ReadOptions & { includeArchived?: boolean } = {}
 ): Promise<AccountBalance[]> {
   const accounts = await withBalance(options.client)
+    .whereIn('user_id', memberIds(household))
     .if(!options.includeArchived, (query) => query.whereNull('archived_at'))
     .orderByRaw('lower(name), id')
 

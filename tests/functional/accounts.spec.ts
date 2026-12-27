@@ -13,6 +13,7 @@ import {
   createAccount as account,
   createCategory,
   createPerson,
+  insertEntry,
 } from '#tests/helpers/ledger'
 
 type Row = {
@@ -63,7 +64,7 @@ async function balanceOf(id: number) {
 
 async function spend(accountId: number, amount: number, person: User) {
   const category = await createCategory()
-  await Transaction.create({
+  await insertEntry({
     type: 'expense',
     amount,
     date: today(),

@@ -33,9 +33,10 @@ async function asFieldError<T>(write: () => Promise<T>): Promise<T> {
 export default class TransactionsController {
   async index(ctx: HttpContext) {
     const { request, inertia } = ctx
+    const member = memberOf(ctx)
     const filters = readFilters(request.qs())
-    const { entries, pagination, totals, hasAnyEntry } = await listEntries(filters)
-    const options = await filterOptions(memberOf(ctx))
+    const { entries, pagination, totals, hasAnyEntry } = await listEntries(member, filters)
+    const options = await filterOptions(member)
 
     return inertia.render('transactions/index', {
       entries: TransactionTransformer.transform(entries),
@@ -51,15 +52,15 @@ export default class TransactionsController {
   }
 
   async store(ctx: HttpContext) {
-    const { request, session, auth } = ctx
+    const { request, session } = ctx
+    const member = memberOf(ctx)
     const input = await validateEntry(request)
-    const user = auth.getUserOrFail()
 
     await asFieldError(() =>
       saveWithAttachments(
-        (client) => createEntry(input, memberOf(ctx), { client }),
+        (client) => createEntry(input, member, { client }),
         { add: ctx.uploads ?? [], removeIds: [] },
-        user
+        member
       )
     )
 
@@ -68,8 +69,9 @@ export default class TransactionsController {
   }
 
   async update(ctx: HttpContext) {
-    const { params, request, session, auth } = ctx
-    const before = await findEntryOrFail(params.id)
+    const { params, request, session } = ctx
+    const member = memberOf(ctx)
+    const before = await findEntryOrFail(member, params.id)
     const accounts = [before.fromAccountId, before.toAccountId]
     const input = await validateEntry(request)
 
@@ -77,9 +79,9 @@ export default class TransactionsController {
 
     const entry = await asFieldError(() =>
       saveWithAttachments(
-        (client) => updateEntry(before.id, input, memberOf(ctx), { client }),
+        (client) => updateEntry(before.id, input, member, { client }),
         changes,
-        auth.getUserOrFail()
+        member
       )
     )
 
@@ -90,13 +92,14 @@ export default class TransactionsController {
 
   async destroy(ctx: HttpContext) {
     const { params, session } = ctx
-    const { id } = await findEntryOrFail(params.id)
+    const member = memberOf(ctx)
+    const { id } = await findEntryOrFail(member, params.id)
 
     // Asked first, as deleting the entry removes the link
     const cost = await costPaidBy(id)
 
     try {
-      const entry = await deleteEntry(id)
+      const entry = await deleteEntry(id, member)
       await removeFiles(entry.attachments.map((attachment) => attachment.storagePath))
       const due = cost === null ? '' : `. "${cost}" is due again`
       session.flash('success', `Deleted ${entry.type} of ৳${formatTaka(entry.amount)}${due}`)
@@ -110,9 +113,9 @@ export default class TransactionsController {
     this.#back(ctx)
   }
 
-  async #warn({ session }: HttpContext, accountIds: (number | null)[]) {
-    const warnings = await archivedBalanceWarnings(accountIds)
-    if (warnings.length) session.flash('warning', warnings.join('. '))
+  async #warn(ctx: HttpContext, accountIds: (number | null)[]) {
+    const warnings = await archivedBalanceWarnings(memberOf(ctx), accountIds)
+    if (warnings.length) ctx.session.flash('warning', warnings.join('. '))
   }
 
   /** To the page the form was opened on, with its filters */

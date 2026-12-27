@@ -6,7 +6,13 @@ import { previousDay, today } from '#services/dates'
 import { createEntry } from '#services/ledger'
 import { archivedBalanceWarnings, entryFormOptions, listEntries } from '#services/transactions'
 import { readFilters } from '#validators/transaction'
-import { createAccount, createCategory, createPerson, loanColumns } from '#tests/helpers/ledger'
+import {
+  createAccount,
+  createCategory,
+  createPerson,
+  insertEntry,
+  loanColumns,
+} from '#tests/helpers/ledger'
 import { memberFor } from '#tests/helpers/households'
 
 const all = readFilters({ month: 'all' })
@@ -28,20 +34,16 @@ test.group('Transaction list service', (group) => {
       { ...details, type: 'transfer', amount: 900, fromAccountId: bank.id, toAccountId: cash.id },
       memberFor(person)
     )
-    const { loanId, loanPart } = await loanColumns(person)
-    await db.table('transactions').insert({
+    await insertEntry({
       type: 'loan',
-      loan_id: loanId,
-      loan_part: loanPart,
       amount: 700,
       date: today(),
-      from_account_id: bank.id,
-      created_by: person.id,
-      created_at: new Date(),
-      updated_at: new Date(),
+      fromAccountId: bank.id,
+      createdBy: person.id,
+      ...(await loanColumns(person)),
     })
 
-    const list = await listEntries(all)
+    const list = await listEntries(memberFor(person), all)
 
     assert.equal(list.pagination.total, 3)
     assert.deepEqual(list.totals, { income: 0, expense: 100 })
@@ -69,7 +71,7 @@ test.group('Transaction list service', (group) => {
       const knex = db.connection().getWriteClient()
       const listener = () => queries++
       knex.on('query', listener)
-      await listEntries(all)
+      await listEntries(memberFor(person), all)
       knex.off('query', listener)
       return queries
     }
@@ -90,14 +92,18 @@ test.group('Transaction list service', (group) => {
     const options = await entryFormOptions(memberFor(person))
 
     assert.equal(options.ownCashAccountId, cash.id)
-    assert.deepEqual(Object.keys(options.accounts[0]), ['id', 'name', 'type'])
+    assert.deepEqual(Object.keys(options.accounts[0]), ['id', 'name', 'type', 'userId', 'owner'])
   })
 
   test('warns about no active or empty account', async ({ assert }) => {
+    const person = await createPerson()
     const active = await createAccount({ openingBalance: 500 })
     const empty = await createAccount({ archivedAt: DateTime.now() })
 
-    assert.deepEqual(await archivedBalanceWarnings([active.id, empty.id, null]), [])
+    assert.deepEqual(
+      await archivedBalanceWarnings(memberFor(person), [active.id, empty.id, null]),
+      []
+    )
   })
 
   test('finds the day before across months and years', ({ assert }) => {

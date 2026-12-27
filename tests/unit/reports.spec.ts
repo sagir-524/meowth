@@ -1,7 +1,6 @@
 import type User from '#models/user'
 import type Account from '#models/account'
 import Category from '#models/category'
-import Transaction from '#models/transaction'
 import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
@@ -22,6 +21,7 @@ import {
   createCategory,
   createPerson,
   loanColumns,
+  insertEntry,
 } from '#tests/helpers/ledger'
 import { inDefaultHousehold, memberFor } from '#tests/helpers/households'
 import type { HouseholdRef } from '#services/households'
@@ -91,7 +91,7 @@ const loan = async (
   person: User,
   amount: number
 ) =>
-  Transaction.create({
+  insertEntry({
     type: 'loan',
     amount,
     date: `${MONTH}-15`,
@@ -442,7 +442,7 @@ test.group('Report service', (group) => {
     assert.deepEqual(await flat(MONTH), [])
     assert.deepEqual(await flat('2026-04'), [['Rent', 1_500]])
 
-    await deleteEntry(entry.id)
+    await deleteEntry(entry.id, memberFor(person))
     assert.deepEqual(await flat('2026-04'), [])
     assert.equal(await expenseOf('2026-04'), 0)
   })

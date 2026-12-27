@@ -17,7 +17,7 @@ import {
   updateAccount,
 } from '#services/accounts'
 import { createAccount as account, createCategory, createPerson } from '#tests/helpers/ledger'
-import { memberFor } from '#tests/helpers/households'
+import { inDefaultHousehold, memberFor } from '#tests/helpers/households'
 
 async function assertRefused(
   assert: Assert,
@@ -85,18 +85,22 @@ test.group('Account service', (group) => {
     const visa = await createAccount('card', { name: 'A', amountOwed: -700, ...card }, person)
     assert.equal(visa.openingBalance, 700)
 
-    await updateAccount(visa.id, { name: 'A', amountOwed: 300, ...card }, person)
+    await updateAccount(visa.id, { name: 'A', amountOwed: 300, ...card }, memberFor(person))
     await visa.refresh()
     assert.equal(visa.openingBalance, -300)
   })
 
-  test('refuses a name that is taken, also by another person', async ({ assert }) => {
+  test('refuses a name that its owner uses already, but not one of another person', async ({
+    assert,
+  }) => {
     const [person, other] = [await createPerson(), await createPerson()]
     await createAccount('cash', { name: 'Purse', openingBalance: 0 }, person)
 
     await assertRefused(assert, 'name', /already has this name/, () =>
-      createAccount('bank', { name: 'PURSE', openingBalance: 0 }, other)
+      createAccount('bank', { name: 'PURSE', openingBalance: 0 }, person)
     )
+    const same = await createAccount('bank', { name: 'PURSE', openingBalance: 0 }, other)
+    assert.equal(same.userId, other.id)
   })
 
   test('gives an account to the person who adds it, several cash ones too', async ({ assert }) => {
@@ -117,10 +121,10 @@ test.group('Account service', (group) => {
     const old = await account({ userId: owner.id, archivedAt: DateTime.now() })
 
     for (const write of [
-      () => updateAccount(bank.id, { name: 'X', openingBalance: 9 }, other),
-      () => archiveAccount(bank.id, other),
-      () => restoreAccount(old.id, other),
-      () => deleteAccount(bank.id, other),
+      () => updateAccount(bank.id, { name: 'X', openingBalance: 9 }, memberFor(other)),
+      () => archiveAccount(bank.id, memberFor(other)),
+      () => restoreAccount(old.id, memberFor(other)),
+      () => deleteAccount(bank.id, memberFor(other)),
     ]) {
       await assertRefused(assert, 'account', /Only its owner can change/, write)
     }
@@ -130,7 +134,7 @@ test.group('Account service', (group) => {
     assert.deepEqual([bank.name, bank.openingBalance, bank.archivedAt], ['City', 0, null])
     assert.isNotNull(old.archivedAt)
 
-    const changed = await updateAccount(bank.id, { name: 'X', openingBalance: 9 }, owner)
+    const changed = await updateAccount(bank.id, { name: 'X', openingBalance: 9 }, memberFor(owner))
     assert.deepEqual([changed.name, changed.userId], ['X', owner.id])
   })
 
@@ -139,28 +143,28 @@ test.group('Account service', (group) => {
     const bank = await account({ openingBalance: 500, userId: person.id })
 
     await assertRefused(assert, 'account', /remaining balance first/, () =>
-      archiveAccount(bank.id, person)
+      archiveAccount(bank.id, memberFor(person))
     )
 
     await spend(bank.id, 500)
-    const archived = await archiveAccount(bank.id, person)
+    const archived = await archiveAccount(bank.id, memberFor(person))
     assert.isNotNull(archived.archivedAt)
 
     await assertRefused(assert, 'account', /Restore this account/, () =>
-      updateAccount(bank.id, { name: 'X', openingBalance: 9 }, person)
+      updateAccount(bank.id, { name: 'X', openingBalance: 9 }, memberFor(person))
     )
-    const restored = await restoreAccount(bank.id, person)
+    const restored = await restoreAccount(bank.id, memberFor(person))
     assert.isNull(restored.archivedAt)
   })
 
   test('refuses to restore when the name is taken', async ({ assert }) => {
     const person = await createPerson()
     const bank = await account({ name: 'City', userId: person.id })
-    await archiveAccount(bank.id, person)
+    await archiveAccount(bank.id, memberFor(person))
     await account({ name: 'city' })
 
     await assertRefused(assert, 'account', /"City" cannot be restored.*name/, () =>
-      restoreAccount(bank.id, person)
+      restoreAccount(bank.id, memberFor(person))
     )
   })
 
@@ -170,30 +174,32 @@ test.group('Account service', (group) => {
     const used = await account({ userId: person.id })
     await spend(used.id, 100)
 
-    await deleteAccount(unused.id, person)
+    await deleteAccount(unused.id, memberFor(person))
     assert.isNull(await Account.find(unused.id))
-    await assertRefused(assert, 'account', /only be archived/, () => deleteAccount(used.id, person))
+    await assertRefused(assert, 'account', /only be archived/, () =>
+      deleteAccount(used.id, memberFor(person))
+    )
   })
 
   test('throws "row not found" for an id that does not exist', async ({ assert }) => {
     const person = await createPerson()
     for (const id of [0, 999_999, 99_999_999_999]) {
-      await assert.rejects(() => archiveAccount(id, person), 'Row not found')
+      await assert.rejects(() => archiveAccount(id, memberFor(person)), 'Row not found')
     }
   })
 
   test('totals money and card debt apart, without archived accounts', async ({ assert }) => {
-    const { totals: before } = await accountOverview()
+    const { totals: before } = await accountOverview(await inDefaultHousehold())
     const bank = await account({ openingBalance: 10_000 })
     await account({ type: 'wallet', openingBalance: -1_000 })
     await account({ type: 'card', openingBalance: -4_000, ...card })
     await account({ type: 'card', openingBalance: 900, ...card })
     const person = await createPerson()
     const gone = await account({ userId: person.id })
-    await archiveAccount(gone.id, person)
+    await archiveAccount(gone.id, memberFor(person))
     await spend(bank.id, 2_000)
 
-    const { totals, accounts } = await accountOverview()
+    const { totals, accounts } = await accountOverview(await inDefaultHousehold())
 
     assert.equal(totals.money - before.money, 7_000)
     assert.equal(totals.cardsOwed - before.cardsOwed, 4_000)
@@ -239,7 +245,7 @@ test.group('Account service locking', (group) => {
     )
 
     let settled = false
-    const archiving = archiveAccount(bank.id, { id: bank.userId })
+    const archiving = archiveAccount(bank.id, { ...memberFor(person), id: bank.userId })
       .then(
         () => 'archived',
         (error: Error) => error.message

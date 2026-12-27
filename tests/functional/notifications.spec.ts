@@ -384,7 +384,7 @@ test.group('Notifications page', (group) => {
     const { food, groceries, cash } = await limits()
     const entry = await spend(user, 50_00, groceries, cash.id)
 
-    await deleteEntry(entry.id)
+    await deleteEntry(entry.id, memberFor(user))
     await Category.query().where('id', groceries.id).delete()
     await Category.query().where('id', food.id).delete()
 

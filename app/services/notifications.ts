@@ -100,7 +100,7 @@ export function alertMessage(alert: Notification, creator: User | null): AlertMe
     total: alert.total!,
     limitAmount: alert.limitAmount!,
     month: alert.month!,
-    creatorName: creator ? creator.fullName || creator.email : 'Someone',
+    creatorName: creator ? creator.displayName : 'Someone',
   }
 }
 

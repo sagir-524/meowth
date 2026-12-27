@@ -5,6 +5,7 @@ import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, HandCoins, Paperclip } fro
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
+import { useAccountNames } from '~/lib/accounts'
 import { archivedLabel, categoryLabel } from '~/lib/entries'
 import { loanEntryTitle } from '~/lib/loans'
 import { taka } from '~/lib/money'
@@ -25,8 +26,8 @@ const kinds = {
 }
 
 const kind = computed(() => kinds[props.entry.type])
-const name = (account: Data.Transaction['fromAccount']) =>
-  account ? archivedLabel(account.name, account.archived) : ''
+const { accountName } = useAccountNames()
+const name = (account: Data.Transaction['fromAccount']) => (account ? accountName(account) : '')
 
 const title = computed(() => {
   const { category, fromAccount, toAccount, loan } = props.entry

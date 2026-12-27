@@ -5,6 +5,7 @@ import ScheduledPayment from '#models/scheduled_payment'
 import db from '@adonisjs/lucid/services/db'
 import { addDays, isDate, today, type Frequency } from '#services/dates'
 import { createEntry, isId, LedgerError, MAX_AMOUNT } from '#services/ledger'
+import { memberIds } from '#services/household_members'
 import { saveNextDue, unpaidDates } from '#services/scheduled_payments'
 import type { Member } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -100,7 +101,7 @@ type ScheduleOptions = WriteOptions & { now?: Date }
 export function listScheduledItems(): Promise<ScheduledItem[]> {
   return ScheduledItem.query()
     .preload('category', (category) => category.preload('parent'))
-    .preload('account')
+    .preload('account', (account) => account.preload('user'))
     .orderByRaw('next_due_on nulls last, lower(name), id')
 }
 
@@ -286,7 +287,10 @@ function checkDueDate(date: string | null, now?: Date): string {
   return date
 }
 
-/** Locks and checks the account and category. An item can keep archived ones. */
+/**
+ * Locks and checks the account, which a member has to own, and the category. An
+ * item can keep archived ones.
+ */
 async function checkReferences(
   { householdId }: Member,
   { accountId, categoryId }: ScheduledItemInput,
@@ -295,7 +299,11 @@ async function checkReferences(
 ) {
   if (accountId !== null) {
     const account = isId(accountId)
-      ? await Account.query({ client }).where('id', accountId).forShare().first()
+      ? await Account.query({ client })
+          .where('id', accountId)
+          .whereIn('userId', memberIds({ householdId }))
+          .forShare()
+          .first()
       : null
     if (!account) throw new ScheduledItemError('accountId', 'This account does not exist')
     if (account.archivedAt && accountId !== current?.accountId) {

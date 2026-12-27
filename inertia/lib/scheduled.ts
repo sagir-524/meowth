@@ -41,6 +41,8 @@ export type UpcomingRow =
       kind: 'card'
       accountId: number
       name: string
+      userId: number
+      owner: string
       amount: number
       dueOn: string
       overdueSince: string | null

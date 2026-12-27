@@ -1,10 +1,10 @@
 import Loan from '#models/loan'
-import Transaction from '#models/transaction'
+import type Transaction from '#models/transaction'
 import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+import { createAccount, createCategory, createPerson, insertEntry } from '#tests/helpers/ledger'
 
 /** Runs in a savepoint, because a failed statement would end the transaction of the test */
 async function assertRefused(assert: Assert, constraint: string, write: () => Promise<unknown>) {
@@ -34,7 +34,7 @@ async function setup() {
       ...fields,
     })
   const entry = (fields: Partial<Transaction>) =>
-    Transaction.create({
+    insertEntry({
       type: 'loan',
       amount: 1,
       date: '2026-01-31',

@@ -5,6 +5,7 @@ import { router } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
+import { useAccountNames } from '~/lib/accounts'
 import { archivedLabel, categoryLabel } from '~/lib/entries'
 import { dueText, frequencyLabel, type UpcomingRow } from '~/lib/scheduled'
 import AppLayout from '~/layouts/app.vue'
@@ -27,6 +28,8 @@ import {
 } from '~/components/ui/alert-dialog'
 
 defineOptions({ layout: AppLayout })
+
+const { accountName } = useAccountNames()
 
 const props = defineProps<{
   items: Data.ScheduledItem[]
@@ -174,11 +177,7 @@ const action = 'h-11 md:h-9'
             </div>
             <p class="text-muted-foreground text-sm wrap-anywhere">
               {{ archivedLabel(categoryLabel(item.category), item.category.archived) }} ·
-              {{
-                item.account
-                  ? archivedLabel(item.account.name, item.account.archived)
-                  : 'No usual account'
-              }}
+              {{ item.account ? accountName(item.account) : 'No usual account' }}
               · {{ frequencyLabel(item.frequency) }}
             </p>
             <p v-if="item.note" class="text-muted-foreground text-sm wrap-anywhere">
