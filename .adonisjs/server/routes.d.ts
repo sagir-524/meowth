@@ -29,6 +29,10 @@ export type ScannedRoutes = {
     'notifications.index': { paramsTuple?: []; params?: {} }
     'notifications.mark_all_read': { paramsTuple?: []; params?: {} }
     'notifications.mark_read': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'push.key': { paramsTuple?: []; params?: {} }
+    'push.store': { paramsTuple?: []; params?: {} }
+    'push.destroy': { paramsTuple?: []; params?: {} }
+    'push.test': { paramsTuple?: []; params?: {} }
     'budgets.index': { paramsTuple?: []; params?: {} }
     'budgets.update_limit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'budgets.remove_usual_limit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -55,6 +59,7 @@ export type ScannedRoutes = {
     'attachments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'accounts.index': { paramsTuple?: []; params?: {} }
     'notifications.index': { paramsTuple?: []; params?: {} }
+    'push.key': { paramsTuple?: []; params?: {} }
     'budgets.index': { paramsTuple?: []; params?: {} }
     'categories.index': { paramsTuple?: []; params?: {} }
   }
@@ -69,6 +74,7 @@ export type ScannedRoutes = {
     'attachments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'accounts.index': { paramsTuple?: []; params?: {} }
     'notifications.index': { paramsTuple?: []; params?: {} }
+    'push.key': { paramsTuple?: []; params?: {} }
     'budgets.index': { paramsTuple?: []; params?: {} }
     'categories.index': { paramsTuple?: []; params?: {} }
   }
@@ -84,6 +90,8 @@ export type ScannedRoutes = {
     'accounts.count': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'notifications.mark_all_read': { paramsTuple?: []; params?: {} }
     'notifications.mark_read': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'push.store': { paramsTuple?: []; params?: {} }
+    'push.test': { paramsTuple?: []; params?: {} }
     'budgets.no_limit_this_month': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'month': ParamValue} }
     'categories.store': { paramsTuple?: []; params?: {} }
     'categories.starter': { paramsTuple?: []; params?: {} }
@@ -100,6 +108,7 @@ export type ScannedRoutes = {
   DELETE: {
     'transactions.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'accounts.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'push.destroy': { paramsTuple?: []; params?: {} }
     'budgets.remove_usual_limit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'budgets.use_usual_limit': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'month': ParamValue} }
     'budgets.remove_savings': { paramsTuple?: []; params?: {} }

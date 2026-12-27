@@ -24,6 +24,10 @@ function apply() {
   root.dataset.themePreference = preference.value
   root.classList.toggle('dark', dark)
   root.style.colorScheme = dark ? 'dark' : 'light'
+  // The bar around the installed app, in the page's --background
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', dark ? '#0a0a0a' : '#ffffff')
 }
 
 /**

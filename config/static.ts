@@ -18,7 +18,15 @@ const staticServerConfig = defineConfig({
    * skips the filesystem and goes to your routes. Add the path of each
    * file or folder that you put in the "public" directory.
    */
-  prefixes: ['/assets', '/favicon.svg', '/favicon.ico', '/robots.txt'],
+  prefixes: [
+    '/assets',
+    '/icons',
+    '/favicon.svg',
+    '/favicon.ico',
+    '/manifest.webmanifest',
+    '/robots.txt',
+    '/sw.js',
+  ],
 
   /**
    * Generate ETag headers for client/proxy caching.
@@ -29,6 +37,12 @@ const staticServerConfig = defineConfig({
    * Include Last-Modified headers for conditional requests.
    */
   lastModified: true,
+
+  /**
+   * Browsers must always ask for the current service worker.
+   */
+  headers: (path): Record<string, string> =>
+    path.endsWith('sw.js') ? { 'Cache-Control': 'no-cache' } : {},
 
   /**
    * Policy for files starting with a dot.

@@ -333,6 +333,58 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/notifications_controller').default['markRead']>>>
     }
   }
+  'push.key': {
+    methods: ["GET","HEAD"]
+    pattern: '/push/key'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/push_controller').default['key']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/push_controller').default['key']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/push_controller').default['key']>>>
+    }
+  }
+  'push.store': {
+    methods: ["POST"]
+    pattern: '/push/subscription'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/push').pushSubscriptionValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/push').pushSubscriptionValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/push_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/push_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/push_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'push.destroy': {
+    methods: ["DELETE"]
+    pattern: '/push/subscription'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/push_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/push_controller').default['destroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/push_controller').default['destroy']>>>
+    }
+  }
+  'push.test': {
+    methods: ["POST"]
+    pattern: '/push/test'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/push_controller').default['test']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/push_controller').default['test']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/push_controller').default['test']>>>
+    }
+  }
   'budgets.index': {
     methods: ["GET","HEAD"]
     pattern: '/budgets'

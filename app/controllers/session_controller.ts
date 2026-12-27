@@ -2,6 +2,7 @@ import User from '#models/user'
 import { loginValidator } from '#validators/user'
 import { throttleLogin } from '#services/login_throttle'
 import { closeStreamsOf } from '#services/live_streams'
+import { recogniseDevice, unsubscribeDevice } from '#services/push_subscriptions'
 import { errors as authErrors } from '@adonisjs/auth'
 import { errors as limiterErrors } from '@adonisjs/limiter'
 import { errors as vineErrors } from '@vinejs/vine'
@@ -19,7 +20,8 @@ export default class SessionController {
     return inertia.render('auth/login', {})
   }
 
-  async store({ request, auth, response, session }: HttpContext) {
+  async store(ctx: HttpContext) {
+    const { request, auth, response, session } = ctx
     const { email, password, remember } = await request.validateUsing(loginValidator)
 
     let user: User
@@ -40,11 +42,15 @@ export default class SessionController {
     await auth.use('web').login(user, remember)
     // Lets a password reset find and end this session
     await session.tag(String(user.id))
+    await recogniseDevice(ctx, user)
     response.redirect().toRoute('dashboard')
   }
 
-  async destroy({ auth, response, session }: HttpContext) {
+  async destroy(ctx: HttpContext) {
+    const { auth, response, session } = ctx
     const { id } = auth.use('web').getUserOrFail()
+    // First, so that push has stopped even if something below fails
+    await unsubscribeDevice(ctx)
     await session.untag(String(id))
     await auth.use('web').logout()
     closeStreamsOf(id)

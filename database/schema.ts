@@ -177,6 +177,42 @@ export class NotificationSchema extends BaseModel {
   declare transactionId: number | null
 }
 
+export class PushDeliverySchema extends BaseModel {
+  static $columns = ['attempts', 'expiresAt', 'id', 'nextAttemptAt', 'notificationId', 'pushSubscriptionId'] as const
+  $columns = PushDeliverySchema.$columns
+  @column()
+  declare attempts: number
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column.dateTime()
+  declare nextAttemptAt: DateTime
+  @column()
+  declare notificationId: number
+  @column()
+  declare pushSubscriptionId: number
+}
+
+export class PushSubscriptionSchema extends BaseModel {
+  static $columns = ['auth', 'createdAt', 'endpoint', 'id', 'lastUsedAt', 'p256Dh', 'userId'] as const
+  $columns = PushSubscriptionSchema.$columns
+  @column()
+  declare auth: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare endpoint: string
+  @column({ isPrimary: true })
+  declare id: number
+  @column.dateTime()
+  declare lastUsedAt: DateTime | null
+  @column({ columnName: 'p256dh' })
+  declare p256Dh: string
+  @column()
+  declare userId: number
+}
+
 export class RememberMeTokenSchema extends BaseModel {
   static $columns = ['createdAt', 'expiresAt', 'hash', 'id', 'tokenableId', 'updatedAt'] as const
   $columns = RememberMeTokenSchema.$columns

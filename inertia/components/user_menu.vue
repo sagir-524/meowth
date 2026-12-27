@@ -7,6 +7,7 @@ import { computed } from 'vue'
 import { LogOut } from '@lucide/vue'
 import { router, usePage } from '@inertiajs/vue3'
 import { urlFor } from '~/client'
+import { forgetPush } from '~/lib/push'
 import ThemeMenuItems from '~/components/theme_menu_items.vue'
 import {
   DropdownMenu,
@@ -23,6 +24,8 @@ const page = usePage()
 const user = computed(() => page.props.user)
 
 function logOut() {
+  // The server stops push by itself, so logging out does not wait for this
+  forgetPush().catch(() => {})
   router.post(urlFor('session.destroy'))
 }
 </script>

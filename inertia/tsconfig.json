@@ -13,6 +13,7 @@
     "./**/*.ts",
     "./**/*.vue",
     "../.adonisjs/client/**/*.ts",
-    "../.adonisjs/server/**/*.ts"
+    "../.adonisjs/server/**/*.ts",
+    "../types/*.d.ts"
   ]
 }

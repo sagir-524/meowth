@@ -2,6 +2,8 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { readThemePreference } from '#services/theme'
 import { unreadCount } from '#services/notifications'
+import { pushKeys } from '#services/push_keys'
+import { deviceState } from '#services/push_subscriptions'
 import { entryFormOptions } from '#services/transactions'
 import UserTransformer from '#transformers/user_transformer'
 import BaseInertiaMiddleware from '@adonisjs/inertia/inertia_middleware'
@@ -33,6 +35,13 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
       entryForm: signedIn ? () => entryFormOptions(signedIn.id) : undefined,
       // The badge on the bell
       unreadNotifications: signedIn ? () => unreadCount(signedIn) : undefined,
+      // Web push in this browser. No key means that it is not set up.
+      push: signedIn
+        ? async () => ({
+            key: pushKeys()?.publicKey ?? null,
+            device: await deviceState(ctx.request, signedIn),
+          })
+        : undefined,
     }
   }
 

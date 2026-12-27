@@ -71,6 +71,11 @@ router
       .post('notifications/:id/read', [controllers.Notifications, 'markRead'])
       .where('id', router.matchers.number())
 
+    router.get('push/key', [controllers.Push, 'key'])
+    router.post('push/subscription', [controllers.Push, 'store'])
+    router.delete('push/subscription', [controllers.Push, 'destroy'])
+    router.post('push/test', [controllers.Push, 'test'])
+
     router.get('budgets', [controllers.Budgets, 'index'])
     router
       .put('budgets/categories/:id/limit', [controllers.Budgets, 'updateLimit'])

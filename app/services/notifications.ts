@@ -1,7 +1,9 @@
+import User from '#models/user'
 import type Notification from '#models/notification'
 import NotificationRecipient from '#models/notification_recipient'
 import { DateTime } from 'luxon'
 import { isId } from '#services/ledger'
+import type { AlertMessage } from '#services/alert_text'
 
 /**
  * Saved alerts, as one person sees them. Everyone who had an account when an
@@ -59,6 +61,24 @@ export async function markAllRead(user: UserRef): Promise<void> {
     .where('userId', user.id)
     .whereNull('readAt')
     .update({ readAt: DateTime.now().toJSDate() })
+}
+
+/** Alerts as they are sent out, in the same order */
+export async function alertMessages(alerts: Notification[]): Promise<AlertMessage[]> {
+  const creators = await User.findMany(alerts.map((alert) => alert.createdBy))
+  const names = new Map(creators.map((user) => [user.id, user.fullName || user.email]))
+
+  return alerts.map((alert) => ({
+    id: alert.id,
+    categoryId: alert.categoryId,
+    categoryName: alert.categoryName,
+    expenseCategoryName: alert.expenseCategoryName,
+    amount: alert.amount,
+    total: alert.total,
+    limitAmount: alert.limitAmount,
+    month: alert.month,
+    creatorName: names.get(alert.createdBy) ?? 'Someone',
+  }))
 }
 
 async function count(user: UserRef, { unread = false } = {}): Promise<number> {

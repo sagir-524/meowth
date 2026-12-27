@@ -158,6 +158,30 @@ const routes = {
     tokens: [[0,"notifications"],[1,"id"],[0,"read"]],
     types: placeholder as Registry['notifications.mark_read']['types'],
   },
+  'push.key': {
+    methods: ["GET","HEAD"],
+    pattern: '/push/key',
+    tokens: [[0,"push"],[0,"key"]],
+    types: placeholder as Registry['push.key']['types'],
+  },
+  'push.store': {
+    methods: ["POST"],
+    pattern: '/push/subscription',
+    tokens: [[0,"push"],[0,"subscription"]],
+    types: placeholder as Registry['push.store']['types'],
+  },
+  'push.destroy': {
+    methods: ["DELETE"],
+    pattern: '/push/subscription',
+    tokens: [[0,"push"],[0,"subscription"]],
+    types: placeholder as Registry['push.destroy']['types'],
+  },
+  'push.test': {
+    methods: ["POST"],
+    pattern: '/push/test',
+    tokens: [[0,"push"],[0,"test"]],
+    types: placeholder as Registry['push.test']['types'],
+  },
   'budgets.index': {
     methods: ["GET","HEAD"],
     pattern: '/budgets',

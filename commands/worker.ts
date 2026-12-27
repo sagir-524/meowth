@@ -15,9 +15,11 @@ export default class Worker extends QueueWork {
     const stop = new AbortController()
     const sweeping = this.#sweep(stop.signal)
     // Before the database connections close
-    this.app.terminating(() => {
+    this.app.terminating(async () => {
+      const { pushesSettled } = await import('#services/push_delivery')
       stop.abort()
-      return sweeping
+      await sweeping
+      await pushesSettled()
     })
 
     await super.run()
@@ -27,13 +29,22 @@ export default class Worker extends QueueWork {
   async #sweep(signal: AbortSignal) {
     // Imported here because models and services need the booted app
     const { sweepLimitChecks } = await import('#services/limit_checks')
+    const { sweepPushes } = await import('#services/push_delivery')
+    const { pushKeys } = await import('#services/push_keys')
     const logger = await this.app.container.make('logger')
+
+    if (!pushKeys()) logger.info('Web push is not set up, so alerts only appear in the app')
 
     while (!signal.aborted) {
       try {
         await sweepLimitChecks(signal)
       } catch (error) {
         logger.error({ err: error }, 'Could not look for unfinished limit checks')
+      }
+      try {
+        await sweepPushes()
+      } catch (error) {
+        logger.error({ err: error }, 'Could not look for unsent pushes')
       }
       await setTimeout(SWEEP_INTERVAL, undefined, { signal }).catch(() => {})
     }

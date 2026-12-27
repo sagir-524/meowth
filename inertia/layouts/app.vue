@@ -11,6 +11,7 @@ import EntryDialog from '~/components/transactions/entry_dialog.vue'
 import UserMenu from '~/components/user_menu.vue'
 import NotificationBell from '~/components/notification_bell.vue'
 import { useLiveAlerts } from '~/lib/alerts'
+import { usePushDevice } from '~/lib/push'
 import { Button } from '~/components/ui/button'
 import {
   Sheet,
@@ -42,6 +43,7 @@ const rightItems = visible.slice(half)
 const slotGroup = addAction ? 'flex min-w-0 flex-1' : 'contents'
 
 useLiveAlerts()
+usePushDevice()
 
 const page = usePage()
 const moreOpen = ref(false)

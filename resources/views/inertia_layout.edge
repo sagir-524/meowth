@@ -5,6 +5,7 @@
 >
   <head>
     <meta charset="utf-8" />
+    <meta name="theme-color" content="#ffffff" />
     <script>
       // Applies the theme before the first paint. Keep in step with use_theme.ts.
       ;(function () {
@@ -15,10 +16,13 @@
           (preference !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
         root.classList.toggle('dark', dark)
         root.style.colorScheme = dark ? 'dark' : 'light'
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#0a0a0a' : '#ffffff'
       })()
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <title data-inertia>
       Meowth
     </title>

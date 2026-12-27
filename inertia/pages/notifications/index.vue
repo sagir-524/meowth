@@ -6,6 +6,7 @@ import { urlFor } from '~/client'
 import { alertBody, alertsReceived, alertTitle, unreadCount, type AlertMessage } from '~/lib/alerts'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
+import PushCard from '~/components/notifications/push_card.vue'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { Card, CardContent } from '~/components/ui/card'
@@ -52,6 +53,8 @@ const action = 'h-11 md:h-9'
         Mark all as read
       </Button>
     </template>
+
+    <PushCard />
 
     <Card v-if="!pagination.total">
       <CardContent class="text-muted-foreground text-center text-sm">

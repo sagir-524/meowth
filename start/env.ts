@@ -43,6 +43,11 @@ export default await Env.create(new URL('../', import.meta.url), {
   // Attached files. An absolute path, or one under the app root
   ATTACHMENTS_PATH: Env.schema.string.optional(),
 
+  // Web push. Without all three it is off (app/services/push_keys.ts)
+  VAPID_PUBLIC_KEY: Env.schema.string.optional(),
+  VAPID_PRIVATE_KEY: Env.schema.secret.optional(),
+  VAPID_SUBJECT: Env.schema.string.optional(),
+
   // Rate limiting
   LIMITER_STORE: Env.schema.enum(['redis', 'memory'] as const),
 })

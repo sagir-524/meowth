@@ -7,6 +7,7 @@ import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import { limitStatuses } from '#services/budgets'
 import { deliverAlerts } from '#services/alert_delivery'
+import { queuePushes } from '#services/push_delivery'
 import { spendingOf } from '#services/limit_check_queue'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
@@ -126,6 +127,7 @@ async function saveAlerts(
       'insert into notification_recipients (notification_id, user_id) select ?, id from users',
       [alert.id]
     )
+    await queuePushes(alert, check.createdAt, client)
     alerts.push(alert)
   }
 

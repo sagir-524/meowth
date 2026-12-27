@@ -39,6 +39,12 @@ export interface ApiDefinition {
     restore: typeof routes['accounts.restore']
     count: typeof routes['accounts.count']
   }
+  push: {
+    key: typeof routes['push.key']
+    store: typeof routes['push.store']
+    destroy: typeof routes['push.destroy']
+    test: typeof routes['push.test']
+  }
   budgets: {
     index: typeof routes['budgets.index']
     updateLimit: typeof routes['budgets.update_limit']

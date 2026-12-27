@@ -1,20 +1,24 @@
-import User from '#models/user'
 import logger from '@adonisjs/core/services/logger'
 import transmit from '@adonisjs/transmit/services/main'
 import { ALERT_CHANNEL, type AlertMessage } from '#services/alert_text'
+import { alertMessages } from '#services/notifications'
+import { startPushes } from '#services/push_delivery'
 import type Notification from '#models/notification'
 
-/** Each way out of the app. Web push is added here. */
-const CHANNELS: ((alerts: AlertMessage[]) => void | Promise<void>)[] = [sendToOpenScreens]
+/** Each way out of the app. Web push finds the alerts in "push_deliveries" by itself. */
+const CHANNELS: ((alerts: AlertMessage[]) => void | Promise<void>)[] = [
+  sendToOpenScreens,
+  startPushes,
+]
 
 /**
  * Where limit alerts leave the worker for people's devices.
  *
  * Called in the worker process, once per checked expense, right after its
  * alerts (one per limit reached) and their "notification_recipients" rows are
- * committed. It is not called again if it fails or the worker stops halfway:
- * the alerts are saved, and people still find them in the app. So one channel,
- * or one device, must not stop the others: catch errors where they happen.
+ * committed. It is not called again if it fails or the worker stops halfway.
+ * People still find the alerts in the app, and the worker's sweep sends the web
+ * push that is left. One channel, or one device, must not stop the others.
  */
 export async function deliverAlerts(alerts: Notification[]): Promise<void> {
   const messages = await alertMessages(alerts)
@@ -25,23 +29,6 @@ export async function deliverAlerts(alerts: Notification[]): Promise<void> {
       logger.error({ err: result.reason }, 'Could not send limit alerts')
     }
   }
-}
-
-async function alertMessages(alerts: Notification[]): Promise<AlertMessage[]> {
-  const creators = await User.findMany(alerts.map((alert) => alert.createdBy))
-  const names = new Map(creators.map((user) => [user.id, user.fullName || user.email]))
-
-  return alerts.map((alert) => ({
-    id: alert.id,
-    categoryId: alert.categoryId,
-    categoryName: alert.categoryName,
-    expenseCategoryName: alert.expenseCategoryName,
-    amount: alert.amount,
-    total: alert.total,
-    limitAmount: alert.limitAmount,
-    month: alert.month,
-    creatorName: names.get(alert.createdBy) ?? 'Someone',
-  }))
 }
 
 /**

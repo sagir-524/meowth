@@ -4,8 +4,8 @@
 |--------------------------------------------------------------------------
 |
 | Imported by "bin/test.ts" before the app boots. It gives each suite its own
-| database, ports, Redis key prefix and
-| attachments folder so that suites can run at the same time.
+| database, ports, Redis key prefix, attachments folder and web push keys so
+| that suites can run at the same time.
 | Variables set here win over every ".env" file and over the shell, which keeps
 | tests away from the development database.
 |
@@ -14,6 +14,7 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
+import { generateVAPIDKeys } from 'web-push'
 
 const SUITES = {
   unit: { port: 3401, hmrPort: 24701 },
@@ -55,3 +56,8 @@ process.env.PORT = String(SUITES[suite].port)
 process.env.VITE_HMR_PORT = String(SUITES[suite].hmrPort)
 // A folder of this run's own, removed when it ends (see "bootstrap.ts")
 process.env.ATTACHMENTS_PATH = join(tmpdir(), `meowth-test-attachments-${suite}-${process.pid}`)
+// Throwaway keys, so that tests are the same with and without web push set up
+const vapid = generateVAPIDKeys()
+process.env.VAPID_PUBLIC_KEY = vapid.publicKey
+process.env.VAPID_PRIVATE_KEY = vapid.privateKey
+process.env.VAPID_SUBJECT = 'mailto:push@example.com'

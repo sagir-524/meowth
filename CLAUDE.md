@@ -33,14 +33,14 @@ PostgreSQL and Redis run in Docker (`compose.yaml`) on `127.0.0.1:5433` and `127
 - `node ace migration:run` — runs migrations **and regenerates `database/schema.ts`**
 - `node ace make:<controller|model|migration|validator|...>` for scaffolding
 
-Test suites (defined in `adonisrc.ts`): `tests/unit/`, `tests/functional/`, `tests/browser/` with `*.spec.ts` files. The runner migrates the DB in setup and starts the HTTP server for functional/browser suites. `.env.test` overrides env for tests, and `tests/suite_env.ts` gives each suite its own database (`meowth_test_<suite>`), ports and Redis key prefix. A run without exactly one suite name uses the functional suite's. Tests use the in-memory session store.
+Test suites (defined in `adonisrc.ts`): `tests/unit/`, `tests/functional/`, `tests/browser/` with `*.spec.ts` files. The runner migrates the DB in setup and starts the HTTP server for functional/browser suites. `.env.test` overrides env for tests, and `tests/suite_env.ts` gives each suite its own database (`meowth_test_<suite>`), ports, Redis key prefix and web push keys. A run without exactly one suite name uses the functional suite's. Tests use the in-memory session store.
 
 ## Accounts and sign-in
 
 There is no public sign-up. Accounts are managed on the server, and passwords are only typed at hidden prompts (never add them as arguments or flags):
 
 - `node ace user:create` — prompts for full name, email and password, and creates the person's cash account in the same transaction
-- `node ace user:reset-password` — prompts for the email and a new password, and signs that person out everywhere
+- `node ace user:reset-password` — prompts for the email and a new password, signs that person out everywhere and stops web push to their devices
 - In a production build, run them from `build/` as `node ace.js user:create`, with the same environment variables as the server
 
 The logic is in `app/services/user_accounts.ts`. Emails are stored in lower case. Passwords are 8 to 32 characters with no space at either end (the web forms trim input).
@@ -145,7 +145,7 @@ An expense that reaches a limit goes through these steps:
 
 1. `app/services/ledger.ts` calls `queueLimitCheck` after every write that can raise a total. It adds a `limit_checks` row in the same transaction and, after the commit, dispatches the `CheckLimits` job with the row's id. **Any new code that writes an expense outside the ledger must call it too.**
 2. The worker runs `runLimitCheck(id)` (`app/services/limit_checks.ts`): in one transaction it saves the `notifications`, one `notification_recipients` row per user, and `done_at`. It looks at current totals, not those when the expense was saved.
-3. `deliverAlerts(alerts)` in `app/services/alert_delivery.ts` runs after that commit. Live messages and web push go there. It is called once and not retried.
+3. `deliverAlerts(alerts)` in `app/services/alert_delivery.ts` runs after that commit. Live messages and web push go there. It is called once and not retried; web push makes up for that with its own rows (see Web push).
 
 - Never await a dispatch while saving: with Redis down it takes about 10 seconds to fail. The row is what counts. The worker (`commands/worker.ts`) also sweeps unfinished rows at start and every minute without Redis, and removes finished ones after 30 days.
 - The worker locks the entry before its `limit_checks` row, like deleting an entry does.
@@ -161,6 +161,16 @@ An expense that reaches a limit goes through these steps:
 - Open streams are ended on logout, and within 30 seconds of a password change (`app/services/live_streams.ts`). A session that only expires keeps its open stream.
 - In the browser, `inertia/lib/alerts.ts` holds the one stream and the unread count, started by the app layout. Do not `toast.dismiss()` everything: that would remove alert toasts.
 - The bell is deliberately not in `navItems`, so that it does not take a bottom bar slot.
+
+## Web push
+
+- Keys (`VAPID_*`) are optional and come from `pushKeys()` in `app/services/push_keys.ts`; null means push is off. `node ace push:keys` adds them to `.env` and never replaces any. The web server and the worker need the same ones.
+- `push_deliveries` has one row per alert and device still to be sent. `queuePushes` saves them with the alert, `startPushes` claims and sends what is due without being waited for, and the worker's sweep picks up the rest. A row is deleted once accepted, after 5 attempts, or 6 hours after the expense changed. A repeat has the same notification tag, so it replaces the first.
+- 404 and 410 delete a subscription, except in its first minute: Google answers 410 for brand-new ones. Do not use the "Topic" header, as Google keeps only four per device.
+- `app/services/push_subscriptions.ts` knows the browser by its signed `push_device` cookie, which outlives the session: push goes on when a session expires, and stops on logout, when someone else signs in there, or on a password reset. **Any new way of signing someone in must call `recogniseDevice`.** Endpoints must be on its list of push services. Never log or show an endpoint.
+- In the browser, `inertia/lib/push.ts` compares the shared prop `push` with the browser's own state and repairs it. Its changes run one at a time (`inTurn`).
+- `public/sw.js` is served as it is. It must show a notification for every push and must not get a `fetch` handler. New files in `public/` need their path in `config/static.ts`.
+- Tests use `fakePushService` (`tests/helpers/push.ts`). Await `pushesSettled()` before a test ends.
 
 ## Dashboard and reports
 

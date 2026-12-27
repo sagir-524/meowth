@@ -1,6 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { isQuietRequest } from '#middleware/quiet_session_middleware'
+import { recogniseDevice } from '#services/push_subscriptions'
 
 /**
  * Silent auth middleware can be used as a global middleware to silent check
@@ -25,6 +26,7 @@ export default class SilentAuthMiddleware {
      */
     if (guard.viaRemember && guard.user) {
       await ctx.session.tag(String(guard.user.id))
+      await recogniseDevice(ctx, guard.user)
     }
 
     return next()

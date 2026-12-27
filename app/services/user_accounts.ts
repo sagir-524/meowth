@@ -34,7 +34,8 @@ export async function findUserByEmail(value: string) {
 }
 
 /**
- * Sets a new password and signs the person out everywhere.
+ * Sets a new password, signs the person out everywhere and stops web push to
+ * their devices.
  */
 export async function resetPassword(
   user: User,
@@ -47,6 +48,7 @@ export async function resetPassword(
     user.password = password
     await user.save()
     await trx.from('remember_me_tokens').where('tokenable_id', user.id).delete()
+    await trx.from('push_subscriptions').where('user_id', user.id).delete()
   })
 
   await endSessions(user)

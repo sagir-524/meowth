@@ -10,6 +10,7 @@ export const controllers = {
   Categories: () => import('#controllers/categories_controller'),
   Dashboard: () => import('#controllers/dashboard_controller'),
   Notifications: () => import('#controllers/notifications_controller'),
+  Push: () => import('#controllers/push_controller'),
   Reports: () => import('#controllers/reports_controller'),
   Session: () => import('#controllers/session_controller'),
   Transactions: () => import('#controllers/transactions_controller'),
