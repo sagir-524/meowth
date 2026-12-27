@@ -1,34 +1,54 @@
 # Meowth
 
-A budgeting app for one household: accounts, income and expenses, category
-limits with alerts, scheduled costs and loans. There is no public sign-up, and
-everyone who signs in sees everything and can change all of it except the
-accounts of others. The requirements are in [docs/PLAN.md](docs/PLAN.md).
+A budgeting app for families and other households. Anyone can register, confirm
+their email address, and then create a household or accept an invitation to one.
+
+- **Several households.** A person can belong to more than one and switch between
+  them. Categories, limits, entries, loans and scheduled costs belong to a household.
+- **Private accounts.** Each person's accounts are theirs. Other members of a
+  household see which accounts there are and every expense of the household, but no
+  balance, income, transfer or loan, and they cannot use the account. The owner can
+  give each of them "See balance", "Add expenses" and "Manage", in that household only.
+- **Household and personal costs.** An expense can be the household's or one
+  person's, and the reports show who paid what.
+- **Safe to spend and savings** are personal: they cover your own accounts in all
+  your households.
+- Category limits with alerts, scheduled costs with reminders, card bills, loans,
+  reports, and web push for alerts on phones (optional).
+
+The requirements are in [docs/PLAN.md](docs/PLAN.md).
 
 ## Local development
 
-Needs Node 24 and Docker. Only PostgreSQL and Redis run in Docker, on ports 5433
-and 6380.
+Needs Node 24 and Docker. Only PostgreSQL, Redis and Mailpit run in Docker, on
+ports 5433, 6380 and 1026.
 
 ```sh
 npm install
 cp .env.example .env && node ace generate:key
 npm run services:up
 node ace migration:run
-node ace user:create
 npm run dev
 ```
 
 Run `npm run worker` beside the dev server for alerts and reminders.
+
+Mail is caught by Mailpit: open http://127.0.0.1:8026 to read it. Register at
+http://localhost:3333/register and open the link in the mail to confirm the address.
+Or create an account on the command line, which counts as confirmed:
+
+```sh
+node ace user:create
+```
+
 [CLAUDE.md](CLAUDE.md) has the other commands.
 
-## Running with Docker
+## Running in production
 
-One image runs both parts of the app. You need both, plus a PostgreSQL 17
-database and Redis.
-
-- The **web server** serves the screens (the default command).
-- The **worker** sends limit alerts and reminders.
+Production runs the same image twice: the **web server** serves the screens (the
+default command), and the **worker** sends alerts, reminders and the notices of
+invitations. Both need the same settings, and the database migrations must run
+before either starts.
 
 ### Build
 
@@ -36,12 +56,12 @@ database and Redis.
 docker build -t meowth .
 ```
 
-### Settings and secrets
+### Settings
 
 Put the settings in a file outside the repository, such as `~/meowth.env`, run
-`chmod 600 ~/meowth.env`, and pass it with `--env-file`. Give the web server,
-the worker and every command **the same file**. Docker takes each line as it
-is: do not use quotes, and `${HOST}` is not expanded.
+`chmod 600 ~/meowth.env`, and pass it with `--env-file`. Give the web server, the
+worker and every command **the same file**. Docker takes each line as it is: no
+quotes, and `${HOST}` is not expanded.
 
 ```sh
 APP_KEY=
@@ -52,47 +72,65 @@ DB_PASSWORD=
 DB_DATABASE=
 REDIS_HOST=
 REDIS_KEY_PREFIX=meowth:
+SMTP_HOST=
+SMTP_PORT=
+MAIL_FROM_ADDRESS=
 ```
 
-Inside a container, `127.0.0.1` is the container itself. If PostgreSQL and Redis
-run in Docker, add `--network <their network>` to every command below and use
-their service names as the hosts.
-
-| Variable            | Needed | Default in the image          | Meaning                                                                                      |
-| ------------------- | ------ | ----------------------------- | -------------------------------------------------------------------------------------------- |
-| `APP_KEY`           | yes    |                               | Encrypts cookies. Keep it: a new one signs everyone out                                      |
-| `APP_URL`           | yes    |                               | The address people open. The app checks that it is a URL                                     |
-| `DB_HOST`           | yes    |                               | PostgreSQL host                                                                              |
-| `DB_PORT`           | no     | `5432`                        | PostgreSQL port                                                                              |
-| `DB_USER`           | yes    |                               | PostgreSQL user                                                                              |
-| `DB_PASSWORD`       | yes    |                               | PostgreSQL password                                                                          |
-| `DB_DATABASE`       | yes    |                               | Database name. It must already exist                                                         |
-| `REDIS_HOST`        | yes    |                               | Redis host                                                                                   |
-| `REDIS_PORT`        | no     | `6379`                        | Redis port                                                                                   |
-| `REDIS_PASSWORD`    | no     |                               | Redis password, if it has one                                                                |
-| `REDIS_KEY_PREFIX`  | yes    |                               | Start of every Redis key, such as `meowth:`. Each installation sharing a Redis needs its own |
-| `SESSION_DRIVER`    | no     | `redis`                       | Leave as it is (`memory` is for tests)                                                       |
-| `LIMITER_STORE`     | no     | `redis`                       | Where failed sign-ins are counted. Leave as it is                                            |
-| `ATTACHMENTS_PATH`  | no     | `/var/lib/meowth/attachments` | Folder of attached files. Mount a volume there                                               |
-| `VAPID_PUBLIC_KEY`  | no     |                               | Web push key. Without all three, alerts only appear in the app                               |
-| `VAPID_PRIVATE_KEY` | no     |                               | Web push key                                                                                 |
-| `VAPID_SUBJECT`     | no     |                               | `mailto:you@example.com` or an `https://` address                                            |
-| `NODE_ENV`          | no     | `production`                  | Leave as it is                                                                               |
-| `HOST`              | no     | `0.0.0.0`                     | Address the web server listens on                                                            |
-| `PORT`              | no     | `3333`                        | Port the web server listens on                                                               |
-| `LOG_LEVEL`         | no     | `info`                        | `fatal`, `error`, `warn`, `info`, `debug` or `trace`                                         |
-| `TZ`                | no     | `UTC`                         | Leave as it is. Days and months are always Bangladesh time                                   |
-| `APP_NAME`          | no     |                               | Name in the logs                                                                             |
-
-Make an `APP_KEY`, and copy the value into the file:
+Make an `APP_KEY` and copy the value into the file:
 
 ```sh
 docker run --rm meowth node ace.js generate:key --show
 ```
 
+Inside a container `127.0.0.1` is the container itself. If PostgreSQL and Redis
+run in Docker, add `--network <their network>` to every command below and use
+their service names as the hosts.
+
+| Variable            | Needed            | Default                               | Meaning                                                                                       |
+| ------------------- | ----------------- | ------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `APP_KEY`           | yes               |                                       | Encrypts cookies. Keep it: a new one signs everyone out                                       |
+| `APP_URL`           | yes               |                                       | Public address people open, with `https://` in production. Links in mails are built from it   |
+| `APP_NAME`          | no                |                                       | Name in the logs                                                                              |
+| `DB_HOST`           | yes               |                                       | PostgreSQL host                                                                               |
+| `DB_PORT`           | no                | `5432`                                | PostgreSQL port                                                                               |
+| `DB_USER`           | yes               |                                       | PostgreSQL user                                                                               |
+| `DB_PASSWORD`       | yes               |                                       | PostgreSQL password                                                                           |
+| `DB_DATABASE`       | yes               |                                       | Database name. It must already exist                                                          |
+| `REDIS_HOST`        | yes               |                                       | Redis host                                                                                    |
+| `REDIS_PORT`        | no                | `6379`                                | Redis port                                                                                    |
+| `REDIS_PASSWORD`    | no                |                                       | Redis password, if it has one                                                                 |
+| `REDIS_KEY_PREFIX`  | yes               |                                       | Start of every Redis key, such as `meowth:`. Each installation sharing a Redis needs its own  |
+| `SMTP_HOST`         | yes in production | `127.0.0.1` (Mailpit)                 | Mail server                                                                                   |
+| `SMTP_PORT`         | yes in production | `1026` (Mailpit)                      | Mail server port                                                                              |
+| `SMTP_USERNAME`     | no                |                                       | Login for the mail server, if it needs one                                                    |
+| `SMTP_PASSWORD`     | no                |                                       | Password for that login                                                                       |
+| `SMTP_TLS`          | no                | see meaning                           | `tls`, `starttls` or `none`. Production: `tls` on port 465, else `starttls`. Elsewhere `none` |
+| `MAIL_FROM_ADDRESS` | yes in production | `meowth@localhost.test`               | Sender of every mail                                                                          |
+| `MAIL_FROM_NAME`    | no                | `Meowth`                              | Sender's name                                                                                 |
+| `ATTACHMENTS_PATH`  | no                | `/var/lib/meowth/attachments` (image) | Folder of attached files. Mount a volume there                                                |
+| `VAPID_PUBLIC_KEY`  | no                |                                       | Web push key. Push is off unless all three are set                                            |
+| `VAPID_PRIVATE_KEY` | no                |                                       | Web push key                                                                                  |
+| `VAPID_SUBJECT`     | no                |                                       | `mailto:you@example.com` or an `https://` address                                             |
+| `SESSION_DRIVER`    | no                | `redis`                               | Leave as it is (`memory` is for tests)                                                        |
+| `LIMITER_STORE`     | no                | `redis`                               | Where failed sign-ins are counted. Leave as it is                                             |
+| `NODE_ENV`          | no                | `production` (image)                  | Leave as it is                                                                                |
+| `HOST`              | no                | `0.0.0.0` (image)                     | Address the web server listens on                                                             |
+| `PORT`              | no                | `3333`                                | Port the web server listens on                                                                |
+| `LOG_LEVEL`         | no                | `info` (image)                        | `fatal`, `error`, `warn`, `info`, `debug` or `trace`                                          |
+| `TZ`                | no                | `UTC`                                 | Leave as it is. Days and months are always Bangladesh time                                    |
+
+The app refuses to start when a needed variable is missing, and the error names
+it. `APP_KEY`, `APP_URL`, the database, Redis and `REDIS_KEY_PREFIX` are needed
+everywhere; `SMTP_HOST`, `SMTP_PORT` and `MAIL_FROM_ADDRESS` only in production.
+
+Mail is sent encrypted in production, unless `SMTP_TLS=none`. Without working
+mail nobody can confirm an address, so nobody new can use the app. Test it
+after setting up: register with your own address and check that the mail arrives.
+
 For web push, make one pair of keys, copy both lines into the file and add
 `VAPID_SUBJECT`. Do this once: after a change, every device has to subscribe
-again. (The other settings must be in the file first.)
+again. The web server and the worker need the same keys.
 
 ```sh
 docker run --rm --env-file ~/meowth.env meowth node ace.js push:keys --print
@@ -106,15 +144,16 @@ below). Without one, Docker makes a nameless volume, and a new container does
 not get the old one's files. A folder of the host also works, if user id 1000
 can write to it.
 
-### Create the tables and the first user
+### Create the tables and the first users
 
 ```sh
 docker run --rm --env-file ~/meowth.env meowth node ace.js migration:run --force
 docker run --rm -it --env-file ~/meowth.env meowth node ace.js user:create
 ```
 
-`user:create` asks for the name, email and password. Run it once per person. To
-set a new password:
+The second command is optional, as anyone can register at `/register` once the server
+runs. It asks for the name, email and password, and the address counts as confirmed.
+To set a new password (this signs that person out everywhere):
 
 ```sh
 docker run --rm -it --env-file ~/meowth.env meowth node ace.js user:reset-password
@@ -136,7 +175,7 @@ is lost by that.
 
 ### Upgrade
 
-Back up first. Then:
+Back up the database first (see Backups). Then:
 
 ```sh
 docker build -t meowth .
@@ -148,6 +187,16 @@ docker rm -v meowth-worker
 
 and run both again as above. The named volume keeps the files.
 
+**Upgrading from the version with one household** changes what people see:
+
+- All existing data goes to a household called "Home". Its owner is the first
+  user by id, and every existing user is a member.
+- Accounts start private: others still see their names and expenses, but no
+  balance, income, transfer or loan, and cannot use them until the owner allows it.
+- The savings target becomes the first user's own.
+- Everyone is signed out once. "Remember me" signs them back in.
+- Tabs that were open before the upgrade must be reloaded.
+
 ### Health check
 
 The web server answers `GET /health` without sign-in, and the image checks it
@@ -158,20 +207,31 @@ worker has no web server, so start it with `--no-healthcheck`, or it shows as
 
 ### HTTPS and reverse proxy
 
-Cookies are only sent over HTTPS, so other devices need a reverse proxy that
-provides it. On the same computer, `http://localhost:3333` works in browsers.
+Run the app behind a reverse proxy that provides HTTPS, and set `APP_URL` to
+that public `https://` address. Cookies are only sent over HTTPS in production,
+and web push and the encrypted history of the browser need HTTPS too. On the same
+computer, `http://localhost:3333` works in browsers.
+
 The proxy must:
 
-- not compress or buffer `/__transmit/events`, the live alerts stream
-- allow uploads of up to 101 MB
+- use HTTPS,
+- not compress or buffer `/__transmit/events`, the live alerts stream,
+- allow uploads of up to 101 MB,
+- **not write query strings to its access log.** Links in mails carry a token in
+  the query string (`/verify-email/link`, `/reset-password/link` and
+  `/invitation/link`).
 
 The app only believes a proxy's `X-Forwarded-For` header from `127.0.0.1`
-(`http.trustProxy` in `config/app.ts`). Through a published Docker port, the
-proxy does not look like that, so every visitor counts as one address for the
-limit on failed sign-ins. Add the address the proxy connects from (often the
-Docker network's gateway) to `http.trustProxy` and build the image again.
+(`http.trustProxy` in `config/app.ts`). Through a published Docker port, or from
+a proxy on another machine, the proxy does not look like that, so all visitors
+together count as one address. **Then everyone shares the limits**: 20 failed
+sign-ins in 15 minutes, 10 registrations an hour, and those on mails. Before opening
+the app to the public, add the address the proxy connects from (often the Docker
+network's gateway) to `http.trustProxy` and build the image again. Trust only that
+address, or visitors can fake theirs.
 
 ### Backups
 
-Back up both the database (`pg_dump`) and the `meowth_attachments` volume, and
-keep a copy of the settings file.
+Back up both the database (`pg_dump`) and the `meowth_attachments` volume
+together, at the same time, and keep a copy of the settings file. A backup of only
+one of them does not match the other.

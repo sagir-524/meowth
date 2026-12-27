@@ -301,6 +301,7 @@ An expense that reaches a limit goes through these steps:
 `Dockerfile` builds one image for the web server and the worker; `README.md` has the commands. Deployment is out of scope, and `compose.yaml` stays for local services only.
 
 - `.dockerignore` is an allow-list, so add any new top-level file or folder that the build needs. `tests/` and `bin/test.ts` stay out.
+- In production `SMTP_HOST`, `SMTP_PORT` and `MAIL_FROM_ADDRESS` are required (`start/env.ts`): the app refuses to start without them. The worker runs with `--no-healthcheck`, since the image's health check needs an HTTP server.
 - The build needs no `.env`, but it does need the committed `.adonisjs/`: it cannot remake the route list.
 - The app folder belongs to root, so the running app can only write to the attachments folder and `/tmp`. Production never generates `database/schema.ts`.
 - `GET /health` is a server middleware (`health_middleware.ts`), not a route, so that it sets no cookie and saves no session. Keep PostgreSQL and Redis out of it.
