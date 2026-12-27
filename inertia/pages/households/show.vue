@@ -1,12 +1,13 @@
 <script setup lang="ts">
 /** Who belongs to the open household and, for its owner, who is invited */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { UserPlus } from '@lucide/vue'
 import { router, usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
+import { alertsReceived } from '~/lib/alerts'
 import { useHousehold } from '~/lib/household'
-import { lastDay } from '~/lib/invitations'
+import { lastDay, STATUS } from '~/lib/invitations'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
@@ -39,14 +40,12 @@ const page = usePage()
 const household = useHousehold()
 const description = computed(() => `The people who share the budget of "${household.value?.name}".`)
 
-const STATUS = {
-  open: 'Waiting',
-  expired: 'Too old',
-  accepted: 'Accepted',
-  declined: 'Declined',
-  cancelled: 'Cancelled',
-}
 const isUnanswered = ({ status }: Data.Invitation) => status === 'open' || status === 'expired'
+
+// An answer, or an invitation of their own, may have come in
+watch(alertsReceived, () =>
+  router.reload({ only: ['members', 'invitations', 'received', 'unreadNotifications'] })
+)
 
 const inviting = ref(false)
 const busy = ref(false)

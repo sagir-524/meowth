@@ -32,6 +32,9 @@ const TARGETS = 'database/migrations/1798502400008_add_user_to_savings_targets'
 const ALERTS = 'database/migrations/1798502400009_add_household_to_notifications'
 const DAYS = 'database/migrations/1798502400010_add_household_to_reminder_days'
 
+/** Where alerts about invitations came */
+const INVITED = 'database/migrations/1798502400014_add_invitations_to_notifications'
+
 /** Where people got a confirmed address, and links in mails next */
 const VERIFIED = 'database/migrations/1798502400011_add_email_verified_at_to_users'
 
@@ -962,6 +965,70 @@ test.group('Households migration', (group) => {
     assert.notProperty(before[0], 'household_id')
     await migrate('up')
     assert.lengthOf(await days(), 9)
+  })
+
+  test('goes back without the alerts about invitations, and keeps the others', async ({
+    assert,
+  }) => {
+    await migrate('up')
+    const owner = await addUser('owner@example.com')
+    const guest = await addUser('guest@example.com')
+    const home = await insert('households', { name: 'Home', owner_id: owner })
+    await join(home, owner)
+    const invitation = await insert('invitations', {
+      household_id: home,
+      email: 'guest@example.com',
+      hash: 'a'.repeat(64),
+      invited_by: owner,
+      expires_at: new Date(),
+    })
+    const about = (kind: string, household: number | null) =>
+      add('notifications', {
+        kind,
+        household_id: household,
+        invitation_id: invitation,
+        household_name: 'Home',
+        person_name: 'Someone',
+        person_email: 'someone@example.com',
+        created_at: new Date(),
+      })
+    const alerts = [
+      await limitAlert(owner, { household_id: home }),
+      await reminder('cost_due', { household_id: home }),
+      await reminder('card_due'),
+    ]
+    const invited = await about('invited', null)
+    const accepted = await about('invite_accepted', home)
+    await giveToAll([...alerts, invited, accepted], [owner, guest])
+
+    await rollBackFrom(INVITED)
+
+    const left = await rows('notifications')
+    assert.deepEqual(
+      left.map(({ id }) => id),
+      alerts
+    )
+    for (const column of ['invitation_id', 'household_name', 'person_name', 'person_email']) {
+      assert.notProperty(left[0], column)
+    }
+    const { saved, pushes } = await whoHas()
+    const kept = alerts.flatMap((id) => [
+      [id, owner],
+      [id, guest],
+    ])
+    assert.deepEqual([saved, pushes], [kept, kept])
+    assert.lengthOf(await rows('invitations'), 1)
+    // With the old rules
+    await assert.rejects(() => limitAlert(owner, { household_id: home, amount: null }), /amount/)
+    await assert.rejects(() => limitAlert(owner), /notifications_shape_check/)
+    await assert.rejects(() => reminder('invited' as 'card_due'), /notifications_shape_check/)
+
+    await migrate('up')
+    assert.lengthOf(await rows('notifications'), 3)
+    await about('invited', null)
+    // It goes with its invitation
+    await db.connection(SCHEMA).from('invitations').where('id', invitation).delete()
+    assert.lengthOf(await rows('notifications'), 3)
   })
 
   test('takes the address of everyone who is there for confirmed', async ({ assert }) => {

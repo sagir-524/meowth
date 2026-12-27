@@ -3,9 +3,18 @@ import { computed, watch } from 'vue'
 import { router } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import { urlFor } from '~/client'
-import { alertBody, alertsReceived, alertTitle, unreadCount, type AlertMessage } from '~/lib/alerts'
+import {
+  alertBody,
+  alertsReceived,
+  alertTitle,
+  isInvitation,
+  unreadCount,
+  type AlertMessage,
+} from '~/lib/alerts'
+import { lastDay, STATUS } from '~/lib/invitations'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
+import InvitationButtons from '~/components/households/invitation_buttons.vue'
 import PushCard from '~/components/notifications/push_card.vue'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
@@ -14,7 +23,13 @@ import { Card, CardContent } from '~/components/ui/card'
 defineOptions({ layout: AppLayout })
 
 const props = defineProps<{
-  notifications: { alert: AlertMessage; createdAt: string; read: boolean }[]
+  notifications: {
+    alert: AlertMessage
+    createdAt: string
+    read: boolean
+    /** How an invitation to this person stands now. Null for all others. */
+    invitation: { status: keyof typeof STATUS; expiresAt: string } | null
+  }[]
   pagination: { page: number; lastPage: number; total: number }
 }>()
 
@@ -22,7 +37,9 @@ const items = computed(() =>
   props.notifications.map((item) => ({ ...item, link: linkOf(item.alert) }))
 )
 
-watch(alertsReceived, () => router.reload({ only: ['notifications', 'pagination'] }))
+watch(alertsReceived, () =>
+  router.reload({ only: ['notifications', 'pagination', 'unreadNotifications'] })
+)
 
 const when = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'medium',
@@ -35,6 +52,8 @@ function linkOf(alert: AlertMessage) {
   if (alert.kind === 'limit' && alert.categoryId) return 'View entries'
   if (alert.kind === 'cost_due' && alert.scheduledItemId) return 'View scheduled costs'
   if (alert.kind === 'card_due' && alert.accountId) return 'View accounts'
+  // One that this person got has its own buttons, or its status
+  if (isInvitation(alert) && alert.kind !== 'invited') return 'View household'
   return null
 }
 
@@ -60,7 +79,10 @@ const action = 'h-11 md:h-9'
 </script>
 
 <template>
-  <Page title="Notifications" description="Limits that were reached, and payments that are due.">
+  <Page
+    title="Notifications"
+    description="Limits that were reached, payments that are due, and invitations."
+  >
     <template v-if="pagination.total" #actions>
       <Button variant="outline" :class="action" :disabled="!unreadCount" @click="markAllRead">
         Mark all as read
@@ -71,13 +93,13 @@ const action = 'h-11 md:h-9'
 
     <Card v-if="!pagination.total">
       <CardContent class="text-muted-foreground text-center text-sm">
-        No notifications yet. One appears here when an expense reaches a limit, or a scheduled cost
-        or card payment is due.
+        No notifications yet. One appears here when an expense reaches a limit, a scheduled cost or
+        card payment is due, or someone invites you to a household.
       </CardContent>
     </Card>
 
     <ul v-else class="flex flex-col gap-3">
-      <li v-for="{ alert, link, createdAt, read } in items" :key="alert.id">
+      <li v-for="{ alert, link, createdAt, read, invitation } in items" :key="alert.id">
         <Card class="py-4" :class="read ? '' : 'border-l-primary border-l-4'">
           <CardContent class="flex flex-col gap-2 px-4">
             <div class="flex flex-wrap items-center gap-2">
@@ -85,12 +107,28 @@ const action = 'h-11 md:h-9'
                 {{ alertTitle(alert) }}
               </h2>
               <Badge v-if="!read">Unread</Badge>
+              <Badge v-if="invitation && invitation.status !== 'open'" variant="outline">
+                {{ STATUS[invitation.status] }}
+              </Badge>
             </div>
-            <p class="text-sm wrap-anywhere">{{ alertBody(alert) }}</p>
+            <p class="text-sm wrap-anywhere">
+              {{ alertBody(alert) }}
+              <template v-if="invitation?.status === 'open'">
+                If you do not know who this is, do not accept.
+              </template>
+            </p>
             <p class="text-muted-foreground text-xs">
               <time :datetime="createdAt">{{ when.format(new Date(createdAt)) }}</time>
+              <template v-if="invitation?.status === 'open'">
+                · Can be answered until {{ lastDay(invitation) }}
+              </template>
             </p>
-            <div v-if="link || !read" class="flex flex-wrap gap-2">
+            <div v-if="link || !read || invitation?.status === 'open'" class="flex flex-wrap gap-2">
+              <InvitationButtons
+                v-if="isInvitation(alert) && invitation?.status === 'open'"
+                :id="alert.invitationId"
+                :household="alert.household"
+              />
               <Button v-if="link" variant="outline" :class="action" @click="open(alert.id)">
                 {{ link }}<span class="sr-only">: {{ alertTitle(alert) }}</span>
               </Button>

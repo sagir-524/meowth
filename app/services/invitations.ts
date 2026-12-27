@@ -6,10 +6,14 @@ import { createHash } from 'node:crypto'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
-import { afterAnswer } from '#services/after_answer'
+import { afterAnswer, withoutWaiting } from '#services/after_answer'
+import { deliverAlerts } from '#services/alert_delivery'
+import { confirming } from '#services/confirmed_address'
 import { endTokens, hashToken, lockPerson, makeToken } from '#services/email_tokens'
 import { membersOf } from '#services/household_members'
 import { joinHousehold, safeId, type Member } from '#services/households'
+import { notifyInvited, saveAnswerAlert } from '#services/invitation_alerts'
+import { statusOf } from '#services/invitation_status'
 import { sendMail } from '#services/mails'
 import { clientNetwork, countTowards, isTooMany } from '#services/rate_limits'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -23,8 +27,9 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * differs happens after the answer.
  *
  * Locking: whoever answers locks their own row in "users" first, then the
- * invitation, then joins. Inviting, sending again and cancelling lock only the
- * invitation. So nobody waits for a person while holding an invitation.
+ * invitation, then joins, as does telling them of it (see invitation_alerts.ts).
+ * Inviting, sending again and cancelling lock only the invitation. So nobody
+ * waits for the invited person while holding an invitation.
  */
 
 /** How long an invitation can be answered, from its latest mail */
@@ -42,7 +47,7 @@ export const INVITES_PER_IP = 30
 export const INVITE_MAILS_PER_EMAIL_DAY = 5
 export const INVITE_MAILS_PER_EMAIL_WEEK = 10
 
-export type InvitationStatus = 'open' | 'expired' | NonNullable<Invitation['outcome']>
+export { statusOf }
 export type InvitationAnswer = 'accepted' | 'declined'
 
 export type InvitationField = 'email' | 'invitation'
@@ -70,12 +75,9 @@ const CLOSED = {
   expired: 'This invitation is too old. Ask for a new one',
 }
 
-export const statusOf = ({ outcome, expiresAt }: Invitation): InvitationStatus =>
-  outcome ?? (expiresAt > DateTime.now() ? 'open' : 'expired')
-
 /**
- * Invites an address, which must be as the validator gives it. The mail is sent
- * after "answered". Throws "E_TOO_MANY_REQUESTS" at a limit.
+ * Invites an address, which must be as the validator gives it. The mail and the
+ * notification follow after "answered". Throws "E_TOO_MANY_REQUESTS" at a limit.
  */
 export async function invite(
   email: string,
@@ -110,7 +112,7 @@ export async function invite(
       throw new InvitationError('email', IS_INVITED)
     })
 
-  mailAfter(answered, invitation, token)
+  tellAfter(answered, invitation, token)
   return invitation
 }
 
@@ -136,7 +138,7 @@ export async function resendInvitation(
     return found.merge(renewed(token, member)).save()
   })
 
-  mailAfter(answered, invitation, token)
+  tellAfter(answered, invitation, token)
   return invitation
 }
 
@@ -173,7 +175,13 @@ export async function answerInvitation(
   { id: userId }: Pick<User, 'id'>,
   linkHash: string | null = null
 ): Promise<Answered> {
-  return db.transaction(async (client) => {
+  const { alerts, ...answered } = await confirming(async (client, confirm) => {
+    // Saving the alert locks the inviter's row too. Two people who answer each
+    // other at once must not wait for one another, so the lower id is always first
+    const found = await Invitation.find(safeId(id), { client })
+    if (found && found.invitedBy < userId) {
+      await client.rawQuery('select id from users where id = ? for key share', [found.invitedBy])
+    }
     const person = await lockPerson(userId, client)
     const invitation = await Invitation.query({ client })
       .where({ id: safeId(id), email: person.email })
@@ -185,18 +193,22 @@ export async function answerInvitation(
     const household = await Household.findOrFail(invitation.householdId, { client })
 
     const status = statusOf(invitation)
-    if (status === answer) return { invitation, household, repeated: true }
+    if (status === answer) return { invitation, household, repeated: true, alerts: [] }
     if (status !== 'open') throw new InvitationError('invitation', CLOSED[status])
 
     if (!person.emailVerifiedAt) {
-      await person.merge({ emailVerifiedAt: DateTime.now() }).save()
+      await confirm(person)
       await endTokens(person, client, 'verify_email')
     }
     await invitation.merge({ outcome: answer, closedAt: DateTime.now() }).save()
     if (answer === 'accepted') await joinHousehold(household.id, person, { client })
 
-    return { invitation, household, repeated: false }
+    const alert = await saveAnswerAlert(invitation, answer, person, household, client)
+    return { invitation, household, repeated: false, alerts: [alert] }
   })
+
+  withoutWaiting(() => deliverAlerts(alerts), 'Could not send an answer')
+  return answered
 }
 
 /** Whether someone can invite to this household, and see who is invited */
@@ -299,6 +311,19 @@ function countInvite(email: string, { id, householdId }: Member, ip: string) {
     { key: `invite_household:${householdId}`, requests: INVITES_PER_HOUSEHOLD, duration: '1 day' },
     { key: `invite_ip:${clientNetwork(ip)}`, requests: INVITES_PER_IP, duration: '1 hour' },
   ])
+}
+
+/**
+ * Tells the invited person. Both parts start at a moment of their own, and one
+ * that fails does not stop the other.
+ */
+function tellAfter(answered: Promise<unknown>, invitation: Invitation, token: string) {
+  mailAfter(answered, invitation, token)
+  afterAnswer(
+    answered,
+    () => notifyInvited(invitation.id),
+    'Could not tell of an invitation. The next sweep of the worker does'
+  )
 }
 
 /**

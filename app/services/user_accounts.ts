@@ -6,6 +6,7 @@ import { SessionCollection } from '@adonisjs/session'
 import { errors as vineErrors } from '@vinejs/vine'
 import { DateTime } from 'luxon'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { confirming } from '#services/confirmed_address'
 import { endTokens, lockPerson } from '#services/email_tokens'
 import { provesAddress } from '#services/invitations'
 import { closeStreamsOf } from '#services/live_streams'
@@ -37,7 +38,7 @@ export const REGISTRATIONS_PER_IP = 10
  * as verified. They belong to no household until they create or join one.
  */
 export async function createUser(data: NewUser) {
-  return addUser(data, async () => DateTime.now())
+  return addUser(data, (user) => User.create({ ...user, emailVerifiedAt: DateTime.now() }))
 }
 
 /**
@@ -57,20 +58,25 @@ export async function registerUser(data: NewUser, ip: string, invitationLink: st
     },
   ])
 
-  return addUser(data, async (email) =>
-    (await provesAddress(invitationLink, email)) ? DateTime.now() : null
-  )
+  return addUser(data, async (fields) => {
+    const isProved = await provesAddress(invitationLink, fields.email)
+
+    return confirming(async (client, confirm) => {
+      const user = await User.create({ ...fields, emailVerifiedAt: null }, { client })
+      if (isProved) await confirm(user)
+      return user
+    })
+  })
 }
 
 async function addUser(
   data: NewUser,
-  verifiedAt: (email: string) => Promise<User['emailVerifiedAt']>
+  create: (fields: Omit<NewUser, 'passwordConfirmation'>) => Promise<User>
 ) {
   const { fullName, email, password } = await createUserValidator.validate(data)
-  const emailVerifiedAt = await verifiedAt(email)
 
   try {
-    return await User.create({ fullName, email, password, emailVerifiedAt })
+    return await create({ fullName, email, password })
   } catch (error) {
     // Someone else took the address since the validator looked
     if ((error as { constraint?: string }).constraint !== 'users_email_unique') throw error

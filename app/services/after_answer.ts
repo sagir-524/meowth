@@ -23,12 +23,22 @@ export function afterAnswer(
   run: () => Promise<unknown>,
   failure: string
 ): void {
-  const work: Promise<void> = answered
+  const later = answered
     // Also when the browser went away without the answer
     .catch(() => {})
     // Not in tests, which wait for it
     .then(() => setTimeout(app.inTest ? 0 : randomInt(SPREAD)))
-    .then(run)
+
+  track(later.then(run), failure)
+}
+
+/** Starts at once what a request need not wait for, although it hides nothing */
+export function withoutWaiting(run: () => Promise<unknown>, failure: string): void {
+  track(run(), failure)
+}
+
+function track(running: Promise<unknown>, failure: string) {
+  const work: Promise<void> = running
     .then(() => {})
     .catch((error) => {
       // A failed query has its values in its message, such as an address

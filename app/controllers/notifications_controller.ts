@@ -83,5 +83,10 @@ function targetOf({ kind, categoryId, month, scheduledItemId, accountId }: Notif
   if (kind === 'card_due' && accountId !== null) {
     return { route: 'accounts.index', query: {} } as const
   }
+  // Answered on the list itself, as they do not belong to the household yet
+  if (kind === 'invited') return { route: 'notifications.index', query: {} } as const
+  if (kind === 'invite_accepted' || kind === 'invite_declined') {
+    return { route: 'households.show', query: {} } as const
+  }
   return null
 }

@@ -7,12 +7,13 @@ import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import { alertBody, alertTitle } from '#services/alert_text'
 import { alertMessages } from '#services/notifications'
+import { statusOf } from '#services/invitation_status'
 import { pushKeys, type PushKeys } from '#services/push_keys'
 import type Notification from '#models/notification'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
- * Web push, sent by the worker.
+ * Web push, sent by the worker, or by the web server for what happens there.
  *
  * A "push_deliveries" row says that a device has yet to get an alert. It is
  * saved with the alert and deleted once the push service has accepted it, so
@@ -75,7 +76,7 @@ export async function startPushes(): Promise<void> {
   const keys = pushKeys()
   if (!keys) return
 
-  const deliveries = await onlyToRecipients(await claimDue())
+  const deliveries = await onlyWanted(await claimDue())
   if (deliveries.length === 0) return
 
   const messages = await alertMessages(
@@ -145,16 +146,17 @@ async function claimDue(): Promise<PushDelivery[]> {
       'id',
       claimed.rows.map(({ id }) => id)
     )
-    .preload('notification')
+    .preload('notification', (notification) => notification.preload('invitation'))
     .preload('pushSubscription')
     .orderBy('id')
 }
 
 /**
  * Drops what was queued for a device before someone else took it over, as its
- * subscription is then theirs. Asks at the last moment, whatever happened since.
+ * subscription is then theirs, and an invitation that can no longer be answered.
+ * Asks at the last moment, whatever happened since.
  */
-async function onlyToRecipients(deliveries: PushDelivery[]): Promise<PushDelivery[]> {
+async function onlyWanted(deliveries: PushDelivery[]): Promise<PushDelivery[]> {
   if (deliveries.length === 0) return []
 
   const recipients = await NotificationRecipient.query().whereIn('notificationId', [
@@ -163,8 +165,11 @@ async function onlyToRecipients(deliveries: PushDelivery[]): Promise<PushDeliver
   const copies = new Set(recipients.map((row) => `${row.notificationId} ${row.userId}`))
   const isTheirs = ({ notificationId, pushSubscription }: PushDelivery) =>
     copies.has(`${notificationId} ${pushSubscription.userId}`)
+  const isOver = ({ notification: { kind, invitation } }: PushDelivery) =>
+    kind === 'invited' && statusOf(invitation) !== 'open'
+  const isWanted = (delivery: PushDelivery) => isTheirs(delivery) && !isOver(delivery)
 
-  const others = deliveries.filter((delivery) => !isTheirs(delivery))
+  const others = deliveries.filter((delivery) => !isWanted(delivery))
   if (others.length > 0) {
     await PushDelivery.query()
       .whereIn(
@@ -174,7 +179,7 @@ async function onlyToRecipients(deliveries: PushDelivery[]): Promise<PushDeliver
       .delete()
   }
 
-  return deliveries.filter(isTheirs)
+  return deliveries.filter(isWanted)
 }
 
 async function deliver(delivery: PushDelivery, push: Push, keys: PushKeys): Promise<void> {

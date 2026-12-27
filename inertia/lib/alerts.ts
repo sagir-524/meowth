@@ -1,7 +1,8 @@
 /**
- * Limit alerts and reminders on an open screen: the live stream, their toasts and
- * the unread count behind the bell. The signed-in layout starts it once; it
- * survives page visits and stops when the layout goes away, as on logout.
+ * Limit alerts, reminders and news of invitations on an open screen: the live
+ * stream, their toasts and the unread count behind the bell. The signed-in layout
+ * starts it once; it survives page visits and stops when the layout goes away, as
+ * on logout.
  */
 
 import { onMounted, onUnmounted, ref, watch } from 'vue'
@@ -13,14 +14,17 @@ import { urlFor } from '~/client'
 // eslint-disable-next-line @adonisjs/no-backend-import-in-frontend
 import { alertBody, alertChannel, alertTitle, type AlertMessage } from '#services/alert_text'
 
-export { alertBody, alertTitle, type AlertMessage } from '#services/alert_text'
+export { alertBody, alertTitle, isInvitation, type AlertMessage } from '#services/alert_text'
 
 /** The server pings every 25 seconds, so a stream this quiet is dead */
 const SILENT_FOR = 70_000
 
 export const unreadCount = ref(0)
 
-/** Goes up with each live alert, for a page that lists them */
+/**
+ * Goes up with each live alert, for a page that shows them. It has to reload
+ * "unreadNotifications" too, or its older number comes back.
+ */
 export const alertsReceived = ref(0)
 
 export function useLiveAlerts() {

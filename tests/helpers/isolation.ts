@@ -7,6 +7,8 @@ import { baseUrl, browser, readPage, type Browser } from '#tests/helpers/browser
 import { createPerson } from '#tests/helpers/households'
 import { today } from '#services/dates'
 import { createEntry } from '#services/ledger'
+import { laterWorkSettled } from '#services/after_answer'
+import { pushesSettled } from '#services/push_delivery'
 import { createHousehold, joinHousehold, switchHousehold, type Member } from '#services/households'
 import { fakePushService } from '#tests/helpers/push'
 import { fillHousehold, MARK, type Ids } from '#tests/helpers/full_household'
@@ -265,6 +267,8 @@ async function build(
   // Their remembered sign-in is a row too
   const them = await signIn(owner)
   await setSequences(() => NEW_IDS)
+  // Their device was told of their own invitations
+  push.received.length = 0
 
   async function addHousehold(person: User, recorder: User, marked: boolean) {
     const name = marked ? `${MARK} household` : 'My household'
@@ -428,6 +432,9 @@ async function build(
           if (!location || answers.length === 4) break
           response = await visit(location)
         }
+        // What follows an answer counts too, and must not run into the next attempt
+        await laterWorkSettled()
+        await pushesSettled()
         const { endpoint } = theirs.device.subscription
         if (push.received.some(({ path: to }) => endpoint.endsWith(to))) {
           leaks.push('their device got a push message')

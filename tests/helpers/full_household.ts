@@ -1,6 +1,8 @@
 import type User from '#models/user'
 import type Household from '#models/household'
 import LimitCheck from '#models/limit_check'
+import Notification from '#models/notification'
+import PushDelivery from '#models/push_delivery'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
 import { archiveAccount, createAccount } from '#services/accounts'
@@ -14,7 +16,8 @@ import { addRepayment, createLoan } from '#services/loans'
 import { issueToken } from '#services/email_tokens'
 import { laterWorkSettled } from '#services/after_answer'
 import { createHousehold } from '#services/households'
-import { invite } from '#services/invitations'
+import { answerInvitation, invite } from '#services/invitations'
+import { pushesSettled } from '#services/push_delivery'
 import { createPerson } from '#tests/helpers/households'
 import { createScheduledItem, markPaid } from '#services/scheduled_items'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -97,8 +100,23 @@ export async function fillHousehold({ household, owner, recorder, marked }: Opti
     { name: text('other family') },
     await createPerson({ household: null, fullName: text('host') })
   )
+  // Tells the owner, as their address is confirmed
   const received = await inviteFrom(host, owner.email)
+  // Someone who declines, which tells the owner too
+  const other = await createPerson({
+    household: null,
+    fullName: text('someone else'),
+    email: `${text('someone').replace(' ', '.').toLowerCase()}@example.com`,
+  })
+  const declined = await inviteFrom(household, other.email)
   await laterWorkSettled()
+  await answerInvitation(declined.id, 'declined', other)
+  await laterWorkSettled()
+  await pushesSettled()
+  const alertOf = (kind: Notification['kind'], { id: invitationId }: { id: number }) =>
+    Notification.findByOrFail({ kind, invitationId })
+  const invitedAlert = await alertOf('invited', received)
+  const answerAlert = await alertOf('invite_declined', declined)
 
   const entry = (input: Partial<EntryInput>) => (client?: TransactionClientContract) =>
     createEntry({ date, note: text('note'), ...input } as EntryInput, member, { client })
@@ -217,6 +235,9 @@ export async function fillHousehold({ household, owner, recorder, marked }: Opti
     madeOn: date,
   })
 
+  // Not due yet, or a request that sends alerts would send these along
+  await PushDelivery.query().update({ nextAttemptAt: DateTime.now().plus({ hours: 1 }) })
+
   async function withFile(write: (client: TransactionClientContract) => Promise<Transaction>) {
     const folder = await mkdtemp(join(tmpdir(), 'meowth-isolation-'))
     try {
@@ -266,6 +287,9 @@ export async function fillHousehold({ household, owner, recorder, marked }: Opti
     limitAlert: limitAlert.id,
     costAlert: costAlert.id,
     cardAlert: cardAlert.id,
+    /** About "received", and about someone who declined */
+    invitedAlert: invitedAlert.id,
+    answerAlert: answerAlert.id,
     invitation: invitation.id,
     /** To another household, for the owner to answer */
     received: received.id,

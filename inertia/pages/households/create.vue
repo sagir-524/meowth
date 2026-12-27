@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { watch } from 'vue'
+import { router } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
+import { alertsReceived } from '~/lib/alerts'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
 import HouseholdForm from '~/components/households/household_form.vue'
@@ -8,6 +11,8 @@ import { Card, CardContent } from '~/components/ui/card'
 
 defineOptions({ layout: AppLayout })
 defineProps<{ invitations: Data.ReceivedInvitation[] }>()
+
+watch(alertsReceived, () => router.reload({ only: ['invitations', 'unreadNotifications'] }))
 </script>
 
 <template>

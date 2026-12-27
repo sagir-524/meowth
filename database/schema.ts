@@ -254,12 +254,12 @@ export class NotificationRecipientSchema extends BaseModel {
 }
 
 export class NotificationSchema extends BaseModel {
-  static $columns = ['accountId', 'amount', 'categoryId', 'categoryName', 'createdAt', 'createdBy', 'dueOn', 'expenseCategoryName', 'householdId', 'id', 'kind', 'limitAmount', 'limitCheckId', 'madeOn', 'month', 'name', 'scheduledItemId', 'total', 'transactionId'] as const
+  static $columns = ['accountId', 'amount', 'categoryId', 'categoryName', 'createdAt', 'createdBy', 'dueOn', 'expenseCategoryName', 'householdId', 'householdName', 'id', 'invitationId', 'kind', 'limitAmount', 'limitCheckId', 'madeOn', 'month', 'name', 'personEmail', 'personName', 'scheduledItemId', 'total', 'transactionId'] as const
   $columns = NotificationSchema.$columns
   @column()
   declare accountId: number | null
   @column()
-  declare amount: number
+  declare amount: number | null
   @column()
   declare categoryId: number | null
   @column()
@@ -274,10 +274,14 @@ export class NotificationSchema extends BaseModel {
   declare expenseCategoryName: string | null
   @column()
   declare householdId: number | null
+  @column()
+  declare householdName: string | null
   @column({ isPrimary: true })
   declare id: number
   @column()
-  declare kind: 'limit' | 'cost_due' | 'card_due'
+  declare invitationId: number | null
+  @column()
+  declare kind: 'limit' | 'cost_due' | 'card_due' | 'invited' | 'invite_accepted' | 'invite_declined'
   @column()
   declare limitAmount: number | null
   @column()
@@ -288,6 +292,10 @@ export class NotificationSchema extends BaseModel {
   declare month: string | null
   @column()
   declare name: string | null
+  @column()
+  declare personEmail: string | null
+  @column()
+  declare personName: string | null
   @column()
   declare scheduledItemId: number | null
   @column()

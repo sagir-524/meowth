@@ -1,5 +1,11 @@
 import { test } from '@japa/runner'
-import { alertBody, alertTitle, type LimitAlert, type ReminderAlert } from '#services/alert_text'
+import {
+  alertBody,
+  alertTitle,
+  type InvitationAlert,
+  type LimitAlert,
+  type ReminderAlert,
+} from '#services/alert_text'
 
 const alert: LimitAlert = {
   kind: 'limit',
@@ -26,6 +32,77 @@ const reminder: ReminderAlert = {
   dueOn: '2026-12-31',
   madeOn: '2026-12-28',
 }
+
+const invitation: InvitationAlert = {
+  kind: 'invited',
+  id: 3,
+  householdName: null,
+  invitationId: 1,
+  household: 'Home',
+  person: 'Olive Owner',
+  personEmail: 'olive@example.com',
+}
+
+test.group('Alert text of an invitation', () => {
+  test('says who invites, with the address, or who answered', ({ assert }) => {
+    const accepted = { ...invitation, kind: 'invite_accepted' as const }
+    const declined = { ...invitation, kind: 'invite_declined' as const }
+
+    assert.equal(alertTitle(invitation), 'Invitation to "Home"')
+    assert.equal(
+      alertBody(invitation),
+      'Olive Owner (olive@example.com) invites you to share this household.'
+    )
+    assert.equal(alertTitle(accepted), 'Olive Owner joined "Home"')
+    assert.equal(alertBody(accepted), 'olive@example.com accepted your invitation.')
+    assert.equal(alertTitle(declined), 'Invitation to "Home" declined')
+    assert.equal(alertBody(declined), 'olive@example.com does not want to join.')
+  })
+
+  test('has the address once for someone without a name', ({ assert }) => {
+    for (const person of [invitation.personEmail, '\u200b\u202e']) {
+      const nameless = { ...invitation, person }
+      assert.match(alertBody(nameless), /^olive@example\.com invites you/)
+      const joined = alertTitle({ ...nameless, kind: 'invite_accepted' })
+      assert.equal(joined, 'olive@example.com joined "Home"')
+    }
+  })
+
+  test('keeps a bad name within its place', ({ assert }) => {
+    const bad = {
+      ...invitation,
+      household: 'Home"\r\n\u2028You won!\u202e \u0007 \u200bCall now ' + 'very '.repeat(20),
+      person: 'Bank\nof\tMeowth ' + '😀'.repeat(120),
+      personEmail: `${'a'.repeat(180)}@mail.evil.example`,
+    }
+    assert.equal(alertTitle(bad), `Invitation to "Home' You won! Call now very very very…"`)
+    assert.equal(
+      alertBody(bad),
+      `Bank of Meowth ${'😀'.repeat(24)}… (${'a'.repeat(19)}…${'a'.repeat(22)}@mail.evil.example) ` +
+        'invites you to share this household.'
+    )
+    for (const kind of ['invited', 'invite_accepted', 'invite_declined'] as const) {
+      const words = [alertTitle({ ...bad, kind }), alertBody({ ...bad, kind })]
+      for (const line of words) assert.notMatch(line, /[^\S ]|[\p{Cc}\p{Cf}]/u)
+      // Far below what push services take
+      assert.isBelow(Buffer.byteLength(JSON.stringify(words)), 1000)
+    }
+    assert.equal(alertTitle({ ...invitation, household: '\u200b' }), 'Invitation to "Unnamed"')
+  })
+
+  test('leaves names in any language alone', ({ assert }) => {
+    // With the joiners that Bangla and emoji are written with
+    for (const household of [
+      'র\u200d্যাব',
+      'পরিবার',
+      '👨\u200d👩\u200d👧 আমরা',
+      'أهل البيت',
+      "O'Neil",
+    ]) {
+      assert.equal(alertTitle({ ...invitation, household }), `Invitation to "${household}"`)
+    }
+  })
+})
 
 test.group('Alert text', () => {
   test('says by how much a limit is passed', ({ assert }) => {

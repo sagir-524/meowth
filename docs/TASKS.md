@@ -195,7 +195,7 @@ The app must not be opened to the public before task 5.2 is done.
 | 2.1 | Email, registration, verification | Opus | Yes |
 | 2.2 | Forgotten password | Sonnet | Yes |
 | 2.3 | Invitations | Opus | Yes |
-| 2.4 | Invitation notifications | Opus |  |
+| 2.4 | Invitation notifications | Opus | Yes |
 | 3.1 | Permissions on writes | Opus |  |
 | 3.2 | Privacy on reads | Opus |  |
 | 3.3 | Access dialog and private balances on screen | Sonnet |  |
@@ -274,7 +274,7 @@ The app must not be opened to the public before task 5.2 is done.
 
 **2.4 Invitation notifications**
 - Kinds `invited`, `invite_accepted` and `invite_declined` with `invitation_id` and copied names: the shape check on `notifications`, `schema_rules.ts`, the `AlertMessage` union and wording in `alert_text.ts`, the list and toasts.
-- `saveAlert` in the transaction that creates or answers the invitation; `deliverAlerts` after the commit, not waited for. Verifying an email notifies about its open invitations.
+- `saveAlert` in the transaction that answers the invitation; `deliverAlerts` after the commit, not waited for. The invited person's is made after the inviter has their answer, or the time it takes would tell who has an account; the worker makes up for missed ones. Verifying an email notifies about its open invitations.
 - `deliverAlerts` now also runs in the web server, so prove that a live message from there arrives exactly once.
 - Accept and decline buttons in the list; an answered, cancelled or expired invitation shows its status instead. Pushes are dropped once it is answered, cancelled or expired. Pushes about answers expire after 24 hours. Resending adds no second notification.
 - *Done when:* every row of the notification table holds, for the saved notification and the queued push, and in two browsers both the invitation and its answer appear without a reload, also for someone without a household.

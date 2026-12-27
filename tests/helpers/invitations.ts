@@ -3,13 +3,18 @@ import type Household from '#models/household'
 import { invite } from '#services/invitations'
 import { laterWorkSettled } from '#services/after_answer'
 import { mailsSettled } from '#services/mails'
+import { pushesSettled } from '#services/push_delivery'
 
 export const IP = '203.0.113.50'
 
-/** For the end of a test: invitations are mailed after their request was answered */
+/**
+ * For the end of a test, before its rollback: people are told of invitations and
+ * answers after the request
+ */
 export async function invitationsSettled() {
   await laterWorkSettled()
   await mailsSettled()
+  await pushesSettled()
 }
 
 /** Invites an address as the owner of a household, and waits for the mail */

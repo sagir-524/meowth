@@ -8,7 +8,7 @@ import { isId } from '#services/ledger'
 import type { AlertMessage } from '#services/alert_text'
 
 /**
- * Saved limit alerts and reminders, as one person sees them, whichever household
+ * Saved limit alerts, reminders and news of invitations, as one person sees them, whichever household
  * they have open. Whoever got one when it was saved has their own "read" state
  * for it (see "saveAlert" in app/services/alert_delivery.ts).
  */
@@ -28,7 +28,7 @@ export type ListedNotification = {
 }
 
 export type NotificationList = {
-  /** Newest first, with "creator" (who entered the expense, or null) loaded */
+  /** Newest first, with "creator" (who entered the expense, or null) and "invitation" loaded */
   items: ListedNotification[]
   /** "page" is never past "lastPage" */
   pagination: { page: number; lastPage: number; total: number }
@@ -41,7 +41,9 @@ export async function listNotifications(user: UserRef, page = 1): Promise<Notifi
 
   const rows = await NotificationRecipient.query()
     .where('userId', user.id)
-    .preload('notification', (notification) => notification.preload('creator'))
+    .preload('notification', (notification) =>
+      notification.preload('creator').preload('invitation')
+    )
     .orderBy('notificationId', 'desc')
     .offset((current - 1) * PER_PAGE)
     .limit(PER_PAGE)
@@ -135,9 +137,23 @@ export function alertMessage(
   alert: Notification,
   { creator, householdName }: { creator: User | null; householdName: string | null }
 ): AlertMessage {
-  const { id, kind, amount } = alert
+  const { id, kind } = alert
 
   // The database makes sure that each kind has its own columns
+  if (kind === 'invited' || kind === 'invite_accepted' || kind === 'invite_declined') {
+    return {
+      kind,
+      id,
+      // Named for everyone, from the copy
+      householdName: null,
+      invitationId: alert.invitationId!,
+      household: alert.householdName!,
+      person: alert.personName!,
+      personEmail: alert.personEmail!,
+    }
+  }
+
+  const amount = alert.amount!
   if (kind !== 'limit') {
     return {
       kind,

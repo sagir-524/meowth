@@ -1,9 +1,8 @@
 import User from '#models/user'
 import ResetPasswordMail from '#mails/reset_password_mail'
 import { createHash } from 'node:crypto'
-import { DateTime } from 'luxon'
-import db from '@adonisjs/lucid/services/db'
 import { afterAnswer, laterWorkSettled } from '#services/after_answer'
+import { confirming } from '#services/confirmed_address'
 import {
   endTokens,
   issueToken,
@@ -94,11 +93,11 @@ export async function resetPasswordWithLink(
   const id = await ownerOfToken(hash, 'reset_password')
   if (!id) return null
 
-  const person = await db.transaction(async (client) => {
+  const person = await confirming(async (client, confirm) => {
     const found = await useToken({ id }, hash, 'reset_password', client)
     if (!found) return null
 
-    found.emailVerifiedAt ??= DateTime.now()
+    await confirm(found)
     await changePassword(found, password, client)
     // Also one that asks to confirm the address
     await endTokens(found, client)

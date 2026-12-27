@@ -53,7 +53,16 @@ export default {
       columns: { outcome: oneOf('accepted', 'declined', 'cancelled') },
     },
     notifications: {
-      columns: { kind: oneOf('limit', 'cost_due', 'card_due') },
+      columns: {
+        kind: oneOf(
+          'limit',
+          'cost_due',
+          'card_due',
+          'invited',
+          'invite_accepted',
+          'invite_declined'
+        ),
+      },
     },
   },
 } satisfies SchemaRules

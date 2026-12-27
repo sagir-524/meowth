@@ -1,7 +1,6 @@
 import type User from '#models/user'
 import VerifyEmailMail from '#mails/verify_email_mail'
-import { DateTime } from 'luxon'
-import db from '@adonisjs/lucid/services/db'
+import { confirming } from '#services/confirmed_address'
 import { issueToken, useToken, VERIFY_EMAIL_HOURS } from '#services/email_tokens'
 import { sendMail } from '#services/mails'
 import { clientNetwork, countTowards } from '#services/rate_limits'
@@ -34,11 +33,11 @@ export async function sendVerification(user: User, ip: string): Promise<void> {
  * sent to it. False if it is not their token, or does not work any more.
  */
 export async function verifyEmail(user: User, hash: string): Promise<boolean> {
-  return db.transaction(async (client) => {
+  return confirming(async (client, confirm) => {
     const person = await useToken(user, hash, 'verify_email', client)
     if (!person) return false
 
-    await person.merge({ emailVerifiedAt: person.emailVerifiedAt ?? DateTime.now() }).save()
+    await confirm(person)
     return true
   })
 }

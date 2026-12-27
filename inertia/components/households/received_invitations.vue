@@ -1,24 +1,11 @@
 <script setup lang="ts">
 /** The invitations of the person themselves, to answer. Nothing if there are none. */
-import { ref } from 'vue'
-import { router } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
-import { urlFor } from '~/client'
 import { lastDay } from '~/lib/invitations'
-import { Button } from '~/components/ui/button'
+import InvitationButtons from '~/components/households/invitation_buttons.vue'
 import { Card } from '~/components/ui/card'
 
 defineProps<{ invitations: Data.ReceivedInvitation[] }>()
-
-const busy = ref(false)
-
-function answer(route: 'invitation_answers.accept' | 'invitation_answers.decline', id: number) {
-  router.post(
-    urlFor(route, { id }),
-    {},
-    { onStart: () => (busy.value = true), onFinish: () => (busy.value = false) }
-  )
-}
 </script>
 
 <template>
@@ -39,23 +26,7 @@ function answer(route: 'invitation_answers.accept' | 'invitation_answers.decline
             </p>
           </div>
           <div class="ml-auto flex gap-2">
-            <Button
-              variant="outline"
-              class="h-11 md:h-9"
-              :disabled="busy"
-              :aria-label="`Decline: ${invitation.household}`"
-              @click="answer('invitation_answers.decline', invitation.id)"
-            >
-              Decline
-            </Button>
-            <Button
-              class="h-11 md:h-9"
-              :disabled="busy"
-              :aria-label="`Accept: ${invitation.household}`"
-              @click="answer('invitation_answers.accept', invitation.id)"
-            >
-              Accept
-            </Button>
+            <InvitationButtons :id="invitation.id" :household="invitation.household" />
           </div>
         </li>
       </ul>

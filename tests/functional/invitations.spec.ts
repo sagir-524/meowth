@@ -4,10 +4,12 @@ import EmailToken from '#models/email_token'
 import Household from '#models/household'
 import HouseholdMember from '#models/household_member'
 import Invitation from '#models/invitation'
+import Notification from '#models/notification'
 import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
+import emitter from '@adonisjs/core/services/emitter'
 import limiter from '@adonisjs/limiter/services/main'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { cancelInvitation, INVITES_PER_INVITER_AND_EMAIL, statusOf } from '#services/invitations'
@@ -42,7 +44,7 @@ function takenBack(group: Group) {
     forgetMails()
     return limiter.clear(['memory'])
   })
-  group.each.teardown(() => invitationsSettled())
+  group.each.setup(() => () => invitationsSettled())
 }
 
 function assertRedirect(assert: Assert, response: Response, to: string) {
@@ -235,9 +237,26 @@ test.group('Whether an invited address has an account', (group) => {
 
     const client = db.connection().getWriteClient()
     let queries: string[] = []
-    const keep = ({ sql }: { sql: string }) => queries.push(sql)
+    /** Whether the inviter still waits. What comes later may differ. */
+    let waiting = false
+    const keep = ({ sql }: { sql: string }) => {
+      if (waiting) queries.push(sql.replace(/trx\d+/, 'trx'))
+    }
     client.on('query', keep)
     cleanup(() => void client.removeListener('query', keep))
+    cleanup(emitter.on('http:request_completed', () => void (waiting = false)))
+    const told: string[] = []
+    /** What a request asks the database until its answer is out */
+    const during = async (request: () => Promise<Response>) => {
+      queries = []
+      waiting = true
+      const response = await request()
+      await invitationsSettled()
+      assert.isFalse(waiting)
+      const headers = Object.fromEntries(response.headers)
+      for (const name of ['date', 'x-request-id', 'set-cookie']) delete headers[name]
+      return { status: response.status, headers, queries }
+    }
 
     const answers = []
     for (const address of [
@@ -249,23 +268,24 @@ test.group('Whether an invited address has an account', (group) => {
       const { household, owner } = await createOtherHousehold('Family')
       const visit = await signedIn(owner)
       await inertiaPage(visit, PAGE)
-      queries = []
-      const response = await visit('/invitations', { email: address }, 'POST', PAGE)
-      await invitationsSettled()
-      const done = queries.map((sql) => sql.replace(/trx\d+/, 'trx'))
-      const headers = Object.fromEntries(response.headers)
-      for (const name of ['date', 'x-request-id', 'set-cookie']) delete headers[name]
+      const invited = await during(() => visit('/invitations', { email: address }, 'POST', PAGE))
       const { props, flash } = await inertiaPage(visit, PAGE)
       const [invitation] = props.invitations as Record<string, unknown>[]
       const row = await Invitation.findByOrFail('householdId', household.id)
       assert.lengthOf(await invitationMails(address), 1)
       const [mail] = await invitationMails(address)
+      if (await Notification.findBy('invitationId', row.id)) told.push(address)
+      const again = await during(() => visit(`/invitations/${row.id}/resend`, {}, 'POST', PAGE))
+      const { flash: secondFlash } = await inertiaPage(visit, PAGE)
+      const cancelled = await during(() => visit(`/invitations/${row.id}/cancel`, {}, 'POST', PAGE))
 
       answers.push(
         JSON.parse(
           JSON.stringify({
-            status: response.status,
-            headers,
+            invited,
+            again,
+            cancelled,
+            secondFlash,
             errors: props.errors,
             flash,
             invitation: { ...invitation, id: 0, expiresAt: '' },
@@ -273,14 +293,18 @@ test.group('Whether an invited address has an account', (group) => {
             mail: String(mail.text)
               .replace(/token=\S+/, '')
               .replace(owner.email, ''),
-            queries: done,
           }).replaceAll(address, '#address')
         )
       )
     }
 
     assert.equal(answers[0].flash.success, 'Invited #address')
-    assert.isAbove(answers[0].queries.length, 5)
+    for (const { queries: asked } of [answers[0].invited, answers[0].again]) {
+      assert.isAbove(asked.length, 5)
+      assert.notMatch(asked.join('\n'), /notifications"/)
+    }
+    // Only these have a confirmed account, which got its notification later
+    assert.deepEqual(told, ['member@example.com', 'alone1@example.com'])
     for (const other of answers.slice(1)) assert.deepEqual(other, answers[0])
   })
 

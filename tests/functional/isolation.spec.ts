@@ -98,8 +98,13 @@ const CASES: Record<string, Case | Case[]> = {
     { path: { id: id('limitAlert') }, silent: goes },
     { path: { id: id('costAlert') }, silent: goes },
     { path: { id: id('cardAlert') }, silent: goes },
+    { path: { id: id('invitedAlert') }, silent: goes },
+    { path: { id: id('answerAlert') }, silent: goes },
   ],
-  'POST /notifications/:id/read': { path: { id: id('limitAlert') } },
+  'POST /notifications/:id/read': [
+    { path: { id: id('limitAlert') } },
+    { path: { id: id('invitedAlert') } },
+  ],
   'GET /push/key': {},
   // An endpoint is a secret of the browser that has it, so whoever sends it is
   // that browser, and takes it over from the person who used it before
@@ -362,9 +367,9 @@ for (const { title, inBoth } of SETTINGS) {
         return [props.unreadNotifications, props.currentTarget]
       }
 
-      // Three alerts each, and the targets that "fillHousehold" sets
-      assert.deepEqual(await seenBy(visit), [3, 600])
-      assert.deepEqual(await seenBy(them), [3, 6_000_000_037])
+      // Five alerts each, and the targets that "fillHousehold" sets
+      assert.deepEqual(await seenBy(visit), [5, 600])
+      assert.deepEqual(await seenBy(them), [5, 6_000_000_037])
     })
 
     for (const [name, work] of Object.entries(SERVICES)) {

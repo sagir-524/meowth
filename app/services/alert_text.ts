@@ -1,7 +1,8 @@
 import { formatTaka } from '#services/money'
 
 /**
- * What a notification says: a limit that was reached, or a payment that is due.
+ * What a notification says: a limit that was reached, a payment that is due, or
+ * something about an invitation.
  * The toast, the notification list and web push all use it, on both sides, so
  * keep it free of server imports.
  */
@@ -15,7 +16,8 @@ type Alert = {
   /**
    * The household it is about, for someone who belongs to several. Null for
    * anyone else, so the same alert can differ between two people. Always null
-   * for a card, which belongs to a person.
+   * for a card, which belongs to a person, and for invitations, whose own words
+   * name the household.
    */
   householdName: string | null
 }
@@ -52,8 +54,21 @@ export type ReminderAlert = Alert & {
   madeOn: string
 }
 
+export type InvitationAlert = Alert & {
+  /** Someone invited this person, or answered an invitation of theirs */
+  kind: 'invited' | 'invite_accepted' | 'invite_declined'
+  invitationId: number
+  household: string
+  /** Of the other person. Their address if they gave no name, or have declined. */
+  person: string
+  personEmail: string
+}
+
 /** One notification, as one person gets it. They may see all of it. */
-export type AlertMessage = LimitAlert | ReminderAlert
+export type AlertMessage = LimitAlert | ReminderAlert | InvitationAlert
+
+export const isInvitation = (alert: AlertMessage): alert is InvitationAlert =>
+  alert.kind === 'invited' || alert.kind === 'invite_accepted' || alert.kind === 'invite_declined'
 
 export function alertTitle(alert: AlertMessage): string {
   const title = titleOf(alert)
@@ -64,6 +79,13 @@ function titleOf(alert: AlertMessage): string {
   if (alert.kind === 'limit') {
     const { categoryName, total, limitAmount } = alert
     return total > limitAmount ? `Over the ${categoryName} limit` : `${categoryName} limit reached`
+  }
+  if (isInvitation(alert)) {
+    const household = `"${typed(alert.household) || 'Unnamed'}"`
+    if (alert.kind === 'invited') return `Invitation to ${household}`
+    return alert.kind === 'invite_accepted'
+      ? `${nameOf(alert)} joined ${household}`
+      : `Invitation to ${household} declined`
   }
 
   const { kind, name, dueOn, madeOn } = alert
@@ -77,6 +99,15 @@ function titleOf(alert: AlertMessage): string {
 }
 
 export function alertBody(alert: AlertMessage): string {
+  if (isInvitation(alert)) {
+    const email = shortEmail(alert.personEmail)
+    if (alert.kind === 'invite_accepted') return `${email} accepted your invitation.`
+    if (alert.kind === 'invite_declined') return `${email} does not want to join.`
+
+    const name = nameOf(alert)
+    const from = name === email ? email : `${name} (${email})`
+    return `${from} invites you to share this household.`
+  }
   if (alert.kind !== 'limit') {
     const date = format(alert.dueOn, { day: 'numeric', month: 'long', year: 'numeric' })
     return alert.kind === 'card_due'
@@ -92,6 +123,44 @@ export function alertBody(alert: AlertMessage): string {
     `${taka(total)} of ${taka(limitAmount)} spent in ${name}${over}. ` +
     `${creatorName} added ${taka(amount)} for ${expenseCategoryName}.`
   )
+}
+
+/** Of a name that someone else chose */
+const NAME_LENGTH = 40
+const EMAIL_LENGTH = 60
+
+const nameOf = ({ person, personEmail }: InvitationAlert) =>
+  person === personEmail ? shortEmail(personEmail) : typed(person) || shortEmail(personEmail)
+
+/**
+ * A name in words that reach someone who may not know whose it is, also on a locked
+ * phone. So it cannot fill the screen, start a new line, turn the direction of the
+ * text around it, or close the quotes that show where it ends.
+ */
+function typed(name: string) {
+  const letters = [...onOneLine(name).replaceAll('"', "'")]
+
+  return letters.length > NAME_LENGTH
+    ? `${letters
+        .slice(0, NAME_LENGTH - 1)
+        .join('')
+        .trimEnd()}…`
+    : letters.join('')
+}
+
+/** Without what cannot be seen, but for the joiners that Bangla and emoji need */
+function onOneLine(text: string) {
+  return text
+    .replace(/(?![\s\u200c\u200d])\p{C}/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Shortened in the middle, as the end says where it is from */
+function shortEmail(email: string) {
+  const plain = onOneLine(email)
+
+  return plain.length > EMAIL_LENGTH ? `${plain.slice(0, 19)}…${plain.slice(-40)}` : plain
 }
 
 /** A plain date is midnight UTC, wherever this runs */

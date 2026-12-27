@@ -38,7 +38,7 @@ export async function saveAlert(
 /**
  * Where alerts leave for the devices of the people they were saved for.
  *
- * Called once per checked expense or run of reminders, right after "saveAlert"
+ * Called once per checked expense, run of reminders, invitation or answer, right after "saveAlert"
  * is committed, in the worker or the web server. It never throws, and is not
  * called again if it fails or the process stops halfway: trying again would not
  * help, as the alerts are saved. People still find them in the app, and the worker's sweep

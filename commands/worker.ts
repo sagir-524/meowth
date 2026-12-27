@@ -32,6 +32,7 @@ export default class Worker extends QueueWork {
     // Imported here because models and services need the booted app
     const { sweepLimitChecks } = await import('#services/limit_checks')
     const { runReminders } = await import('#services/reminders')
+    const { sweepInvitations } = await import('#services/invitation_alerts')
     const { sweepPushes } = await import('#services/push_delivery')
     const { pushKeys } = await import('#services/push_keys')
     const logger = await this.app.container.make('logger')
@@ -48,6 +49,11 @@ export default class Worker extends QueueWork {
         if (!signal.aborted) await runReminders(new Date(), signal)
       } catch (error) {
         logger.error({ err: error }, "Could not make today's reminders. Trying again in a minute")
+      }
+      try {
+        await sweepInvitations(signal)
+      } catch (error) {
+        logger.error({ err: error }, 'Could not look for invitations that nobody was told of')
       }
       try {
         await sweepPushes()

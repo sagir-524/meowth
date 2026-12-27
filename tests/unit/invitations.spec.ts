@@ -84,7 +84,7 @@ const startAfresh = () => {
 test.group('Inviting', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
   group.each.setup(() => startAfresh())
-  group.each.teardown(() => invitationsSettled())
+  group.each.setup(() => () => invitationsSettled())
 
   test('stores a hash, who invited, and when it ends', async ({ assert }) => {
     const { household, owner } = await createOtherHousehold()
@@ -378,7 +378,7 @@ test.group('Invitation limits', (group) => {
 test.group('The mail of an invitation', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
   group.each.setup(() => startAfresh())
-  group.each.teardown(() => invitationsSettled())
+  group.each.setup(() => () => invitationsSettled())
 
   const linksIn = (part: string) => part.match(/(https?:\/\/|www\.)[^\s"<]+/gi) ?? []
 
@@ -439,7 +439,7 @@ test.group('The mail of an invitation', (group) => {
 test.group('Answering an invitation', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
   group.each.setup(() => startAfresh())
-  group.each.teardown(() => invitationsSettled())
+  group.each.setup(() => () => invitationsSettled())
 
   test('accepts, opens the household and gives a first cash account', async ({ assert }) => {
     const { household } = await createOtherHousehold()
@@ -590,7 +590,7 @@ test.group('Answering an invitation', (group) => {
 /** These commit, as two transactions at once need two connections */
 test.group('Invitations, two at once', (group) => {
   group.each.setup(() => startAfresh())
-  group.each.teardown(() => invitationsSettled())
+  group.each.setup(() => () => invitationsSettled())
 
   /** An invited person, and everyone to remove afterwards */
   async function setUp(cleanup: (undo: () => Promise<void>) => void) {
