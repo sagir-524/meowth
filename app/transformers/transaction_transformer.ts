@@ -6,12 +6,12 @@ const account = (item: Account | null) =>
   item && { id: item.id, name: item.name, type: item.type, archived: item.archivedAt !== null }
 
 /**
- * Needs both accounts, the category with its parent, the creator and the
- * attachments loaded
+ * Needs both accounts, the category with its parent, the creator, the loan and
+ * the attachments loaded
  */
 export default class TransactionTransformer extends BaseTransformer<Transaction> {
   toObject() {
-    const { id, type, amount, date, note, fromAccount, toAccount, category, creator } =
+    const { id, type, amount, date, note, fromAccount, toAccount, category, creator, loan } =
       this.resource
     const attachments = this.resource.attachments.map((file) => ({
       id: file.id,
@@ -40,6 +40,14 @@ export default class TransactionTransformer extends BaseTransformer<Transaction>
           }
         : null,
       createdBy: creator.fullName || creator.email,
+      loan: loan
+        ? {
+            id: loan.id,
+            person: loan.person,
+            direction: loan.direction,
+            part: this.resource.loanPart!,
+          }
+        : null,
     }
   }
 }

@@ -1,4 +1,5 @@
 import User from '#models/user'
+import Loan from '#models/loan'
 import Account from '#models/account'
 import Category from '#models/category'
 import Attachment from '#models/attachment'
@@ -18,6 +19,9 @@ export default class Transaction extends TransactionSchema {
 
   @belongsTo(() => Category)
   declare category: BelongsTo<typeof Category>
+
+  @belongsTo(() => Loan)
+  declare loan: BelongsTo<typeof Loan>
 
   @belongsTo(() => User, { foreignKey: 'createdBy' })
   declare creator: BelongsTo<typeof User>

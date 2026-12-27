@@ -155,8 +155,8 @@ const pageLink = 'h-11 md:h-9'
         </Card>
       </dl>
       <p class="text-muted-foreground -my-3 text-sm" role="status">
-        {{ pagination.total }} {{ pagination.total === 1 ? 'entry' : 'entries' }}. Transfers are not
-        income or expense.
+        {{ pagination.total }} {{ pagination.total === 1 ? 'entry' : 'entries' }}. Transfers and
+        loans are not income or expense.
       </p>
 
       <EntryDays :entries="entries" />

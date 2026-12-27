@@ -1,9 +1,12 @@
 <script setup lang="ts">
-/** One entry of the list. Tapping it opens it for changes. */
+/** One entry of the list. Tapping it opens it for changes, or its loan. */
 import { computed } from 'vue'
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, HandCoins, Paperclip } from '@lucide/vue'
+import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
+import { urlFor } from '~/client'
 import { archivedLabel, categoryLabel } from '~/lib/entries'
+import { loanEntryTitle } from '~/lib/loans'
 import { taka } from '~/lib/money'
 
 const props = defineProps<{ entry: Data.Transaction }>()
@@ -26,7 +29,8 @@ const name = (account: Data.Transaction['fromAccount']) =>
   account ? archivedLabel(account.name, account.archived) : ''
 
 const title = computed(() => {
-  const { category, fromAccount, toAccount } = props.entry
+  const { category, fromAccount, toAccount, loan } = props.entry
+  if (loan) return loanEntryTitle(loan)
   if (category) return archivedLabel(categoryLabel(category), category.archived)
   if (fromAccount && toAccount) return `${name(fromAccount)} → ${name(toAccount)}`
   return kind.value.label
@@ -42,10 +46,12 @@ const details = computed(() => {
 <template>
   <li>
     <component
-      :is="entry.type === 'loan' ? 'div' : 'button'"
-      :type="entry.type === 'loan' ? undefined : 'button'"
+      :is="entry.loan ? Link : 'button'"
+      v-bind="
+        entry.loan ? { href: urlFor('loans.show', { id: entry.loan.id }) } : { type: 'button' }
+      "
       class="hover:bg-accent/50 focus-visible:ring-ring flex min-h-14 w-full items-start gap-3 px-3 py-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-inset sm:px-4"
-      @click="entry.type !== 'loan' && $emit('edit')"
+      @click="!entry.loan && $emit('edit')"
     >
       <span class="bg-muted flex size-8 shrink-0 items-center justify-center rounded-full">
         <component :is="kind.icon" class="size-4" aria-hidden="true" />

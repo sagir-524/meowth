@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   CalendarClock,
   ChartColumn,
+  HandCoins,
   House,
   PiggyBank,
   Tags,
@@ -28,6 +29,7 @@ export const navItems: NavItem[] = [
   { route: 'budgets.index', label: 'Budgets', icon: PiggyBank },
   { route: 'accounts.index', label: 'Accounts', icon: Wallet },
   { route: 'scheduled.index', label: 'Scheduled', icon: CalendarClock },
+  { route: 'loans.index', label: 'Loans', icon: HandCoins },
   { route: 'reports.index', label: 'Reports', icon: ChartColumn },
   { route: 'categories.index', label: 'Categories', icon: Tags },
 ]

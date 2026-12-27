@@ -52,6 +52,16 @@ export interface ApiDefinition {
     destroy: typeof routes['scheduled.destroy']
     pay: typeof routes['scheduled.pay']
   }
+  loans: {
+    index: typeof routes['loans.index']
+    store: typeof routes['loans.store']
+    show: typeof routes['loans.show']
+    update: typeof routes['loans.update']
+    destroy: typeof routes['loans.destroy']
+    storeRepayment: typeof routes['loans.store_repayment']
+    updateRepayment: typeof routes['loans.update_repayment']
+    destroyRepayment: typeof routes['loans.destroy_repayment']
+  }
   budgets: {
     index: typeof routes['budgets.index']
     updateLimit: typeof routes['budgets.update_limit']

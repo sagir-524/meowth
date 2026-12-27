@@ -450,6 +450,110 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/scheduled_controller').default['pay']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'loans.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/loans'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['index']>>>
+    }
+  }
+  'loans.store': {
+    methods: ["POST"]
+    pattern: '/loans'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['store']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['store']>>>
+    }
+  }
+  'loans.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/loans/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['show']>>>
+    }
+  }
+  'loans.update': {
+    methods: ["PUT"]
+    pattern: '/loans/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['update']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['update']>>>
+    }
+  }
+  'loans.destroy': {
+    methods: ["DELETE"]
+    pattern: '/loans/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['destroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['destroy']>>>
+    }
+  }
+  'loans.store_repayment': {
+    methods: ["POST"]
+    pattern: '/loans/:id/repayments'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['storeRepayment']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['storeRepayment']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['storeRepayment']>>>
+    }
+  }
+  'loans.update_repayment': {
+    methods: ["PUT"]
+    pattern: '/loans/:id/repayments/:entryId'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { id: ParamValue; entryId: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['updateRepayment']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['updateRepayment']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['updateRepayment']>>>
+    }
+  }
+  'loans.destroy_repayment': {
+    methods: ["DELETE"]
+    pattern: '/loans/:id/repayments/:entryId'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { id: ParamValue; entryId: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['destroyRepayment']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['destroyRepayment']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['destroyRepayment']>>>
+    }
+  }
   'budgets.index': {
     methods: ["GET","HEAD"]
     pattern: '/budgets'

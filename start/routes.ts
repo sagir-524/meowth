@@ -88,6 +88,28 @@ router
       .post('scheduled/:id/pay', [controllers.Scheduled, 'pay'])
       .where('id', router.matchers.number())
 
+    router.get('loans', [controllers.Loans, 'index'])
+    router.post('loans', [controllers.Loans, 'store']).use(middleware.entryUploads())
+    router.get('loans/:id', [controllers.Loans, 'show']).where('id', router.matchers.number())
+    router
+      .put('loans/:id', [controllers.Loans, 'update'])
+      .where('id', router.matchers.number())
+      .use(middleware.entryUploads())
+    router.delete('loans/:id', [controllers.Loans, 'destroy']).where('id', router.matchers.number())
+    router
+      .post('loans/:id/repayments', [controllers.Loans, 'storeRepayment'])
+      .where('id', router.matchers.number())
+      .use(middleware.entryUploads())
+    router
+      .put('loans/:id/repayments/:entryId', [controllers.Loans, 'updateRepayment'])
+      .where('id', router.matchers.number())
+      .where('entryId', router.matchers.number())
+      .use(middleware.entryUploads())
+    router
+      .delete('loans/:id/repayments/:entryId', [controllers.Loans, 'destroyRepayment'])
+      .where('id', router.matchers.number())
+      .where('entryId', router.matchers.number())
+
     router.get('budgets', [controllers.Budgets, 'index'])
     router
       .put('budgets/categories/:id/limit', [controllers.Budgets, 'updateLimit'])

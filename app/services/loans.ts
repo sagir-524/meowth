@@ -335,6 +335,11 @@ export async function findLoan(id: number): Promise<LoanDetails | null> {
   return { ...toSummary(loan), entries }
 }
 
+/** What a repayment may be changed to: what is owed, with its own amount back */
+export function repaymentRoom({ outstanding }: LoanSummary, repayment: Transaction) {
+  return outstanding + repayment.amount
+}
+
 export async function loanTotals(options: ReadOptions = {}): Promise<LoanTotals> {
   const client = options.client ?? db.connection()
   const rows: { direction: LoanDirection; outstanding: number }[] = await client

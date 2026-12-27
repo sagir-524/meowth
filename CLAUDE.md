@@ -196,6 +196,9 @@ An expense that reaches a limit goes through these steps:
 - Outstanding (amount minus repayments) and settled are computed, never stored. Screens take them, and the totals, from `listLoans`, `findLoan` and `loanTotals`.
 - Lock order: entry, loan `for update`, accounts by id. Read the repayment sum only after locking the loan.
 - With files, pass `addRepayment` or `updateRepayment` to `saveWithAttachments`; for the opening entry, return `(await createLoan(...)).opening!` (or `updateLoan`) from the write. `deleteRepayment` returns the entry with attachments, `deleteLoan` returns `storagePaths`; pass them to `removeFiles` after the commit.
+- `/loans` and `/loans/:id` (`loans_controller.ts`) hold the loan and repayment forms (`components/loans/`). A loan from before the app has no entry, so its form refuses files.
+- The screens say "Owed to us" and "We owe". The most a repayment can be changed to is `repaymentRoom`.
+- Entries carry `loan` (preloaded by `entriesQuery`); `entry_row.vue` words them with `loanEntryTitle` (`inertia/lib/loans.ts`) and links to the loan instead of opening the entry form.
 
 ## Dashboard and reports
 

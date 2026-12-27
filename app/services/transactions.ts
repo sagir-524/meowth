@@ -83,6 +83,7 @@ export function entriesQuery() {
     .preload('toAccount')
     .preload('category', (category) => category.preload('parent'))
     .preload('creator')
+    .preload('loan')
     .preload('attachments', (attachments) => attachments.orderBy('id'))
     .orderBy('date', 'desc')
     .orderBy('id', 'desc')
