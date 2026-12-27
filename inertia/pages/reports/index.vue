@@ -12,7 +12,10 @@ import CategoryTable from '~/components/reports/category_table.vue'
 import ChangeNote from '~/components/reports/change_note.vue'
 import HiddenNote from '~/components/reports/hidden_note.vue'
 import MonthsChart from '~/components/reports/months_chart.vue'
+import WhoPaidChart from '~/components/reports/who_paid_chart.vue'
+import WhoPaidTable from '~/components/reports/who_paid_table.vue'
 import { Card, CardContent } from '~/components/ui/card'
+import { useMemberName, type Contributions } from '~/lib/contributions'
 
 defineOptions({ layout: AppLayout })
 
@@ -32,6 +35,7 @@ const props = defineProps<{
     categories: (Category & { direct: Change; subcategories: Category[] })[]
   }
   hasHiddenAccounts: boolean
+  contributions: Contributions
 }>()
 
 function href(month = props.month, kind: Kind = props.comparison.kind) {
@@ -64,6 +68,18 @@ const bars = computed(() =>
       current,
       previous,
     }))
+)
+
+const memberName = useMemberName()
+/** One member has nobody to compare with, so the section is left out */
+const showWhoPaid = computed(() => props.contributions.members.length > 1)
+const whoPaidBars = computed(() =>
+  props.contributions.members.map((member) => ({
+    name: memberName(member.person),
+    household: member.household,
+    personal: member.personal,
+    total: member.total,
+  }))
 )
 </script>
 
@@ -146,6 +162,41 @@ const bars = computed(() =>
             <CategoryTable
               :comparison="comparison"
               :caption="`${noun} by category in ${monthName(month)} and the month before`"
+            />
+          </template>
+        </CardContent>
+      </Card>
+    </section>
+
+    <section v-if="showWhoPaid" id="who-paid" aria-labelledby="who-paid-heading">
+      <h2 id="who-paid-heading" class="mb-2 font-semibold">Who paid in {{ monthName(month) }}</h2>
+      <Card class="py-4">
+        <CardContent class="grid grid-cols-1 gap-4 px-3 sm:px-4">
+          <p class="text-muted-foreground text-sm">
+            A cost counts for the owner of the account that paid it, whoever entered it. Spent on
+            them is personal costs that were for that person, whoever paid.
+          </p>
+          <p v-if="contributions.totals.total === 0" class="text-muted-foreground text-sm">
+            Nothing was spent in {{ monthName(month) }}.
+          </p>
+          <template v-else>
+            <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              <span class="flex items-center gap-1.5">
+                <span class="bg-chart-expense size-3 rounded-sm" />
+                Household costs
+              </span>
+              <span class="flex items-center gap-1.5">
+                <span class="bg-chart-personal size-3 rounded-sm" />
+                Personal costs
+              </span>
+            </div>
+            <WhoPaidChart
+              :members="whoPaidBars"
+              :label="`Bar chart of who paid in ${monthName(month)}, household and personal costs. The figures are in the table below.`"
+            />
+            <WhoPaidTable
+              :contributions="contributions"
+              :caption="`Who paid in ${monthName(month)}`"
             />
           </template>
         </CardContent>

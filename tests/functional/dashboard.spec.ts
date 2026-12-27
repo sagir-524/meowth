@@ -4,7 +4,7 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import { currentMonth, today } from '#services/dates'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createAccount, createCategory } from '#tests/helpers/ledger'
-import { signedIn, twoMonths } from '#tests/helpers/reports'
+import { signedIn, threePeople, twoMonths } from '#tests/helpers/reports'
 
 type Dashboard = {
   accounts: { name: string; balance: number; card: { owed: number; available: number } | null }[]
@@ -13,6 +13,11 @@ type Dashboard = {
   summary: { month: string; income: number; expense: number; net: number }
   topCategories: { categoryId: number; name: string; total: number }[]
   entries: { id: number; type: string; amount: number; date: string }[]
+  contributions: {
+    month: string
+    members: { person: { id: number; name: string }; total: number }[]
+    totals: { total: number }
+  }
 }
 
 async function dashboard(visit: Browser) {
@@ -127,5 +132,37 @@ test.group('Dashboard', (group) => {
     const { data } = await dashboard(visit)
     assert.equal(data.summary.expense, 1_851_000)
     assert.equal(data.safe.money, 23_249_000)
+  })
+
+  test('shows who paid with the same figures as the reports page', async ({ assert }) => {
+    const { visit, ann, ben, cem, month } = await threePeople()
+
+    const { data } = await dashboard(visit)
+    const report = await inertiaPage(visit, '/reports')
+    const reports = report.props as unknown as { contributions: Dashboard['contributions'] }
+
+    assert.deepEqual(data.contributions, reports.contributions)
+    assert.equal(data.contributions.month, month)
+    assert.deepEqual(
+      data.contributions.members.map((item) => [item.person.id, item.total]),
+      // In the order of the service: by name
+      [
+        [ben.id, 35_000],
+        [cem.id, 0],
+        [ann.id, 120_000],
+      ]
+    )
+    assert.equal(data.contributions.totals.total, data.summary.expense)
+  })
+
+  test('has one member in a household of one', async ({ assert }) => {
+    const { visit, person } = await signedIn()
+
+    const { data } = await dashboard(visit)
+
+    assert.deepEqual(
+      data.contributions.members.map((item) => item.person.id),
+      [person.id]
+    )
   })
 })

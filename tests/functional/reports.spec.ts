@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { currentMonth, nextMonth, previousMonth } from '#services/dates'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
-import { twoMonths } from '#tests/helpers/reports'
+import { signedIn, signInAs, threePeople, twoMonths } from '#tests/helpers/reports'
 
 type Change = { current: number; previous: number; change: number }
 type Category = Change & { categoryId: number; name: string }
@@ -15,6 +15,14 @@ type Report = {
     kind: string
     categories: (Category & { direct: Change; subcategories: Category[] })[]
   }
+  contributions: Contributions
+}
+
+type Sums = { household: number; personal: number; total: number; spentOnThem: number }
+type Contributions = {
+  month: string
+  members: ({ person: { id: number; name: string } } & Sums)[]
+  totals: Sums
 }
 
 async function report(visit: Browser, query = '') {
@@ -140,4 +148,110 @@ test.group('Reports', (group) => {
         }
       }
     })
+
+  test('shows who paid, with the same figures for everyone in the household', async ({
+    assert,
+  }) => {
+    const { visit, ann, ben, cem, month } = await threePeople()
+
+    const { data } = await report(visit)
+
+    // By name: Ben, Cem, then Ledger (the name given to the signed-in person by default)
+    assert.deepEqual(data.contributions.members, [
+      {
+        person: { id: ben.id, name: 'Ben' },
+        household: 30_000,
+        personal: 5_000,
+        total: 35_000,
+        spentOnThem: 20_000,
+      },
+      {
+        person: { id: cem.id, name: 'Cem' },
+        household: 0,
+        personal: 0,
+        total: 0,
+        spentOnThem: 5_000,
+      },
+      {
+        person: { id: ann.id, name: 'Ledger' },
+        household: 100_000,
+        personal: 20_000,
+        total: 120_000,
+        spentOnThem: 0,
+      },
+    ])
+    assert.deepEqual(data.contributions.totals, {
+      household: 130_000,
+      personal: 25_000,
+      total: 155_000,
+      spentOnThem: 25_000,
+    })
+    assert.equal(data.contributions.month, month)
+    // The same as the spending of the page, and none of the other household's 770
+    assert.equal(data.contributions.totals.total, data.totals.expense.current)
+
+    for (const person of [ben, cem]) {
+      const other = await report(await signInAs(person))
+      assert.deepEqual(other.data.contributions, data.contributions)
+    }
+  })
+
+  test('shows who paid in the month from the address', async ({ assert }) => {
+    const { visit, ann, before } = await threePeople()
+
+    const { data } = await report(visit, `?month=${before}`)
+
+    assert.equal(data.contributions.month, before)
+    assert.deepEqual(data.contributions.totals, {
+      household: 40_000,
+      personal: 0,
+      total: 40_000,
+      spentOnThem: 0,
+    })
+    assert.deepEqual(
+      data.contributions.members.find((item) => item.person.id === ann.id),
+      {
+        person: { id: ann.id, name: 'Ledger' },
+        household: 40_000,
+        personal: 0,
+        total: 40_000,
+        spentOnThem: 0,
+      }
+    )
+    assert.equal(data.contributions.members.length, 3)
+    assert.equal(data.contributions.totals.total, data.totals.expense.current)
+  })
+
+  test('has one member, and their own figures, in a household of one', async ({ assert }) => {
+    const { visit, person } = await signedIn()
+
+    const { data } = await report(visit)
+
+    assert.lengthOf(data.contributions.members, 1)
+    assert.equal(data.contributions.members[0].person.id, person.id)
+    assert.deepEqual(data.contributions.totals, {
+      household: 0,
+      personal: 0,
+      total: 0,
+      spentOnThem: 0,
+    })
+  })
+
+  test('opens the costs that were for a member with the same total', async ({ assert }) => {
+    const { visit, ben, cem, month } = await threePeople()
+
+    const { data } = await report(visit)
+
+    for (const member of data.contributions.members.filter((item) => item.spentOnThem > 0)) {
+      const list = await inertiaPage(visit, `/transactions?for=${member.person.id}&month=${month}`)
+      const totals = list.props.totals as { expense: number }
+      assert.equal(totals.expense, member.spentOnThem, member.person.name)
+    }
+    assert.deepEqual(
+      data.contributions.members
+        .filter((item) => item.spentOnThem > 0)
+        .map((item) => item.person.id),
+      [ben.id, cem.id]
+    )
+  })
 })

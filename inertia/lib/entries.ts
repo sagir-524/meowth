@@ -20,6 +20,11 @@ export function categoryEntriesHref(categoryId: number, month: string) {
   return `${urlFor('transactions.index')}?category=${categoryId}&month=${month}`
 }
 
+/** The expenses that were personal costs for one person, in a month */
+export function personalForHref(personId: number, month: string) {
+  return `${urlFor('transactions.index')}?for=${personId}&month=${month}`
+}
+
 type CategoryName = { name: string; parentName?: string | null }
 
 /** "Food → Groceries" for a subcategory */

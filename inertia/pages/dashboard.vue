@@ -17,6 +17,7 @@ import SafeToSpend from '~/components/dashboard/safe_to_spend.vue'
 import UpcomingList from '~/components/scheduled/upcoming_list.vue'
 import type { UpcomingRow } from '~/lib/scheduled'
 import EntryDays from '~/components/transactions/entry_days.vue'
+import { useMemberName, type Contributions } from '~/lib/contributions'
 import { Button } from '~/components/ui/button'
 import { Card, CardContent } from '~/components/ui/card'
 
@@ -35,6 +36,7 @@ const props = defineProps<{
   comingMore: number
   today: string
   summary: { month: string; income: number; expense: number; net: number }
+  contributions: Contributions
   hasHiddenAccounts: boolean
   topCategories: { categoryId: number; name: string; archived: boolean; total: number }[]
   entries: Data.Transaction[]
@@ -55,6 +57,14 @@ const nothingThisMonth = computed(() => !props.summary.income && !props.summary.
 
 /** For the length of the bars only: the first category is the largest */
 const share = (total: number) => `${(total / props.topCategories[0].total) * 100}%`
+
+/** Who paid, but only with someone to compare with and something spent */
+const memberName = useMemberName()
+const whoPaid = computed(() =>
+  props.contributions.members.length > 1 && props.contributions.totals.total > 0
+    ? props.contributions.members
+    : []
+)
 
 const textLink = 'h-11 md:h-9'
 </script>
@@ -156,6 +166,25 @@ const textLink = 'h-11 md:h-9'
                 </li>
               </ul>
             </template>
+          </CardContent>
+          <CardContent v-if="whoPaid.length" class="border-t px-4 pt-4">
+            <h3 class="text-muted-foreground mb-1 text-sm font-semibold">Who paid</h3>
+            <ul>
+              <li
+                v-for="member in whoPaid"
+                :key="member.person.id"
+                class="flex flex-wrap items-baseline justify-between gap-x-3 py-1 text-sm"
+              >
+                <span class="min-w-0 wrap-anywhere">{{ memberName(member.person) }}</span>
+                <Money :paisa="member.total" class="ml-auto font-medium" />
+              </li>
+            </ul>
+            <Link
+              :href="`${urlFor('reports.index')}#who-paid`"
+              class="focus-visible:ring-ring mt-1 inline-flex min-h-11 items-center rounded-md text-sm underline underline-offset-4 outline-none focus-visible:ring-[3px] md:min-h-9"
+            >
+              See who paid in reports
+            </Link>
           </CardContent>
         </Card>
       </section>

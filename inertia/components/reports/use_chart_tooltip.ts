@@ -8,11 +8,15 @@ import { shallowRef, watch, type Ref } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { GroupedBar } from '@unovis/ts'
 
+type Selectors = { barGroup: string }
+
 export function useChartTooltip<Datum>(
   chart: Ref<HTMLElement | null>,
   /** "x" for columns, "y" for horizontal bars */
   axis: 'x' | 'y',
-  data: () => unknown
+  data: () => unknown,
+  /** The class of each bar group, which differs by chart type */
+  selectors: Selectors = GroupedBar.selectors
 ) {
   const tip = shallowRef<{ datum: Datum; x: number; y: number; flip: boolean }>()
 
@@ -22,7 +26,7 @@ export function useChartTooltip<Datum>(
 
     const pointer = axis === 'x' ? event.clientX : event.clientY
     let nearest: { datum: Datum; distance: number } | undefined
-    for (const group of root.querySelectorAll(`.${GroupedBar.selectors.barGroup}`)) {
+    for (const group of root.querySelectorAll(`.${selectors.barGroup}`)) {
       const box = group.getBoundingClientRect()
       const middle = axis === 'x' ? box.left + box.width / 2 : box.top + box.height / 2
       const distance = Math.abs(pointer - middle)

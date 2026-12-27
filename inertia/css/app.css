@@ -66,6 +66,7 @@
   /* Report series, checked for colour blindness and contrast against the card */
   --chart-income: #257de0;
   --chart-expense: #e8651f;
+  --chart-personal: #7c4fd0;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -103,6 +104,7 @@
   --chart-5: oklch(0.645 0.246 16.439);
   --chart-income: #338ced;
   --chart-expense: #e76624;
+  --chart-personal: #9b78e6;
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.488 0.243 264.376);
@@ -139,6 +141,7 @@
   --color-chart-5: var(--chart-5);
   --color-chart-income: var(--chart-income);
   --color-chart-expense: var(--chart-expense);
+  --color-chart-personal: var(--chart-personal);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);

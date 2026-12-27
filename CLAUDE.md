@@ -291,7 +291,8 @@ An expense that reaches a limit goes through these steps:
 - Figures come from `app/services/reports.ts` (income and expense entries only) and the accounts service. Pages do not add up money; changes between months come from the services too.
 - `/reports` reads `month` and `kind` from the URL with `readReportFilters`, which ignores bad and future months. Its category links open the list with `category` and `month`, and that total must equal the report's figure.
 - Charts are Unovis (`@unovis/vue`) inside the shadcn `ChartContainer`, used only by the reports page so that other pages do not load them. Use `useChartTooltip` and `chart_tooltip.vue` rather than Unovis's tooltip, which closes when a finger is lifted. Give every chart an accessible name and a table with the same figures.
-- Series colours are the tokens `--chart-income` and `--chart-expense` in `inertia/css/app.css`, used as `var(...)` so that charts follow the theme. Do not colour a change as good or bad.
+- Series colours are the tokens `--chart-income`, `--chart-expense` and `--chart-personal` (household and personal costs in "Who paid") in `inertia/css/app.css`, used as `var(...)` so that charts follow the theme. Do not colour a change as good or bad.
+- "Who paid" (`/reports`, after the categories, `who_paid_chart.vue` and `who_paid_table.vue`) and its dashboard block show `contributions` as it is, with no adding up in Vue. Both are left out in a household of one; the dashboard block also when nothing was spent. "Spent on them" opens `/transactions?for=<id>&month=`, but that list only has entries on accounts the viewer may see, so for someone without those rights it can total less than the figure.
 - `compactTaka` (K, L, Cr) is for axis labels only.
 - `entry_days.vue` lists entries under day headings, on the dashboard and the transactions page.
 

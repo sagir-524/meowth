@@ -1,6 +1,6 @@
 import { hasHiddenAccounts } from '#services/account_access'
 import { currentMonth } from '#services/dates'
-import { compareMonths, compareTotals, monthSeries } from '#services/reports'
+import { compareMonths, compareTotals, contributions, monthSeries } from '#services/reports'
 import { readReportFilters } from '#validators/report'
 import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -25,6 +25,7 @@ export default class ReportsController {
       totals: compareTotals(current, previous),
       comparison,
       hasHiddenAccounts: await hasHiddenAccounts(member),
+      contributions: await contributions(member, month),
     })
   }
 }

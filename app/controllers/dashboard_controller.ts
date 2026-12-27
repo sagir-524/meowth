@@ -2,7 +2,7 @@ import AccountTransformer from '#transformers/account_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
 import { changeableEntries, hasHiddenAccounts } from '#services/account_access'
 import { accountOverview } from '#services/accounts'
-import { categoryTotals, monthTotals } from '#services/reports'
+import { categoryTotals, contributions, monthTotals } from '#services/reports'
 import { recentEntries } from '#services/transactions'
 import { safeToSpend } from '#services/safe_to_spend'
 import { currentMonth, today } from '#services/dates'
@@ -38,6 +38,7 @@ export default class DashboardController {
       comingMore: Math.max(0, coming.length - COMING_ROWS),
       today: today(now),
       summary,
+      contributions: await contributions(member, month),
       /** Archived ones too: income and net leave out what is on them */
       hasHiddenAccounts: await hasHiddenAccounts(member),
       topCategories: spending.categories

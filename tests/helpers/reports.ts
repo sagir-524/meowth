@@ -9,7 +9,8 @@ import {
   loanColumns,
   insertEntry,
 } from '#tests/helpers/ledger'
-import { memberFor } from '#tests/helpers/households'
+import { createOtherHousehold, defaultHousehold, memberFor } from '#tests/helpers/households'
+import type User from '#models/user'
 
 export async function signedIn() {
   const person = await createPerson()
@@ -72,4 +73,78 @@ export async function twoMonths() {
   })
 
   return { visit, person, month, before, bank, cash, card, food, groceries, rent, salary, spend }
+}
+
+/** Opens the app as this person, in a browser of their own */
+export async function signInAs(person: User) {
+  const visit = browser()
+  await visit('/login')
+  await visit('/login', { email: person.email, password: 'password' })
+
+  return visit
+}
+
+/**
+ * Three people in one household, with another household next to it. Spent this
+ * month in the household, in paisa, with who paid it:
+ *
+ * - Ann paid 1,000 for the household and 200 for Ben
+ * - Ben paid 300 for the household and 50 for Cem
+ * - Cem paid nothing
+ *
+ * So household costs are 1,300 and personal costs 250, 1,550 in all, and 250 was spent
+ * on them. Last month Ann paid 400 for the household. The other household paid 770,
+ * which must not show. Ann is signed in.
+ */
+export async function threePeople() {
+  const { visit, person: ann } = await signedIn()
+  const household = await defaultHousehold()
+  const ben = await createPerson({ household, fullName: 'Ben' })
+  const cem = await createPerson({ household, fullName: 'Cem' })
+  const annBank = await createAccount({ name: 'Bank', userId: ann.id, openingBalance: 10_000_000 })
+  const benBank = await createAccount({ name: 'Ben bank', userId: ben.id, openingBalance: 500_000 })
+  const food = await createCategory({ name: 'Food' })
+
+  const month = currentMonth()
+  const before = previousMonth(month)
+  const spend = (by: User, from: number, amount: number, extra: Partial<EntryInput> = {}) =>
+    createEntry(
+      {
+        type: 'expense',
+        date: today(),
+        note: null,
+        fromAccountId: from,
+        categoryId: food.id,
+        amount,
+        ...extra,
+      } as EntryInput,
+      memberFor(by)
+    )
+
+  await spend(ann, annBank.id, 100_000)
+  await spend(ann, annBank.id, 20_000, { personalForId: ben.id })
+  await spend(ben, benBank.id, 30_000)
+  await spend(ben, benBank.id, 5_000, { personalForId: cem.id })
+  await spend(ann, annBank.id, 40_000, { date: `${before}-15` })
+
+  const { household: elsewhere, owner: club } = await createOtherHousehold('Club')
+  const clubBank = await createAccount({
+    name: 'Club bank',
+    userId: club.id,
+    openingBalance: 9_000_000,
+  })
+  const clubFood = await createCategory({ name: 'Club food', householdId: elsewhere.id })
+  await createEntry(
+    {
+      type: 'expense',
+      date: today(),
+      note: null,
+      fromAccountId: clubBank.id,
+      categoryId: clubFood.id,
+      amount: 77_000,
+    },
+    memberFor(club)
+  )
+
+  return { visit, ann, ben, cem, month, before, food, annBank, benBank }
 }
