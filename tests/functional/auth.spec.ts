@@ -176,6 +176,48 @@ test.group('Login', (group) => {
   })
 })
 
+test.group('A form sent after the session ended', (group) => {
+  let user: User
+
+  group.each.setup(async () => {
+    await limiter.clear(['memory'])
+    user = await User.create({ fullName: 'Expired Test', email, password })
+
+    return async () => {
+      await user.delete()
+      await limiter.clear(['memory'])
+    }
+  })
+
+  for (const method of ['POST', 'PUT', 'DELETE']) {
+    test(`${method} is refused as an error, and works when sent again`, async ({ assert }) => {
+      const visit = await openLogin()
+      await signIn(visit, { remember: 'on' })
+      visit.cookies.delete(SESSION)
+      visit.cookies.delete('XSRF-TOKEN')
+
+      const path = method === 'POST' ? '/transactions' : '/transactions/1'
+      const from = '/transactions?type=expense'
+      const refused = await visit(path, {}, method, from)
+
+      // Back to the same list, filters included
+      assert.include([302, 303], refused.status)
+      assert.isTrue(refused.headers.get('location')?.endsWith(from))
+
+      // Without an entry in "errors" the browser would close the form
+      const page = await inertiaPage(visit, from)
+      assert.property(page.props.errors, 'expired')
+      assert.match(page.flash?.error ?? '', /nothing was saved/)
+
+      // The page brought a new token, so now the request itself is answered
+      const again = await visit(path, {}, method, from)
+      assert.notEqual(again.status, 403)
+      const { props } = await inertiaPage(visit, from)
+      assert.notProperty(props.errors, 'expired')
+    })
+  }
+})
+
 /**
  * Each test appears as its own client address.
  */

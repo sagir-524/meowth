@@ -1,4 +1,5 @@
 import app from '@adonisjs/core/services/app'
+import { errors } from '@adonisjs/shield'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
 import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/http'
 
@@ -30,7 +31,23 @@ export default class HttpExceptionHandler extends ExceptionHandler {
    * response to the client
    */
   async handle(error: unknown, ctx: HttpContext) {
+    if (error instanceof errors.E_BAD_CSRF_TOKEN) return this.askToRetry(ctx)
+
     return super.handle(error, ctx)
+  }
+
+  /**
+   * The session ended while a page was open. The page we go back to brings a
+   * new token, so the same form can be sent again. Shield's own answer leaves
+   * "inputErrorsBag" empty, which Inertia takes for a success: the form would
+   * close and lose what was typed.
+   */
+  private askToRetry({ session, response }: HttpContext) {
+    const message = 'This page was open for too long, so nothing was saved. Please try again.'
+
+    session.flash('error', message)
+    session.flash('inputErrorsBag', { expired: [message] })
+    response.redirect().withQs().back()
   }
 
   /**

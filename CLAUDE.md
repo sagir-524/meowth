@@ -235,6 +235,8 @@ An expense that reaches a limit goes through these steps:
 - On the client, forms and links reference routes by name via `@adonisjs/inertia/vue` (`<Form route="session.store">`, `<Link route=...>`); `inertia/client.ts` exposes the Tuyau client and `urlFor`. Pages pick a layout with `defineOptions({ layout: ... })` from `inertia/layouts/`.
 - SSR is off (`config/inertia.ts`); `inertia/ssr.ts` exists if it's enabled.
 
+**A form sent after its session ended** fails the CSRF check. `app/exceptions/handler.ts` answers with an entry in `inputErrorsBag`, not only a toast: Inertia takes empty `errors` for a success, so the form would close and lose what was typed. Do the same for any other refusal that redirects back to a form.
+
 **Imports.** Server code uses Node subpath aliases from `package.json` (`#models/*`, `#controllers/*`, `#validators/*`, `#start/*`, `#generated/*`, etc.) and imports with `.js` extensions resolved to `.ts`. Frontend code uses `~/` → `inertia/` and `@generated/` → `.adonisjs/client/`.
 
 **Layouts.** `inertia/layouts/app.vue` is the signed-in shell: a sidebar from 1024 px, a narrow rail from 768 px, and on phones a top bar and a fixed bottom bar. `inertia/layouts/auth.vue` is the centred card used by login and the error pages. Pages wrap their content in `inertia/components/page.vue`. `/` only redirects, to the dashboard or the login page.
