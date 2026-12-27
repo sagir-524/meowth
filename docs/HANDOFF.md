@@ -1,13 +1,13 @@
 # Handoff: from finished to live
 
-Input for a planning session. Written on 2026-12-28, for the branch `households`, which is not pushed or merged into `main`. It says what is left before the app can be public, what is known to be missing, and what to know before planning three additions: OneSignal, object storage and PM2.
+Input for a planning session. Written on 2026-12-28, after the branch `households` was merged into `main`. Nothing is pushed. It says what is left before the app can be public, what is known to be missing, and what to know before planning three additions: OneSignal, object storage and PM2.
 
 Nothing here is built yet. "Checked" means read in the code or tested, "Docs" means taken from the provider's documentation (links at the end), and "Open" means that it still has to be found out.
 
 ## Where things stand
 
 - Registration, households, invitations, private accounts with rights, household and personal costs and "Who paid" are done. The rules they follow are in `docs/PLAN.md`.
-- 832 unit and 771 functional tests pass. Upgrading a database made with `main` kept every balance and entry.
+- 832 unit and 771 functional tests pass. Upgrading a database from before households kept every balance and entry.
 - The Docker image was built and run. Mail was only tested with Mailpit.
 - Never tested: a real mail server, HTTPS behind a real proxy, real push services with this version, a real phone, a screen reader.
 - The code rules are in `CLAUDE.md` and `docs/guide/`.
@@ -176,7 +176,7 @@ If PostgreSQL, Redis and the object store share the machine, measure with one we
 
 ## Suggested order
 
-1. Merge `households`, and decide the five questions above.
+1. Decide the five questions above.
 2. Quota, upload rate limit and a maximum of households. Small, and they close the biggest risk.
 3. PM2, with the two fixes it needs, on a test server with HTTPS. This gives a place to try the rest.
 4. Email through OneSignal. Without mail nobody can join, though any SMTP server works with the code as it is.
