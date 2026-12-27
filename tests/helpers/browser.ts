@@ -1,4 +1,6 @@
+import User from '#models/user'
 import env from '#start/env'
+import { findMember } from '#services/households'
 
 export const baseUrl = () => `http://${env.get('HOST')}:${env.get('PORT')}`
 
@@ -7,9 +9,15 @@ export const baseUrl = () => `http://${env.get('HOST')}:${env.get('PORT')}`
  *
  * Give an "ip" to appear as that client: the app trusts "X-Forwarded-For" from
  * the loopback address, and the login rate limit is keyed on it.
+ *
+ * Like a tab, it remembers the household of the last page it loaded, or had open
+ * on signing in, and sends it along. Set "page.householdId" to change that.
  */
 export function browser({ ip }: { ip?: string } = {}) {
   const cookies = new Map<string, string>()
+
+  /** Sent with everything, as the app's own script does */
+  const page: { householdId?: number } = {}
 
   /** The "Set-Cookie" headers of the latest response */
   let setCookies: string[] = []
@@ -22,12 +30,15 @@ export function browser({ ip }: { ip?: string } = {}) {
     path: string,
     body?: Record<string, string> | FormData,
     method = body ? 'POST' : 'GET',
-    from = path
+    from = path,
+    extraHeaders: Record<string, string> = {}
   ) {
     const headers: Record<string, string> = {
+      ...extraHeaders,
       cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; '),
     }
     if (ip) headers['x-forwarded-for'] = ip
+    if (page.householdId) headers['x-household-id'] = String(page.householdId)
     if (body) {
       // "fetch" writes the content type of a multipart body itself
       if (!(body instanceof FormData)) headers['content-type'] = 'application/json'
@@ -58,10 +69,25 @@ export function browser({ ip }: { ip?: string } = {}) {
       else cookies.set(name, value)
     }
 
+    await readHousehold(response, path, body)
     return response
   }
 
+  async function readHousehold(response: Response, path: string, body?: object) {
+    // Signing in leads to the dashboard, which tests do not load
+    if (path === '/login' && body && 'email' in body) {
+      const user = await User.findBy('email', String(body.email))
+      const member = user && (await findMember(user))
+      page.householdId = member?.householdId
+    }
+    if (!response.headers.get('content-type')?.includes('text/html')) return
+
+    const loaded = readPage(await response.clone().text())
+    if (loaded) page.householdId = (loaded.props.householdId as number | null) ?? undefined
+  }
+
   return Object.assign(visit, {
+    page,
     cookies,
     setCookie: (name: string) => setCookies.find((cookie) => cookie.startsWith(`${name}=`)),
   })
@@ -69,18 +95,25 @@ export function browser({ ip }: { ip?: string } = {}) {
 
 export type Browser = ReturnType<typeof browser>
 
+type InertiaPage = {
+  component: string
+  props: { errors: Record<string, string>; [key: string]: unknown }
+  flash?: Record<string, string>
+}
+
 /**
  * The page object Inertia embeds in the HTML of a full page load.
  */
+function readPage(html: string): InertiaPage | null {
+  const json = html.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s)
+
+  return json && JSON.parse(json[1])
+}
+
 export async function inertiaPage(visit: Browser, path: string) {
   const response = await visit(path)
-  const html = await response.text()
-  const json = html.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s)
-  if (!json) throw new Error(`No Inertia page in the response of ${path}`)
+  const page = readPage(await response.text())
+  if (!page) throw new Error(`No Inertia page in the response of ${path}`)
 
-  return JSON.parse(json[1]) as {
-    component: string
-    props: { errors: Record<string, string>; [key: string]: unknown }
-    flash?: Record<string, string>
-  }
+  return page
 }

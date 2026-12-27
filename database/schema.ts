@@ -116,6 +116,34 @@ export class CategoryLimitSchema extends BaseModel {
   declare updatedAt: DateTime
 }
 
+export class HouseholdMemberSchema extends BaseModel {
+  static $columns = ['createdAt', 'householdId', 'id', 'userId'] as const
+  $columns = HouseholdMemberSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare householdId: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare userId: number
+}
+
+export class HouseholdSchema extends BaseModel {
+  static $columns = ['createdAt', 'id', 'name', 'ownerId', 'updatedAt'] as const
+  $columns = HouseholdSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare name: string
+  @column()
+  declare ownerId: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+}
+
 export class LimitCheckSchema extends BaseModel {
   static $columns = ['createdAt', 'doneAt', 'id', 'previousAmount', 'previousCategoryId', 'previousMonth', 'transactionId'] as const
   $columns = LimitCheckSchema.$columns
@@ -375,10 +403,12 @@ export class TransactionSchema extends BaseModel {
 }
 
 export class UserSchema extends BaseModel {
-  static $columns = ['createdAt', 'email', 'fullName', 'id', 'password', 'updatedAt'] as const
+  static $columns = ['createdAt', 'currentHouseholdId', 'email', 'fullName', 'id', 'password', 'updatedAt'] as const
   $columns = UserSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
+  @column()
+  declare currentHouseholdId: number | null
   @column()
   declare email: string
   @column()

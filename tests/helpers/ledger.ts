@@ -3,7 +3,10 @@ import Account from '#models/account'
 import Loan from '#models/loan'
 import Category from '#models/category'
 import db from '@adonisjs/lucid/services/db'
+import { createPerson } from '#tests/helpers/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+
+export { createPerson }
 
 export const cardFields = {
   type: 'card',
@@ -27,9 +30,6 @@ export async function createAccount(fields: Partial<Account> = {}) {
 
 export const createCategory = (fields: Partial<Category> = {}) =>
   Category.create({ name: `Category ${++names}`, kind: 'expense', ...fields })
-
-export const createPerson = () =>
-  User.create({ fullName: 'Ledger', email: `ledger${++names}@example.com`, password: 'password' })
 
 /**
  * What a bare "loan" entry needs besides its account, for tests that write one

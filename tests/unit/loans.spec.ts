@@ -36,6 +36,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type User from '#models/user'
 import type Account from '#models/account'
+import { removePeople } from '#tests/helpers/households'
 
 type Home = { person: User; bank: Account; cash: Account }
 
@@ -528,7 +529,7 @@ test.group('Loans, changes at the same time', (group) => {
       await db.from('transactions').where('created_by', person.id).delete()
       await db.from('loans').where('created_by', person.id).delete()
       await db.from('accounts').whereIn('id', [bank.id, cash.id]).delete()
-      await person.delete()
+      await removePeople(person.id)
       queue.fake().clear()
     }
   })

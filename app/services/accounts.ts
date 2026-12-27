@@ -194,7 +194,8 @@ export async function deleteAccount(id: number, user: UserRef): Promise<Account>
 }
 
 /**
- * The cash account of a new person, such as "Sagir's cash". If that name is
+ * The cash account that a person gets with their first household (see the
+ * households service), such as "Sagir's cash". If that name is
  * taken, a number is added. The migration that gave earlier users an account
  * names them the same way.
  */

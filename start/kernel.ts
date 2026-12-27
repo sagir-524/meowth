@@ -35,6 +35,7 @@ router.use([
 export const middleware = router.named({
   guest: () => import('#middleware/guest_middleware'),
   auth: () => import('#middleware/auth_middleware'),
+  household: () => import('#middleware/household_middleware'),
   entryUploads: () => import('#middleware/entry_uploads_middleware'),
   liveAuth: () => import('#middleware/live_auth_middleware'),
 })

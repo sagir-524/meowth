@@ -1,7 +1,7 @@
-import User from '#models/user'
 import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import { browser } from '#tests/helpers/browser'
+import { createPerson, removePeople } from '#tests/helpers/households'
 
 function assertRedirect(assert: Assert, response: Response, to: string) {
   assert.equal(response.status, 302)
@@ -19,9 +19,9 @@ test.group('Redirects', () => {
 
   test('sends a signed-in user from / to the dashboard', async ({ assert, cleanup }) => {
     const credentials = { email: 'redirects@example.com', password: 'secret-password' }
-    const user = await User.create({ fullName: 'Redirect Test', ...credentials })
+    const user = await createPerson({ fullName: 'Redirect Test', ...credentials })
     cleanup(async () => {
-      await user.delete()
+      await removePeople(user.id)
     })
 
     const visit = browser()

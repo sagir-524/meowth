@@ -11,6 +11,7 @@ import { fakes, samples } from '#tests/helpers/files'
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { removePeople } from '#tests/helpers/households'
 
 test.group('Attachments, types by content', () => {
   test('knows {name}')
@@ -76,7 +77,7 @@ test.group('Attachments, changes at the same time', (group) => {
       await db.from('transactions').where('id', entry.id).delete()
       await category.delete()
       await account.delete()
-      await person.delete()
+      await removePeople(person.id)
       await rm(attachmentsPath(), { recursive: true, force: true })
     })
 

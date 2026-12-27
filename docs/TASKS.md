@@ -185,7 +185,7 @@ The app must not be opened to the public before task 5.2 is done.
 | # | Task | Model | Done |
 | --- | --- | --- | --- |
 | 1.1 | Branch and docs | Lead | Yes |
-| 1.2 | Households, members, switching | Opus |  |
+| 1.2 | Households, members, switching | Opus | Yes |
 | 1.3 | Categories and limits per household | Sonnet |  |
 | 1.4 | Entries, balances and reports per household | Opus |  |
 | 1.5 | Scheduled costs and loans per household | Opus |  |

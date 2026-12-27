@@ -28,6 +28,7 @@ import {
   type EntryInput,
   type LedgerField,
 } from '#services/ledger'
+import { removePeople } from '#tests/helpers/households'
 
 const DATE = '2026-01-31'
 
@@ -614,7 +615,7 @@ test.group('Ledger | cash count while others save', (group) => {
       await db.from('loans').whereIn('created_by', people).delete()
       await db.from('accounts').whereIn('id', [bank.id, cash.id, otherCash.id, card.id]).delete()
       await db.from('categories').whereIn('id', [food.id, salary.id]).delete()
-      await db.from('users').whereIn('id', people).delete()
+      await removePeople(...people)
     }
   })
 

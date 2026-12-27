@@ -4,6 +4,7 @@ import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import { resetPassword } from '#services/user_accounts'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
+import { createPerson, removePeople } from '#tests/helpers/households'
 
 const email = 'auth@example.com'
 const password = 'secret-password'
@@ -56,10 +57,10 @@ test.group('Login', (group) => {
 
   group.each.setup(async () => {
     await limiter.clear(['memory'])
-    user = await User.create({ fullName: 'Auth Test', email, password })
+    user = await createPerson({ fullName: 'Auth Test', email, password })
 
     return async () => {
-      await user.delete()
+      await removePeople(user.id)
       await limiter.clear(['memory'])
     }
   })
@@ -181,10 +182,10 @@ test.group('A form sent after the session ended', (group) => {
 
   group.each.setup(async () => {
     await limiter.clear(['memory'])
-    user = await User.create({ fullName: 'Expired Test', email, password })
+    user = await createPerson({ fullName: 'Expired Test', email, password })
 
     return async () => {
-      await user.delete()
+      await removePeople(user.id)
       await limiter.clear(['memory'])
     }
   })
@@ -226,10 +227,10 @@ test.group('Login rate limit', (group) => {
 
   group.each.setup(async () => {
     await limiter.clear(['memory'])
-    user = await User.create({ fullName: 'Limit Test', email, password })
+    user = await createPerson({ fullName: 'Limit Test', email, password })
 
     return async () => {
-      await user.delete()
+      await removePeople(user.id)
       await limiter.clear(['memory'])
     }
   })

@@ -217,6 +217,7 @@ test.group('Account service locking', (group) => {
     await db.from('transactions').delete()
     await db.from('accounts').delete()
     await db.from('categories').whereNull('system_key').delete()
+    await db.from('households').delete()
     await db.from('users').delete()
   })
 

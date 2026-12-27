@@ -8,8 +8,10 @@ import Logo from '~/components/logo.vue'
 import FlashToasts from '~/components/flash_toasts.vue'
 import NavLink from '~/components/nav_link.vue'
 import EntryDialog from '~/components/transactions/entry_dialog.vue'
+import HouseholdSwitcher from '~/components/households/household_switcher.vue'
 import UserMenu from '~/components/user_menu.vue'
 import NotificationBell from '~/components/notification_bell.vue'
+import { useHousehold, useHouseholdChange } from '~/lib/household'
 import { useLiveAlerts } from '~/lib/alerts'
 import { usePushDevice } from '~/lib/push'
 import { Button } from '~/components/ui/button'
@@ -22,26 +24,36 @@ import {
   SheetTrigger,
 } from '~/components/ui/sheet'
 
+/** Every area is about a household, so someone without one only gets the shell */
+const household = useHousehold()
+const items = computed(() => (household.value ? navItems : []))
+const add = computed(() => (household.value ? addAction : null))
+
 /**
  * The bottom bar has five slots. "Add" takes the centre one and "More" takes
  * one when the areas do not all fit.
  */
-const capacity = addAction ? 4 : 5
-const visible = navItems.length > capacity ? navItems.slice(0, capacity - 1) : navItems
-const overflow = navItems.slice(visible.length)
+const capacity = computed(() => (add.value ? 4 : 5))
+const visible = computed(() =>
+  items.value.length > capacity.value ? items.value.slice(0, capacity.value - 1) : items.value
+)
+const overflow = computed(() => items.value.slice(visible.value.length))
 
 /**
  * With an "Add" button the other slots are split into two equal halves, which
  * keeps it in the centre however many areas there are.
  */
-const slotCount = visible.length + (overflow.length ? 1 : 0)
-const half = addAction ? Math.ceil(slotCount / 2) : slotCount
-const leftItems = visible.slice(0, half)
-const rightItems = visible.slice(half)
+const half = computed(() => {
+  const slotCount = visible.value.length + (overflow.value.length ? 1 : 0)
+  return add.value ? Math.ceil(slotCount / 2) : slotCount
+})
+const leftItems = computed(() => visible.value.slice(0, half.value))
+const rightItems = computed(() => visible.value.slice(half.value))
 
 /** Without an "Add" button the groups dissolve, so all slots share the width. */
-const slotGroup = addAction ? 'flex min-w-0 flex-1' : 'contents'
+const slotGroup = computed(() => (add.value ? 'flex min-w-0 flex-1' : 'contents'))
 
+useHouseholdChange()
 useLiveAlerts()
 usePushDevice()
 
@@ -54,7 +66,7 @@ watch(
 
 const isOverflowActive = computed(() => {
   const path = page.url.split('?')[0]
-  return overflow.some((item: NavItem) => {
+  return overflow.value.some((item: NavItem) => {
     const href = (urlFor as (route: string) => string)(item.route)
     return path === href || path.startsWith(`${href}/`)
   })
@@ -86,24 +98,25 @@ const tabIcon =
       <Logo label-class="hidden lg:inline" />
     </div>
 
-    <Button
-      v-if="addAction"
-      class="h-11 w-full"
-      :aria-label="addAction.label"
-      @click="addAction.onSelect()"
-    >
+    <HouseholdSwitcher rail />
+
+    <Button v-if="add" class="h-11 w-full" :aria-label="add.label" @click="add.onSelect()">
       <Plus />
-      <span class="hidden lg:inline">{{ addAction.label }}</span>
+      <span class="hidden lg:inline">{{ add.label }}</span>
     </Button>
 
-    <nav aria-label="Main" class="-m-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-1">
-      <NavLink v-for="item in navItems" :key="item.route" :route="item.route" :class="sideLink">
+    <nav
+      v-if="items.length"
+      aria-label="Main"
+      class="-m-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-1"
+    >
+      <NavLink v-for="item in items" :key="item.route" :route="item.route" :class="sideLink">
         <component :is="item.icon" class="size-5 shrink-0 lg:size-4" aria-hidden="true" />
         {{ item.label }}
       </NavLink>
     </nav>
 
-    <div class="flex flex-col items-center gap-1">
+    <div class="mt-auto flex flex-col items-center gap-1">
       <NotificationBell expanded />
       <UserMenu expanded />
     </div>
@@ -116,10 +129,11 @@ const tabIcon =
       class="bg-background/95 sticky top-0 z-20 border-b pt-[env(safe-area-inset-top)] backdrop-blur md:hidden"
     >
       <div
-        class="flex h-14 items-center justify-between pr-[calc(0.75rem+env(safe-area-inset-right))] pl-[calc(0.75rem+env(safe-area-inset-left))]"
+        class="flex h-14 items-center justify-between gap-2 pr-[calc(0.75rem+env(safe-area-inset-right))] pl-[calc(0.75rem+env(safe-area-inset-left))]"
       >
-        <Logo />
-        <div class="flex items-center gap-1">
+        <Logo class="shrink-0" />
+        <div class="flex min-w-0 items-center gap-1">
+          <HouseholdSwitcher />
           <NotificationBell />
           <UserMenu />
         </div>
@@ -137,6 +151,7 @@ const tabIcon =
 
   <!-- Phone bottom bar -->
   <nav
+    v-if="items.length"
     aria-label="Main"
     class="bg-background fixed inset-x-0 bottom-0 z-30 border-t pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:hidden"
   >
@@ -150,11 +165,11 @@ const tabIcon =
         </NavLink>
       </div>
 
-      <div v-if="addAction" class="flex w-1/5 shrink-0 justify-center">
+      <div v-if="add" class="flex w-1/5 shrink-0 justify-center">
         <Button
           class="ring-background -mt-6 size-14 rounded-full shadow-lg ring-4"
-          :aria-label="addAction.label"
-          @click="addAction.onSelect()"
+          :aria-label="add.label"
+          @click="add.onSelect()"
         >
           <Plus class="size-6" />
         </Button>

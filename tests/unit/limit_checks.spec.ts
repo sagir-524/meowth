@@ -30,6 +30,7 @@ import {
   loanColumns,
 } from '#tests/helpers/ledger'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { removePeople } from '#tests/helpers/households'
 
 const MONTH = '2026-03'
 const OTHER_MONTH = '2026-02'
@@ -562,7 +563,7 @@ test.group('Limit checks, commits and the queue', (group) => {
       for (const row of [bus, transport, groceries, eatingOut, food, salary, cash, bank]) {
         await row.delete()
       }
-      await db.from('users').whereIn('id', people).delete()
+      await removePeople(...people)
       fake().clear()
     }
   })

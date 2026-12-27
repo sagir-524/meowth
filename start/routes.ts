@@ -27,11 +27,35 @@ router
   })
   .use(middleware.guest())
 
+// For anyone signed in, also without a household
+router
+  .group(() => {
+    router.post('logout', [controllers.Session, 'destroy'])
+
+    router.get('households/create', [controllers.Households, 'create'])
+    router.post('households', [controllers.Households, 'store'])
+    router
+      .post('households/:id/open', [controllers.Households, 'open'])
+      .where('id', router.matchers.number())
+
+    router.get('notifications', [controllers.Notifications, 'index'])
+    router.post('notifications/read', [controllers.Notifications, 'markAllRead'])
+    router
+      .post('notifications/:id/read', [controllers.Notifications, 'markRead'])
+      .where('id', router.matchers.number())
+
+    router.get('push/key', [controllers.Push, 'key'])
+    router.post('push/subscription', [controllers.Push, 'store'])
+    router.delete('push/subscription', [controllers.Push, 'destroy'])
+    router.post('push/test', [controllers.Push, 'test'])
+  })
+  .use(middleware.auth())
+
+// Household data. A new screen or action on it belongs here.
 router
   .group(() => {
     router.get('dashboard', [controllers.Dashboard, 'index']).as('dashboard')
     router.get('reports', [controllers.Reports, 'index'])
-    router.post('logout', [controllers.Session, 'destroy'])
 
     router.get('transactions', [controllers.Transactions, 'index'])
     router.post('transactions', [controllers.Transactions, 'store']).use(middleware.entryUploads())
@@ -64,17 +88,6 @@ router
     router
       .post('accounts/:id/count', [controllers.Accounts, 'count'])
       .where('id', router.matchers.number())
-
-    router.get('notifications', [controllers.Notifications, 'index'])
-    router.post('notifications/read', [controllers.Notifications, 'markAllRead'])
-    router
-      .post('notifications/:id/read', [controllers.Notifications, 'markRead'])
-      .where('id', router.matchers.number())
-
-    router.get('push/key', [controllers.Push, 'key'])
-    router.post('push/subscription', [controllers.Push, 'store'])
-    router.delete('push/subscription', [controllers.Push, 'destroy'])
-    router.post('push/test', [controllers.Push, 'test'])
 
     router.get('scheduled', [controllers.Scheduled, 'index'])
     router.post('scheduled', [controllers.Scheduled, 'store'])
@@ -142,4 +155,4 @@ router
       .post('categories/:id/restore', [controllers.Categories, 'restore'])
       .where('id', router.matchers.number())
   })
-  .use(middleware.auth())
+  .use([middleware.auth(), middleware.household()])

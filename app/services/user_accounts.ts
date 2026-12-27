@@ -1,5 +1,4 @@
 import User from '#models/user'
-import { createCashAccountFor } from '#services/accounts'
 import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
 import { SessionCollection } from '@adonisjs/session'
@@ -10,6 +9,7 @@ import { createUserValidator, emailValidator, newPasswordValidator } from '#vali
  * sign-up.
  */
 
+/** Adds a person. They belong to no household until they create or join one. */
 export async function createUser(data: {
   fullName: string
   email: string
@@ -18,13 +18,7 @@ export async function createUser(data: {
 }) {
   const { fullName, email, password } = await createUserValidator.validate(data)
 
-  // Nobody is left without a cash account if the second insert fails
-  return db.transaction(async (client) => {
-    const user = await User.create({ fullName, email, password }, { client })
-    await createCashAccountFor(user, client)
-
-    return user
-  })
+  return User.create({ fullName, email, password })
 }
 
 export async function findUserByEmail(value: string) {

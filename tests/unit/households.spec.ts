@@ -1,0 +1,248 @@
+import User from '#models/user'
+import Account from '#models/account'
+import Household from '#models/household'
+import HouseholdMember from '#models/household_member'
+import { test } from '@japa/runner'
+import type { Assert } from '@japa/assert'
+import db from '@adonisjs/lucid/services/db'
+import testUtils from '@adonisjs/core/services/test_utils'
+import { createCashAccountFor } from '#services/accounts'
+import {
+  createHousehold,
+  findMember,
+  HouseholdError,
+  householdsOf,
+  joinHousehold,
+  switchHousehold,
+} from '#services/households'
+import { createOtherHousehold, createPerson, removePeople } from '#tests/helpers/households'
+import { waitForLocks } from '#tests/helpers/ledger'
+
+const newcomer = (fullName = 'Sagir Ahmed Khan') => createPerson({ household: null, fullName })
+
+async function openIdOf({ id }: User) {
+  const { currentHouseholdId } = await User.findOrFail(id)
+  return currentHouseholdId
+}
+
+const namesOf = async (user: User) => {
+  const households = await householdsOf(user)
+  return households.map(({ name }) => name)
+}
+
+async function cashNames(user: User) {
+  const accounts = await Account.query().where('userId', user.id).orderBy('id')
+  return accounts.map(({ name }) => name)
+}
+
+async function assertRefused(assert: Assert, message: string, write: () => Promise<unknown>) {
+  const error = await write().then(
+    () => null,
+    (reason) => reason
+  )
+  assert.instanceOf(error, HouseholdError)
+  assert.equal(error.message, message)
+}
+
+test.group('Households', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  test('the first one gives its creator a cash account and is opened', async ({ assert }) => {
+    const person = await newcomer()
+
+    const household = await createHousehold({ name: '  Home ' }, person)
+
+    assert.equal(household.name, 'Home')
+    assert.equal(household.ownerId, person.id)
+    assert.equal(await openIdOf(person), household.id)
+    const account = await Account.findByOrFail('userId', person.id)
+    assert.equal(account.name, "Sagir's cash")
+    assert.equal(account.type, 'cash')
+    assert.equal(account.openingBalance, 0)
+  })
+
+  test('a second one is opened too, without another cash account', async ({ assert }) => {
+    const person = await newcomer()
+    await createHousehold({ name: 'Home' }, person)
+
+    const office = await createHousehold({ name: 'Office' }, person)
+
+    assert.equal(await openIdOf(person), office.id)
+    assert.deepEqual(await namesOf(person), ['Home', 'Office'])
+    assert.lengthOf(await cashNames(person), 1)
+  })
+
+  test('joining opens the household, and gives cash to a newcomer only', async ({ assert }) => {
+    const { household } = await createOtherHousehold()
+    const [first, settled] = [await newcomer(), await newcomer('Shanta')]
+    await createHousehold({ name: 'Home' }, settled)
+
+    for (const person of [first, settled]) await joinHousehold(household.id, person)
+
+    assert.equal(await openIdOf(first), household.id)
+    assert.equal(await openIdOf(settled), household.id)
+    assert.deepEqual(await cashNames(first), ["Sagir's cash"])
+    assert.deepEqual(await cashNames(settled), ["Shanta's cash"])
+  })
+
+  test('joining twice changes nothing', async ({ assert }) => {
+    const { household } = await createOtherHousehold()
+    const person = await newcomer()
+
+    await joinHousehold(household.id, person)
+    await joinHousehold(household.id, person)
+
+    assert.lengthOf(await HouseholdMember.query().where('userId', person.id), 1)
+    assert.lengthOf(await cashNames(person), 1)
+    assert.equal(await openIdOf(person), household.id)
+  })
+
+  test('nobody joins one that does not exist')
+    .with([0, -1, 1.5, Number.NaN, 2_147_483_647, 9_999_999_999])
+    .run(async ({ assert }, id) => {
+      const person = await newcomer()
+
+      await assertRefused(assert, 'This household does not exist', () => joinHousehold(id, person))
+
+      assert.lengthOf(await cashNames(person), 0)
+    })
+
+  test('switching opens one of the own households', async ({ assert }) => {
+    const person = await newcomer()
+    const home = await createHousehold({ name: 'Home' }, person)
+    await createHousehold({ name: 'Office' }, person)
+
+    const opened = await switchHousehold(home.id, person)
+
+    assert.equal(opened.name, 'Home')
+    assert.equal(await openIdOf(person), home.id)
+  })
+
+  test('nobody can open a household they do not belong to', async ({ assert }) => {
+    const person = await createPerson()
+    const { household } = await createOtherHousehold()
+    const before = await openIdOf(person)
+
+    for (const id of [household.id, 2_147_483_647, 9_999_999_999, Number.NaN]) {
+      await assertRefused(assert, 'You do not belong to this household', () =>
+        switchHousehold(id, person)
+      )
+    }
+
+    assert.equal(await openIdOf(person), before)
+  })
+
+  test('PostgreSQL itself refuses to open one of someone else', async ({ assert }) => {
+    const person = await createPerson()
+    const { household } = await createOtherHousehold()
+
+    await assert.rejects(
+      () => person.merge({ currentHouseholdId: household.id }).save(),
+      /users_current_household_foreign/
+    )
+  })
+
+  test('without an open household, a person is in the one they joined first', async ({
+    assert,
+  }) => {
+    const person = await createPerson()
+    const first = person.currentHouseholdId!
+    const { household } = await createOtherHousehold()
+    await joinHousehold(household.id, person)
+
+    // As when a membership ends: only the open household is cleared
+    await HouseholdMember.query().where({ userId: person.id, householdId: household.id }).delete()
+
+    assert.isNull(await openIdOf(person))
+    assert.deepEqual(await findMember(person), { id: person.id, householdId: first })
+  })
+
+  test('finds the open household, or the given one of their own', async ({ assert }) => {
+    const person = await createPerson()
+    const first = person.currentHouseholdId!
+    const office = await createHousehold({ name: 'Office' }, person)
+    const { household: strange } = await createOtherHousehold()
+
+    assert.deepEqual(await findMember(person), { id: person.id, householdId: office.id })
+    assert.deepEqual(await findMember(person, first), { id: person.id, householdId: first })
+    assert.deepEqual(await findMember(person, strange.id), {
+      id: person.id,
+      householdId: office.id,
+    })
+    assert.isNull(await findMember(await newcomer()))
+  })
+
+  test('can be part of a larger transaction', async ({ assert }) => {
+    const person = await newcomer()
+
+    await assert.rejects(
+      () =>
+        db.transaction(async (client) => {
+          await createHousehold({ name: 'Home' }, person, { client })
+          throw new Error('Something later failed')
+        }),
+      'Something later failed'
+    )
+
+    assert.lengthOf(await householdsOf(person), 0)
+    assert.lengthOf(await cashNames(person), 0)
+  })
+
+  test('adds a number when the name of the cash account is taken', async ({ assert }) => {
+    const owner = await createPerson()
+    await Account.create({ name: "SAGIR'S CASH", type: 'bank', userId: owner.id })
+    const [one, two] = [await newcomer('Sagir One'), await newcomer('sagir Two')]
+
+    await createHousehold({ name: 'Home' }, one)
+    await createHousehold({ name: 'Home' }, two)
+
+    assert.deepEqual(await cashNames(one), ["Sagir's cash 2"])
+    assert.deepEqual(await cashNames(two), ["sagir's cash 3"])
+  })
+
+  test('names the cash account after the email for a person without a name', async ({ assert }) => {
+    const person = await User.create({ email: 'cash-nameless@example.com', password: 'password' })
+
+    const account = await db.transaction((client) => createCashAccountFor(person, client))
+
+    assert.equal(account.name, "cash-nameless's cash")
+  })
+})
+
+test.group('Households, committed', () => {
+  test('two first households at once give one cash account', async ({ assert, cleanup }) => {
+    const person = await newcomer()
+    cleanup(async () => {
+      await Account.query().where('userId', person.id).delete()
+      await removePeople(person.id)
+    })
+
+    // Holds the person's row, so that both are surely waiting at the same time
+    const client = await db.transaction()
+    await client.from('users').where('id', person.id).forUpdate().select('id')
+    const both = Promise.all([
+      createHousehold({ name: 'One' }, person),
+      createHousehold({ name: 'Two' }, person),
+    ])
+    await waitForLocks(2)
+    await client.commit()
+    await both
+
+    assert.lengthOf(await householdsOf(person), 2)
+    assert.lengthOf(await cashNames(person), 1)
+  })
+
+  test('creates no household when the cash account fails', async ({ assert, cleanup }) => {
+    const person = await newcomer('Refused Test')
+    cleanup(() => removePeople(person.id))
+    await db.rawQuery(
+      `alter table accounts add constraint test_refuses_cash check (name <> 'Refused''s cash')`
+    )
+    cleanup(() => db.rawQuery('alter table accounts drop constraint test_refuses_cash'))
+
+    await assert.rejects(() => createHousehold({ name: 'Home' }, person))
+
+    assert.lengthOf(await Household.query().where('ownerId', person.id), 0)
+    assert.isNull(await openIdOf(person))
+  })
+})

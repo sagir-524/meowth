@@ -218,6 +218,7 @@ test.group('Attachments', (group) => {
         'content-type': 'application/json',
         'cookie': [...home.visit.cookies].map(([name, value]) => `${name}=${value}`).join('; '),
         'x-xsrf-token': decodeURIComponent(home.visit.cookies.get('XSRF-TOKEN')!),
+        'x-household-id': String(home.visit.page.householdId),
       },
       body: JSON.stringify({ ...home.fields, removeAttachmentIds: [before.attachments[1].id] }),
     })

@@ -1,11 +1,14 @@
+import type User from '#models/user'
 import ace from '@adonisjs/core/services/ace'
 import { BaseSeeder } from '@adonisjs/lucid/seeders'
 import { errors } from '@vinejs/vine'
+import { createHousehold, householdsOf, joinHousehold } from '#services/households'
 import { createUser, findUserByEmail } from '#services/user_accounts'
 
 /**
- * Creates the household's default accounts, each with its cash account.
- * People who already have an account are skipped, so it can run again.
+ * Creates the default people and puts them in one household, "Home", which the
+ * first of them owns. Accounts that exist are kept, and so are the households of
+ * people who have any, so it can run again.
  */
 export default class UserSeeder extends BaseSeeder {
   /**
@@ -24,9 +27,14 @@ export default class UserSeeder extends BaseSeeder {
       ui.logger.warning('No people are listed in database/seeders/user_seeder.ts')
     }
 
+    /** The household of the people before, which the next one joins */
+    let homeId: number | undefined
+
     for (const person of UserSeeder.people) {
-      if (await findUserByEmail(person.email)) {
+      const existing = await findUserByEmail(person.email)
+      if (existing) {
         ui.logger.info(`${person.email} already has an account`)
+        homeId = await this.#settle(existing, homeId)
         continue
       }
 
@@ -35,6 +43,7 @@ export default class UserSeeder extends BaseSeeder {
 
       try {
         const user = await createUser({ ...person, password, passwordConfirmation })
+        homeId = await this.#settle(user, homeId)
         ui.logger.success(`Created the account ${user.email}`)
       } catch (error) {
         if (!(error instanceof errors.E_VALIDATION_ERROR)) throw error
@@ -43,5 +52,19 @@ export default class UserSeeder extends BaseSeeder {
         throw new Error(`${person.email}: ${messages.join('. ')}`)
       }
     }
+  }
+
+  /**
+   * Gives someone without a household one, and returns the one to share. That is
+   * never one they were only invited to, which is not theirs to add people to.
+   */
+  async #settle(user: User, homeId?: number) {
+    const households = await householdsOf(user)
+    if (households.length) return homeId ?? households.find((one) => one.ownerId === user.id)?.id
+
+    const { id } = homeId
+      ? await joinHousehold(homeId, user)
+      : await createHousehold({ name: 'Home' }, user)
+    return id
   }
 }

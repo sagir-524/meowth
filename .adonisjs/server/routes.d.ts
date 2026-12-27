@@ -4,16 +4,23 @@ type ParamValue = string | number | bigint | boolean
 
 export type ScannedRoutes = {
   ALL: {
-    'event_stream': { paramsTuple?: []; params?: {} }
-    'subscribe': { paramsTuple?: []; params?: {} }
-    'unsubscribe': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple?: []; params?: {} }
     'notifications.unread': { paramsTuple?: []; params?: {} }
     'session.create': { paramsTuple?: []; params?: {} }
     'session.store': { paramsTuple?: []; params?: {} }
+    'session.destroy': { paramsTuple?: []; params?: {} }
+    'households.create': { paramsTuple?: []; params?: {} }
+    'households.store': { paramsTuple?: []; params?: {} }
+    'households.open': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'notifications.index': { paramsTuple?: []; params?: {} }
+    'notifications.mark_all_read': { paramsTuple?: []; params?: {} }
+    'notifications.mark_read': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'push.key': { paramsTuple?: []; params?: {} }
+    'push.store': { paramsTuple?: []; params?: {} }
+    'push.destroy': { paramsTuple?: []; params?: {} }
+    'push.test': { paramsTuple?: []; params?: {} }
     'dashboard': { paramsTuple?: []; params?: {} }
     'reports.index': { paramsTuple?: []; params?: {} }
-    'session.destroy': { paramsTuple?: []; params?: {} }
     'transactions.index': { paramsTuple?: []; params?: {} }
     'transactions.store': { paramsTuple?: []; params?: {} }
     'transactions.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -26,13 +33,6 @@ export type ScannedRoutes = {
     'accounts.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'accounts.restore': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'accounts.count': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'notifications.index': { paramsTuple?: []; params?: {} }
-    'notifications.mark_all_read': { paramsTuple?: []; params?: {} }
-    'notifications.mark_read': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'push.key': { paramsTuple?: []; params?: {} }
-    'push.store': { paramsTuple?: []; params?: {} }
-    'push.destroy': { paramsTuple?: []; params?: {} }
-    'push.test': { paramsTuple?: []; params?: {} }
     'scheduled.index': { paramsTuple?: []; params?: {} }
     'scheduled.store': { paramsTuple?: []; params?: {} }
     'scheduled.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -60,57 +60,62 @@ export type ScannedRoutes = {
     'categories.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'categories.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'categories.restore': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-  }
-  GET: {
     'event_stream': { paramsTuple?: []; params?: {} }
-    'home': { paramsTuple?: []; params?: {} }
-    'notifications.unread': { paramsTuple?: []; params?: {} }
-    'session.create': { paramsTuple?: []; params?: {} }
-    'dashboard': { paramsTuple?: []; params?: {} }
-    'reports.index': { paramsTuple?: []; params?: {} }
-    'transactions.index': { paramsTuple?: []; params?: {} }
-    'attachments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'accounts.index': { paramsTuple?: []; params?: {} }
-    'notifications.index': { paramsTuple?: []; params?: {} }
-    'push.key': { paramsTuple?: []; params?: {} }
-    'scheduled.index': { paramsTuple?: []; params?: {} }
-    'loans.index': { paramsTuple?: []; params?: {} }
-    'loans.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'budgets.index': { paramsTuple?: []; params?: {} }
-    'categories.index': { paramsTuple?: []; params?: {} }
-  }
-  HEAD: {
-    'event_stream': { paramsTuple?: []; params?: {} }
-    'home': { paramsTuple?: []; params?: {} }
-    'notifications.unread': { paramsTuple?: []; params?: {} }
-    'session.create': { paramsTuple?: []; params?: {} }
-    'dashboard': { paramsTuple?: []; params?: {} }
-    'reports.index': { paramsTuple?: []; params?: {} }
-    'transactions.index': { paramsTuple?: []; params?: {} }
-    'attachments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'accounts.index': { paramsTuple?: []; params?: {} }
-    'notifications.index': { paramsTuple?: []; params?: {} }
-    'push.key': { paramsTuple?: []; params?: {} }
-    'scheduled.index': { paramsTuple?: []; params?: {} }
-    'loans.index': { paramsTuple?: []; params?: {} }
-    'loans.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'budgets.index': { paramsTuple?: []; params?: {} }
-    'categories.index': { paramsTuple?: []; params?: {} }
-  }
-  POST: {
     'subscribe': { paramsTuple?: []; params?: {} }
     'unsubscribe': { paramsTuple?: []; params?: {} }
+  }
+  GET: {
+    'home': { paramsTuple?: []; params?: {} }
+    'notifications.unread': { paramsTuple?: []; params?: {} }
+    'session.create': { paramsTuple?: []; params?: {} }
+    'households.create': { paramsTuple?: []; params?: {} }
+    'notifications.index': { paramsTuple?: []; params?: {} }
+    'push.key': { paramsTuple?: []; params?: {} }
+    'dashboard': { paramsTuple?: []; params?: {} }
+    'reports.index': { paramsTuple?: []; params?: {} }
+    'transactions.index': { paramsTuple?: []; params?: {} }
+    'attachments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'accounts.index': { paramsTuple?: []; params?: {} }
+    'scheduled.index': { paramsTuple?: []; params?: {} }
+    'loans.index': { paramsTuple?: []; params?: {} }
+    'loans.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'budgets.index': { paramsTuple?: []; params?: {} }
+    'categories.index': { paramsTuple?: []; params?: {} }
+    'event_stream': { paramsTuple?: []; params?: {} }
+  }
+  HEAD: {
+    'home': { paramsTuple?: []; params?: {} }
+    'notifications.unread': { paramsTuple?: []; params?: {} }
+    'session.create': { paramsTuple?: []; params?: {} }
+    'households.create': { paramsTuple?: []; params?: {} }
+    'notifications.index': { paramsTuple?: []; params?: {} }
+    'push.key': { paramsTuple?: []; params?: {} }
+    'dashboard': { paramsTuple?: []; params?: {} }
+    'reports.index': { paramsTuple?: []; params?: {} }
+    'transactions.index': { paramsTuple?: []; params?: {} }
+    'attachments.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'accounts.index': { paramsTuple?: []; params?: {} }
+    'scheduled.index': { paramsTuple?: []; params?: {} }
+    'loans.index': { paramsTuple?: []; params?: {} }
+    'loans.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'budgets.index': { paramsTuple?: []; params?: {} }
+    'categories.index': { paramsTuple?: []; params?: {} }
+    'event_stream': { paramsTuple?: []; params?: {} }
+  }
+  POST: {
     'session.store': { paramsTuple?: []; params?: {} }
     'session.destroy': { paramsTuple?: []; params?: {} }
+    'households.store': { paramsTuple?: []; params?: {} }
+    'households.open': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'notifications.mark_all_read': { paramsTuple?: []; params?: {} }
+    'notifications.mark_read': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'push.store': { paramsTuple?: []; params?: {} }
+    'push.test': { paramsTuple?: []; params?: {} }
     'transactions.store': { paramsTuple?: []; params?: {} }
     'accounts.store': { paramsTuple?: []; params?: {} }
     'accounts.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'accounts.restore': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'accounts.count': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'notifications.mark_all_read': { paramsTuple?: []; params?: {} }
-    'notifications.mark_read': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'push.store': { paramsTuple?: []; params?: {} }
-    'push.test': { paramsTuple?: []; params?: {} }
     'scheduled.store': { paramsTuple?: []; params?: {} }
     'scheduled.pay': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'loans.store': { paramsTuple?: []; params?: {} }
@@ -120,6 +125,20 @@ export type ScannedRoutes = {
     'categories.starter': { paramsTuple?: []; params?: {} }
     'categories.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'categories.restore': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'subscribe': { paramsTuple?: []; params?: {} }
+    'unsubscribe': { paramsTuple?: []; params?: {} }
+  }
+  DELETE: {
+    'push.destroy': { paramsTuple?: []; params?: {} }
+    'transactions.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'accounts.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'scheduled.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'loans.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'loans.destroy_repayment': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'entryId': ParamValue} }
+    'budgets.remove_usual_limit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'budgets.use_usual_limit': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'month': ParamValue} }
+    'budgets.remove_savings': { paramsTuple?: []; params?: {} }
+    'categories.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
   PUT: {
     'transactions.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -130,18 +149,6 @@ export type ScannedRoutes = {
     'budgets.update_limit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'budgets.update_savings': { paramsTuple?: []; params?: {} }
     'categories.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-  }
-  DELETE: {
-    'transactions.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'accounts.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'push.destroy': { paramsTuple?: []; params?: {} }
-    'scheduled.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'loans.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'loans.destroy_repayment': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'entryId': ParamValue} }
-    'budgets.remove_usual_limit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
-    'budgets.use_usual_limit': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'month': ParamValue} }
-    'budgets.remove_savings': { paramsTuple?: []; params?: {} }
-    'categories.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
 }
 declare module '@adonisjs/core/types/http' {

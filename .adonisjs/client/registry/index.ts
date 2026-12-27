@@ -8,24 +8,6 @@ export type { Route, Path } from './schema.d.ts'
 const placeholder: any = {}
 
 const routes = {
-  'event_stream': {
-    methods: ["GET","HEAD"],
-    pattern: '/__transmit/events',
-    tokens: [[0,"__transmit"],[0,"events"]],
-    types: placeholder as Registry['event_stream']['types'],
-  },
-  'subscribe': {
-    methods: ["POST"],
-    pattern: '/__transmit/subscribe',
-    tokens: [[0,"__transmit"],[0,"subscribe"]],
-    types: placeholder as Registry['subscribe']['types'],
-  },
-  'unsubscribe': {
-    methods: ["POST"],
-    pattern: '/__transmit/unsubscribe',
-    tokens: [[0,"__transmit"],[0,"unsubscribe"]],
-    types: placeholder as Registry['unsubscribe']['types'],
-  },
   'home': {
     methods: ["GET","HEAD"],
     pattern: '/',
@@ -50,6 +32,72 @@ const routes = {
     tokens: [[0,"login"]],
     types: placeholder as Registry['session.store']['types'],
   },
+  'session.destroy': {
+    methods: ["POST"],
+    pattern: '/logout',
+    tokens: [[0,"logout"]],
+    types: placeholder as Registry['session.destroy']['types'],
+  },
+  'households.create': {
+    methods: ["GET","HEAD"],
+    pattern: '/households/create',
+    tokens: [[0,"households"],[0,"create"]],
+    types: placeholder as Registry['households.create']['types'],
+  },
+  'households.store': {
+    methods: ["POST"],
+    pattern: '/households',
+    tokens: [[0,"households"]],
+    types: placeholder as Registry['households.store']['types'],
+  },
+  'households.open': {
+    methods: ["POST"],
+    pattern: '/households/:id/open',
+    tokens: [[0,"households"],[1,"id"],[0,"open"]],
+    types: placeholder as Registry['households.open']['types'],
+  },
+  'notifications.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/notifications',
+    tokens: [[0,"notifications"]],
+    types: placeholder as Registry['notifications.index']['types'],
+  },
+  'notifications.mark_all_read': {
+    methods: ["POST"],
+    pattern: '/notifications/read',
+    tokens: [[0,"notifications"],[0,"read"]],
+    types: placeholder as Registry['notifications.mark_all_read']['types'],
+  },
+  'notifications.mark_read': {
+    methods: ["POST"],
+    pattern: '/notifications/:id/read',
+    tokens: [[0,"notifications"],[1,"id"],[0,"read"]],
+    types: placeholder as Registry['notifications.mark_read']['types'],
+  },
+  'push.key': {
+    methods: ["GET","HEAD"],
+    pattern: '/push/key',
+    tokens: [[0,"push"],[0,"key"]],
+    types: placeholder as Registry['push.key']['types'],
+  },
+  'push.store': {
+    methods: ["POST"],
+    pattern: '/push/subscription',
+    tokens: [[0,"push"],[0,"subscription"]],
+    types: placeholder as Registry['push.store']['types'],
+  },
+  'push.destroy': {
+    methods: ["DELETE"],
+    pattern: '/push/subscription',
+    tokens: [[0,"push"],[0,"subscription"]],
+    types: placeholder as Registry['push.destroy']['types'],
+  },
+  'push.test': {
+    methods: ["POST"],
+    pattern: '/push/test',
+    tokens: [[0,"push"],[0,"test"]],
+    types: placeholder as Registry['push.test']['types'],
+  },
   'dashboard': {
     methods: ["GET","HEAD"],
     pattern: '/dashboard',
@@ -61,12 +109,6 @@ const routes = {
     pattern: '/reports',
     tokens: [[0,"reports"]],
     types: placeholder as Registry['reports.index']['types'],
-  },
-  'session.destroy': {
-    methods: ["POST"],
-    pattern: '/logout',
-    tokens: [[0,"logout"]],
-    types: placeholder as Registry['session.destroy']['types'],
   },
   'transactions.index': {
     methods: ["GET","HEAD"],
@@ -139,48 +181,6 @@ const routes = {
     pattern: '/accounts/:id/count',
     tokens: [[0,"accounts"],[1,"id"],[0,"count"]],
     types: placeholder as Registry['accounts.count']['types'],
-  },
-  'notifications.index': {
-    methods: ["GET","HEAD"],
-    pattern: '/notifications',
-    tokens: [[0,"notifications"]],
-    types: placeholder as Registry['notifications.index']['types'],
-  },
-  'notifications.mark_all_read': {
-    methods: ["POST"],
-    pattern: '/notifications/read',
-    tokens: [[0,"notifications"],[0,"read"]],
-    types: placeholder as Registry['notifications.mark_all_read']['types'],
-  },
-  'notifications.mark_read': {
-    methods: ["POST"],
-    pattern: '/notifications/:id/read',
-    tokens: [[0,"notifications"],[1,"id"],[0,"read"]],
-    types: placeholder as Registry['notifications.mark_read']['types'],
-  },
-  'push.key': {
-    methods: ["GET","HEAD"],
-    pattern: '/push/key',
-    tokens: [[0,"push"],[0,"key"]],
-    types: placeholder as Registry['push.key']['types'],
-  },
-  'push.store': {
-    methods: ["POST"],
-    pattern: '/push/subscription',
-    tokens: [[0,"push"],[0,"subscription"]],
-    types: placeholder as Registry['push.store']['types'],
-  },
-  'push.destroy': {
-    methods: ["DELETE"],
-    pattern: '/push/subscription',
-    tokens: [[0,"push"],[0,"subscription"]],
-    types: placeholder as Registry['push.destroy']['types'],
-  },
-  'push.test': {
-    methods: ["POST"],
-    pattern: '/push/test',
-    tokens: [[0,"push"],[0,"test"]],
-    types: placeholder as Registry['push.test']['types'],
   },
   'scheduled.index': {
     methods: ["GET","HEAD"],
@@ -343,6 +343,24 @@ const routes = {
     pattern: '/categories/:id/restore',
     tokens: [[0,"categories"],[1,"id"],[0,"restore"]],
     types: placeholder as Registry['categories.restore']['types'],
+  },
+  'event_stream': {
+    methods: ["GET","HEAD"],
+    pattern: '/__transmit/events',
+    tokens: [[0,"__transmit"],[0,"events"]],
+    types: placeholder as Registry['event_stream']['types'],
+  },
+  'subscribe': {
+    methods: ["POST"],
+    pattern: '/__transmit/subscribe',
+    tokens: [[0,"__transmit"],[0,"subscribe"]],
+    types: placeholder as Registry['subscribe']['types'],
+  },
+  'unsubscribe': {
+    methods: ["POST"],
+    pattern: '/__transmit/unsubscribe',
+    tokens: [[0,"__transmit"],[0,"unsubscribe"]],
+    types: placeholder as Registry['unsubscribe']['types'],
   },
 } as const satisfies Record<string, AdonisEndpoint>
 

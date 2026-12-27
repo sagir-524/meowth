@@ -2,9 +2,6 @@
 import type { routes } from './index.ts'
 
 export interface ApiDefinition {
-  eventStream: typeof routes['event_stream']
-  subscribe: typeof routes['subscribe']
-  unsubscribe: typeof routes['unsubscribe']
   home: typeof routes['home']
   notifications: {
     unread: typeof routes['notifications.unread']
@@ -16,6 +13,17 @@ export interface ApiDefinition {
     create: typeof routes['session.create']
     store: typeof routes['session.store']
     destroy: typeof routes['session.destroy']
+  }
+  households: {
+    create: typeof routes['households.create']
+    store: typeof routes['households.store']
+    open: typeof routes['households.open']
+  }
+  push: {
+    key: typeof routes['push.key']
+    store: typeof routes['push.store']
+    destroy: typeof routes['push.destroy']
+    test: typeof routes['push.test']
   }
   dashboard: typeof routes['dashboard']
   reports: {
@@ -38,12 +46,6 @@ export interface ApiDefinition {
     archive: typeof routes['accounts.archive']
     restore: typeof routes['accounts.restore']
     count: typeof routes['accounts.count']
-  }
-  push: {
-    key: typeof routes['push.key']
-    store: typeof routes['push.store']
-    destroy: typeof routes['push.destroy']
-    test: typeof routes['push.test']
   }
   scheduled: {
     index: typeof routes['scheduled.index']
@@ -80,4 +82,7 @@ export interface ApiDefinition {
     archive: typeof routes['categories.archive']
     restore: typeof routes['categories.restore']
   }
+  eventStream: typeof routes['event_stream']
+  subscribe: typeof routes['subscribe']
+  unsubscribe: typeof routes['unsubscribe']
 }

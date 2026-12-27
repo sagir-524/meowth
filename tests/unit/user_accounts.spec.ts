@@ -1,5 +1,6 @@
 import User from '#models/user'
 import Account from '#models/account'
+import Household from '#models/household'
 import db from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
@@ -9,7 +10,7 @@ import UserCreate from '../../commands/user_create.js'
 import UserResetPassword from '../../commands/user_reset_password.js'
 import UserSeeder from '#database/seeders/user_seeder'
 import { createUser, findUserByEmail, resetPassword } from '#services/user_accounts'
-import { createCashAccountFor } from '#services/accounts'
+import { createHousehold, householdsOf, joinHousehold } from '#services/households'
 
 const email = 'accounts@example.com'
 const valid = {
@@ -31,10 +32,11 @@ async function messagesOf(promise: Promise<unknown>) {
   return []
 }
 
-/** Their cash accounts first, which would otherwise keep them */
+/** Their cash accounts and households first, which would otherwise keep them */
 async function deleteTestUser() {
   await Account.query().delete()
-  await User.query().where('email', email).orWhereILike('email', 'cash-%@example.com').delete()
+  await Household.query().delete()
+  await User.query().where('email', email).orWhereILike('email', 'seeded-%@example.com').delete()
 }
 
 async function cashAccountName(userId: number) {
@@ -54,47 +56,13 @@ test.group('User accounts', (group) => {
     assert.isTrue(await hash.verify(user.password, valid.password))
   })
 
-  test("creates the person's cash account, named after the first name", async ({ assert }) => {
-    const user = await createUser({ ...valid, fullName: 'Sagir Ahmed Khan' })
+  test('puts the person in no household, without an account', async ({ assert }) => {
+    const user = await createUser(valid)
 
-    const account = await Account.findByOrFail('userId', user.id)
-
-    assert.equal(account.name, "Sagir's cash")
-    assert.equal(account.type, 'cash')
-    assert.equal(account.openingBalance, 0)
-  })
-
-  test('adds a number when the name is taken', async ({ assert }) => {
-    const owner = await User.create({ email: 'cash-owner@example.com', password: 'password' })
-    await Account.create({ name: "SAGIR'S CASH", type: 'bank', userId: owner.id })
-    const one = await createUser({ ...valid, fullName: 'Sagir One' })
-    const two = await createUser({
-      ...valid,
-      fullName: 'sagir Two',
-      email: 'cash-two@example.com',
-    })
-
-    assert.equal(await cashAccountName(one.id), "Sagir's cash 2")
-    assert.equal(await cashAccountName(two.id), "sagir's cash 3")
-  })
-
-  test('names the account after the email for a person without a name', async ({ assert }) => {
-    const person = await User.create({ email: 'cash-nameless@example.com', password: 'password' })
-
-    const account = await db.transaction((client) => createCashAccountFor(person, client))
-
-    assert.equal(account.name, "cash-nameless's cash")
-  })
-
-  test('creates no user when the cash account fails', async ({ assert, cleanup }) => {
-    await db.rawQuery(
-      `alter table accounts add constraint test_refuses_cash check (name <> 'Account''s cash')`
-    )
-    cleanup(() => db.rawQuery('alter table accounts drop constraint test_refuses_cash'))
-
-    await assert.rejects(() => createUser(valid))
-
-    assert.isNull(await User.findBy('email', email))
+    await user.refresh()
+    assert.isNull(user.currentHouseholdId)
+    assert.lengthOf(await householdsOf(user), 0)
+    assert.isNull(await Account.findBy('userId', user.id))
   })
 
   test('refuses a duplicate email in any case', async ({ assert }) => {
@@ -188,7 +156,8 @@ test.group('User commands', (group) => {
     const command = await userCreate()
 
     command.assertExitCode(0)
-    assert.isNotNull(await User.findBy('email', email))
+    const user = await User.findByOrFail('email', email)
+    assert.lengthOf(await householdsOf(user), 0)
     assert.notInclude(JSON.stringify(command.logger.getLogs()), valid.password)
   })
 
@@ -231,6 +200,32 @@ test.group('User seeder', (group) => {
     }
   })
 
+  const secondPerson = { fullName: 'Second Test', email: 'seeded-second@example.com' }
+
+  /** Those of the seeder's list, in its order */
+  const people = () =>
+    Promise.all(UserSeeder.people.map((person) => User.findByOrFail('email', person.email)))
+
+  async function householdIds(user: User) {
+    const households = await householdsOf(user)
+    return households.map(({ id }) => id)
+  }
+
+  async function seedSecond() {
+    const ace = await app.container.make('ace')
+    ace.prompt.trap('Password for Second Test').replyWith(valid.password)
+    ace.prompt.trap('Confirm password for Second Test').replyWith(valid.password)
+    await new UserSeeder(db.connection()).run()
+  }
+
+  async function seedTwo() {
+    UserSeeder.people.push(secondPerson)
+    const ace = await app.container.make('ace')
+    ace.prompt.trap('Password for Account Test').replyWith(valid.password)
+    ace.prompt.trap('Confirm password for Account Test').replyWith(valid.password)
+    await seedSecond()
+  }
+
   async function seed(confirmation = valid.password) {
     const ace = await app.container.make('ace')
     ace.prompt.trap('Password for Account Test').replyWith(valid.password)
@@ -244,6 +239,58 @@ test.group('User seeder', (group) => {
     const user = await User.findByOrFail('email', email)
     assert.isTrue(await hash.verify(user.password, valid.password))
     assert.equal(await cashAccountName(user.id), "Account's cash")
+  })
+
+  test('puts everyone in one household, which the first owns', async ({ assert }) => {
+    await seedTwo()
+
+    const [first, second] = await people()
+    const [home] = await Household.all()
+    assert.lengthOf(await Household.all(), 1)
+    assert.equal(home.name, 'Home')
+    assert.equal(home.ownerId, first.id)
+    assert.deepEqual([first.currentHouseholdId, second.currentHouseholdId], [home.id, home.id])
+    assert.equal(await cashAccountName(second.id), "Second's cash")
+  })
+
+  test('changes nothing when it runs again', async ({ assert }) => {
+    await seedTwo()
+    const [first, second] = await people()
+    // The one they have open is not the one that was seeded
+    const office = await createHousehold({ name: 'Office' }, second)
+
+    await new UserSeeder(db.connection()).run()
+
+    const [firstNow, secondNow] = await people()
+    assert.equal(firstNow.currentHouseholdId, first.currentHouseholdId)
+    assert.equal(secondNow.currentHouseholdId, office.id)
+    assert.lengthOf(await Household.all(), 2)
+    assert.lengthOf(await Account.all(), 2)
+  })
+
+  test('adds a new person to the household of those who are there', async ({ assert }) => {
+    const first = await createUser(valid)
+    const home = await createHousehold({ name: 'Our home' }, first)
+    UserSeeder.people.push(secondPerson)
+
+    await seedSecond()
+
+    const [, second] = await people()
+    assert.deepEqual(await householdIds(second), [home.id])
+  })
+
+  test('adds nobody to a household that the first only joined', async ({ assert }) => {
+    const first = await createUser(valid)
+    const stranger = await createUser({ ...valid, email: 'seeded-stranger@example.com' })
+    const theirs = await createHousehold({ name: 'Theirs' }, stranger)
+    await joinHousehold(theirs.id, first)
+    UserSeeder.people.push(secondPerson)
+
+    await seedSecond()
+
+    const [, second] = await people()
+    assert.notDeepEqual(await householdIds(second), [theirs.id])
+    assert.deepEqual(await householdIds(first), [theirs.id])
   })
 
   test('skips people who have an account, without asking for a password', async ({ assert }) => {

@@ -36,6 +36,7 @@ import {
   createPerson,
   loanColumns,
 } from '#tests/helpers/ledger'
+import { removePeople } from '#tests/helpers/households'
 
 const MONTH = '2026-03'
 
@@ -801,7 +802,7 @@ test.group('Budget service, transactions and concurrent writes', (group) => {
   test('reads and writes inside the transaction it is given', async ({ assert }) => {
     const person = await createPerson()
     const cash = await createAccount({ type: 'cash' })
-    made.push(cash, person)
+    made.push(cash, { delete: () => removePeople(person.id) })
     const food = await category()
     const groceries = await category({ parentId: food.id })
 

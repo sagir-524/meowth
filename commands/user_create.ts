@@ -4,7 +4,7 @@ import { errors } from '@vinejs/vine'
 
 export default class UserCreate extends BaseCommand {
   static commandName = 'user:create'
-  static description = 'Create an account for a family member'
+  static description = 'Create an account for a person, who then creates a household in the app'
   static options: CommandOptions = { startApp: true }
 
   async run() {
@@ -22,6 +22,7 @@ export default class UserCreate extends BaseCommand {
     try {
       const user = await createUser(data)
       this.logger.success(`Created the account ${user.email}`)
+      this.logger.info('They are asked to create a household when they sign in')
     } catch (error) {
       if (!(error instanceof errors.E_VALIDATION_ERROR)) throw error
       for (const { message } of error.messages) this.logger.error(message)

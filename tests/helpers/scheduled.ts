@@ -3,6 +3,7 @@ import type Account from '#models/account'
 import type Category from '#models/category'
 import db from '@adonisjs/lucid/services/db'
 import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+import { removePeople } from '#tests/helpers/households'
 import {
   createScheduledItem,
   type PaymentInput,
@@ -60,5 +61,5 @@ export async function removeAll({ person, bank, housing }: Home) {
   await db.from('transactions').where('created_by', person.id).delete()
   await bank.delete()
   await housing.delete()
-  await person.delete()
+  await removePeople(person.id)
 }

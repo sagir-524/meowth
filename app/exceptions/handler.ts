@@ -1,6 +1,7 @@
 import app from '@adonisjs/core/services/app'
 import { errors } from '@adonisjs/shield'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
+import { StaleHouseholdException } from '#exceptions/stale_household_exception'
 import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/http'
 
 export default class HttpExceptionHandler extends ExceptionHandler {
@@ -31,22 +32,27 @@ export default class HttpExceptionHandler extends ExceptionHandler {
    * response to the client
    */
   async handle(error: unknown, ctx: HttpContext) {
-    if (error instanceof errors.E_BAD_CSRF_TOKEN) return this.askToRetry(ctx)
+    if (error instanceof errors.E_BAD_CSRF_TOKEN) {
+      // The session ended while a page was open. The page we go back to brings a
+      // new token, so the same form can be sent again.
+      const message = 'This page was open for too long, so nothing was saved. Please try again.'
+      return this.refuse(ctx, 'expired', message)
+    }
+    if (error instanceof StaleHouseholdException) {
+      return this.refuse(ctx, 'household', error.message)
+    }
 
     return super.handle(error, ctx)
   }
 
   /**
-   * The session ended while a page was open. The page we go back to brings a
-   * new token, so the same form can be sent again. Shield's own answer leaves
-   * "inputErrorsBag" empty, which Inertia takes for a success: the form would
-   * close and lose what was typed.
+   * Goes back to the form that was sent. The entry in "inputErrorsBag" matters:
+   * Inertia takes empty errors for a success, so the form would close and lose
+   * what was typed.
    */
-  private askToRetry({ session, response }: HttpContext) {
-    const message = 'This page was open for too long, so nothing was saved. Please try again.'
-
+  private refuse({ session, response }: HttpContext, field: string, message: string) {
     session.flash('error', message)
-    session.flash('inputErrorsBag', { expired: [message] })
+    session.flash('inputErrorsBag', { [field]: [message] })
     response.redirect().withQs().back()
   }
 
