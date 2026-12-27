@@ -11,6 +11,7 @@ import type AccountTransformer from '#transformers/account_transformer'
 import type CategoryOptionTransformer from '#transformers/category_option_transformer'
 import type CategoryTransformer from '#transformers/category_transformer'
 import type NotificationTransformer from '#transformers/notification_transformer'
+import type ScheduledItemTransformer from '#transformers/scheduled_item_transformer'
 import type TransactionTransformer from '#transformers/transaction_transformer'
 import type UserTransformer from '#transformers/user_transformer'
 import type InertiaMiddleware from '#middleware/inertia_middleware'
@@ -35,6 +36,10 @@ export namespace Data {
   export type Notification = InferData<NotificationTransformer>
   export namespace Notification {
     export type Variants = InferVariants<NotificationTransformer>
+  }
+  export type ScheduledItem = InferData<ScheduledItemTransformer>
+  export namespace ScheduledItem {
+    export type Variants = InferVariants<ScheduledItemTransformer>
   }
   export type Transaction = InferData<TransactionTransformer>
   export namespace Transaction {

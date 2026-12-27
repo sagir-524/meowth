@@ -45,6 +45,13 @@ export interface ApiDefinition {
     destroy: typeof routes['push.destroy']
     test: typeof routes['push.test']
   }
+  scheduled: {
+    index: typeof routes['scheduled.index']
+    store: typeof routes['scheduled.store']
+    update: typeof routes['scheduled.update']
+    destroy: typeof routes['scheduled.destroy']
+    pay: typeof routes['scheduled.pay']
+  }
   budgets: {
     index: typeof routes['budgets.index']
     updateLimit: typeof routes['budgets.update_limit']

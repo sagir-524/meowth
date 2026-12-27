@@ -39,6 +39,9 @@ function linkOf(alert: AlertMessage) {
       about: alert.categoryName,
     }
   }
+  if (alert.kind === 'cost_due' && alert.scheduledItemId) {
+    return { href: urlFor('scheduled.index'), label: 'View scheduled costs', about: alert.name }
+  }
   if (alert.kind === 'card_due' && alert.accountId) {
     return { href: urlFor('accounts.index'), label: 'View accounts', about: alert.name }
   }

@@ -8,7 +8,8 @@ import { signedIn, twoMonths } from '#tests/helpers/reports'
 
 type Dashboard = {
   accounts: { name: string; balance: number; card: { owed: number; available: number } | null }[]
-  totals: { money: number; cardsOwed: number }
+  safe: { money: number; scheduled: number; cardsOwed: number; savings: number; result: number }
+  coming: unknown[]
   summary: { month: string; income: number; expense: number; net: number }
   topCategories: { categoryId: number; name: string; total: number }[]
   entries: { id: number; type: string; amount: number; date: string }[]
@@ -35,7 +36,7 @@ test.group('Dashboard', (group) => {
     const { component, data } = await dashboard(visit)
 
     assert.equal(component, 'dashboard')
-    assert.deepEqual(data.totals, { money: 23_250_000, cardsOwed: 50_000 })
+    assert.deepInclude(data.safe, { money: 23_250_000, cardsOwed: 50_000 })
     assert.deepEqual(
       data.accounts.map((item) => [item.name, item.balance, item.card?.owed ?? null]),
       [
@@ -106,6 +107,8 @@ test.group('Dashboard', (group) => {
     assert.deepEqual(data.entries, [])
     assert.deepEqual(data.topCategories, [])
     assert.deepEqual(data.summary, { month: currentMonth(), income: 0, expense: 0, net: 0 })
+    assert.deepEqual(data.coming, [])
+    assert.deepEqual(data.safe, { money: 0, scheduled: 0, cardsOwed: 0, savings: 0, result: 0 })
   })
 
   test('takes a new entry and shows the new figures', async ({ assert }) => {
@@ -123,6 +126,6 @@ test.group('Dashboard', (group) => {
     assert.match(response.headers.get('location')!, /\/dashboard$/)
     const { data } = await dashboard(visit)
     assert.equal(data.summary.expense, 1_851_000)
-    assert.equal(data.totals.money, 23_249_000)
+    assert.equal(data.safe.money, 23_249_000)
   })
 })

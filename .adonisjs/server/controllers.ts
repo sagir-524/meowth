@@ -12,6 +12,7 @@ export const controllers = {
   Notifications: () => import('#controllers/notifications_controller'),
   Push: () => import('#controllers/push_controller'),
   Reports: () => import('#controllers/reports_controller'),
+  Scheduled: () => import('#controllers/scheduled_controller'),
   Session: () => import('#controllers/session_controller'),
   Transactions: () => import('#controllers/transactions_controller'),
 }

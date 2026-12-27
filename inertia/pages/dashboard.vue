@@ -11,6 +11,9 @@ import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
 import Money from '~/components/money.vue'
 import AccountSummary from '~/components/dashboard/account_summary.vue'
+import SafeToSpend from '~/components/dashboard/safe_to_spend.vue'
+import UpcomingList from '~/components/scheduled/upcoming_list.vue'
+import type { UpcomingRow } from '~/lib/scheduled'
 import EntryDays from '~/components/transactions/entry_days.vue'
 import { Button } from '~/components/ui/button'
 import { Card, CardContent } from '~/components/ui/card'
@@ -19,7 +22,16 @@ defineOptions({ layout: AppLayout })
 
 const props = defineProps<{
   accounts: Data.Account[]
-  totals: { money: number; cardsOwed: number }
+  safe: {
+    money: number
+    scheduled: number
+    cardsOwed: number
+    savings: number
+    result: number
+  }
+  coming: UpcomingRow[]
+  comingMore: number
+  today: string
   summary: { month: string; income: number; expense: number; net: number }
   topCategories: { categoryId: number; name: string; archived: boolean; total: number }[]
   entries: Data.Transaction[]
@@ -55,20 +67,27 @@ const textLink = 'h-11 md:h-9'
       </CardContent>
     </Card>
 
-    <dl v-else class="grid gap-3 sm:grid-cols-2">
-      <Card class="py-4">
-        <CardContent class="px-4">
-          <dt class="text-muted-foreground text-sm">In bank, wallets and cash</dt>
-          <dd class="text-2xl font-semibold"><Money :paisa="totals.money" /></dd>
+    <SafeToSpend v-else :safe="safe" />
+
+    <section aria-labelledby="coming-heading">
+      <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 id="coming-heading" class="font-semibold">Coming up</h2>
+        <Button as-child variant="ghost" :class="textLink">
+          <Link route="scheduled.index">See scheduled costs</Link>
+        </Button>
+      </div>
+      <Card v-if="coming.length === 0">
+        <CardContent class="text-muted-foreground text-center text-sm">
+          Nothing is overdue or due in the next 7 days.
         </CardContent>
       </Card>
-      <Card class="py-4">
-        <CardContent class="px-4">
-          <dt class="text-muted-foreground text-sm">Owed on cards</dt>
-          <dd class="text-2xl font-semibold"><Money :paisa="totals.cardsOwed" /></dd>
-        </CardContent>
+      <Card v-else class="gap-0 py-0">
+        <UpcomingList :rows="coming" :today="today" />
+        <p v-if="comingMore" class="text-muted-foreground border-t px-4 py-3 text-sm">
+          And {{ comingMore }} more.
+        </p>
       </Card>
-    </dl>
+    </section>
 
     <div class="grid items-start gap-6 lg:grid-cols-2">
       <section aria-labelledby="month-heading" class="min-w-0">

@@ -76,6 +76,14 @@ export async function reopenPaymentOf(entry: Transaction, client: TransactionCli
   await saveNextDue(item, client)
 }
 
+/** The name of the scheduled cost that an expense paid, or null */
+export async function costPaidBy(entryId: number): Promise<string | null> {
+  const payment = await ScheduledPayment.findBy('transactionId', entryId)
+  const item = payment && (await ScheduledItem.find(payment.scheduledItemId))
+
+  return item?.name ?? null
+}
+
 function split(payments: Payment[]) {
   return {
     paid: new Set(payments.filter((one) => one.transactionId !== null).map(({ dueOn }) => dueOn)),

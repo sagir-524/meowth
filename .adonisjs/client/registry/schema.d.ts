@@ -385,6 +385,71 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/push_controller').default['test']>>>
     }
   }
+  'scheduled.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/scheduled'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/scheduled_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/scheduled_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/scheduled_controller').default['index']>>>
+    }
+  }
+  'scheduled.store': {
+    methods: ["POST"]
+    pattern: '/scheduled'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/scheduled_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/scheduled_controller').default['store']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/scheduled_controller').default['store']>>>
+    }
+  }
+  'scheduled.update': {
+    methods: ["PUT"]
+    pattern: '/scheduled/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/scheduled_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/scheduled_controller').default['update']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/scheduled_controller').default['update']>>>
+    }
+  }
+  'scheduled.destroy': {
+    methods: ["DELETE"]
+    pattern: '/scheduled/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/scheduled_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/scheduled_controller').default['destroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/scheduled_controller').default['destroy']>>>
+    }
+  }
+  'scheduled.pay': {
+    methods: ["POST"]
+    pattern: '/scheduled/:id/pay'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/scheduled_item').scheduledPaymentValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/scheduled_item').scheduledPaymentValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/scheduled_controller').default['pay']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/scheduled_controller').default['pay']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/scheduled_controller').default['pay']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'budgets.index': {
     methods: ["GET","HEAD"]
     pattern: '/budgets'

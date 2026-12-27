@@ -76,6 +76,18 @@ router
     router.delete('push/subscription', [controllers.Push, 'destroy'])
     router.post('push/test', [controllers.Push, 'test'])
 
+    router.get('scheduled', [controllers.Scheduled, 'index'])
+    router.post('scheduled', [controllers.Scheduled, 'store'])
+    router
+      .put('scheduled/:id', [controllers.Scheduled, 'update'])
+      .where('id', router.matchers.number())
+    router
+      .delete('scheduled/:id', [controllers.Scheduled, 'destroy'])
+      .where('id', router.matchers.number())
+    router
+      .post('scheduled/:id/pay', [controllers.Scheduled, 'pay'])
+      .where('id', router.matchers.number())
+
     router.get('budgets', [controllers.Budgets, 'index'])
     router
       .put('budgets/categories/:id/limit', [controllers.Budgets, 'updateLimit'])

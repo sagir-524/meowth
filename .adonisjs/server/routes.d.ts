@@ -33,6 +33,11 @@ export type ScannedRoutes = {
     'push.store': { paramsTuple?: []; params?: {} }
     'push.destroy': { paramsTuple?: []; params?: {} }
     'push.test': { paramsTuple?: []; params?: {} }
+    'scheduled.index': { paramsTuple?: []; params?: {} }
+    'scheduled.store': { paramsTuple?: []; params?: {} }
+    'scheduled.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'scheduled.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'scheduled.pay': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'budgets.index': { paramsTuple?: []; params?: {} }
     'budgets.update_limit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'budgets.remove_usual_limit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -60,6 +65,7 @@ export type ScannedRoutes = {
     'accounts.index': { paramsTuple?: []; params?: {} }
     'notifications.index': { paramsTuple?: []; params?: {} }
     'push.key': { paramsTuple?: []; params?: {} }
+    'scheduled.index': { paramsTuple?: []; params?: {} }
     'budgets.index': { paramsTuple?: []; params?: {} }
     'categories.index': { paramsTuple?: []; params?: {} }
   }
@@ -75,6 +81,7 @@ export type ScannedRoutes = {
     'accounts.index': { paramsTuple?: []; params?: {} }
     'notifications.index': { paramsTuple?: []; params?: {} }
     'push.key': { paramsTuple?: []; params?: {} }
+    'scheduled.index': { paramsTuple?: []; params?: {} }
     'budgets.index': { paramsTuple?: []; params?: {} }
     'categories.index': { paramsTuple?: []; params?: {} }
   }
@@ -92,6 +99,8 @@ export type ScannedRoutes = {
     'notifications.mark_read': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'push.store': { paramsTuple?: []; params?: {} }
     'push.test': { paramsTuple?: []; params?: {} }
+    'scheduled.store': { paramsTuple?: []; params?: {} }
+    'scheduled.pay': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'budgets.no_limit_this_month': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'month': ParamValue} }
     'categories.store': { paramsTuple?: []; params?: {} }
     'categories.starter': { paramsTuple?: []; params?: {} }
@@ -101,6 +110,7 @@ export type ScannedRoutes = {
   PUT: {
     'transactions.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'accounts.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'scheduled.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'budgets.update_limit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'budgets.update_savings': { paramsTuple?: []; params?: {} }
     'categories.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -109,6 +119,7 @@ export type ScannedRoutes = {
     'transactions.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'accounts.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'push.destroy': { paramsTuple?: []; params?: {} }
+    'scheduled.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'budgets.remove_usual_limit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'budgets.use_usual_limit': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'month': ParamValue} }
     'budgets.remove_savings': { paramsTuple?: []; params?: {} }

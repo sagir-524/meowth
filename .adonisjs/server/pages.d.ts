@@ -18,6 +18,7 @@ declare module '@adonisjs/inertia/types' {
     'errors/server_error': ExtractProps<(typeof import('../../inertia/pages/errors/server_error.vue'))['default']>
     'notifications/index': ExtractProps<(typeof import('../../inertia/pages/notifications/index.vue'))['default']>
     'reports/index': ExtractProps<(typeof import('../../inertia/pages/reports/index.vue'))['default']>
+    'scheduled/index': ExtractProps<(typeof import('../../inertia/pages/scheduled/index.vue'))['default']>
     'transactions/index': ExtractProps<(typeof import('../../inertia/pages/transactions/index.vue'))['default']>
   }
 }

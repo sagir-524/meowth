@@ -182,6 +182,36 @@ const routes = {
     tokens: [[0,"push"],[0,"test"]],
     types: placeholder as Registry['push.test']['types'],
   },
+  'scheduled.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/scheduled',
+    tokens: [[0,"scheduled"]],
+    types: placeholder as Registry['scheduled.index']['types'],
+  },
+  'scheduled.store': {
+    methods: ["POST"],
+    pattern: '/scheduled',
+    tokens: [[0,"scheduled"]],
+    types: placeholder as Registry['scheduled.store']['types'],
+  },
+  'scheduled.update': {
+    methods: ["PUT"],
+    pattern: '/scheduled/:id',
+    tokens: [[0,"scheduled"],[1,"id"]],
+    types: placeholder as Registry['scheduled.update']['types'],
+  },
+  'scheduled.destroy': {
+    methods: ["DELETE"],
+    pattern: '/scheduled/:id',
+    tokens: [[0,"scheduled"],[1,"id"]],
+    types: placeholder as Registry['scheduled.destroy']['types'],
+  },
+  'scheduled.pay': {
+    methods: ["POST"],
+    pattern: '/scheduled/:id/pay',
+    tokens: [[0,"scheduled"],[1,"id"],[0,"pay"]],
+    types: placeholder as Registry['scheduled.pay']['types'],
+  },
   'budgets.index': {
     methods: ["GET","HEAD"],
     pattern: '/budgets',

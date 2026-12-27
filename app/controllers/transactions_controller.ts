@@ -5,6 +5,7 @@ import UserTransformer from '#transformers/user_transformer'
 import { createEntry, deleteEntry, LedgerError, updateEntry } from '#services/ledger'
 import { AttachmentError, removeFiles, saveWithAttachments } from '#services/attachments'
 import { currentMonth } from '#services/dates'
+import { costPaidBy } from '#services/scheduled_payments'
 import { formatTaka } from '#services/money'
 import {
   archivedBalanceWarnings,
@@ -89,10 +90,14 @@ export default class TransactionsController {
     const { params, session } = ctx
     const { id } = await findEntryOrFail(params.id)
 
+    // Asked first, as deleting the entry removes the link
+    const cost = await costPaidBy(id)
+
     try {
       const entry = await deleteEntry(id)
       await removeFiles(entry.attachments.map((attachment) => attachment.storagePath))
-      session.flash('success', `Deleted ${entry.type} of ৳${formatTaka(entry.amount)}`)
+      const due = cost === null ? '' : `. "${cost}" is due again`
+      session.flash('success', `Deleted ${entry.type} of ৳${formatTaka(entry.amount)}${due}`)
       await this.#warn(ctx, [entry.fromAccountId, entry.toAccountId])
     } catch (error) {
       // A button without a form, so a refusal is shown as a toast

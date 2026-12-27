@@ -73,7 +73,7 @@ useEventListener(viewport, ['resize', 'scroll'], fitToViewport)
       @open-auto-focus="$emit('openAutoFocus', $event)"
       @close-auto-focus="restoreFocus"
     >
-      <div class="grid gap-1.5 px-6 pt-6 pr-12">
+      <div class="grid min-w-0 gap-1.5 px-6 pt-6 pr-12 wrap-anywhere">
         <DialogTitle class="text-lg leading-tight font-semibold">{{ title }}</DialogTitle>
         <DialogDescription v-if="description" class="text-muted-foreground text-sm">
           {{ description }}
@@ -94,7 +94,7 @@ useEventListener(viewport, ['resize', 'scroll'], fitToViewport)
       @close-auto-focus="restoreFocus"
     >
       <div class="flex items-start justify-between gap-2 py-2 pr-2 pl-4">
-        <div class="grid min-w-0 gap-1.5 pt-2.5">
+        <div class="grid min-w-0 gap-1.5 pt-2.5 wrap-anywhere">
           <DrawerTitle class="leading-tight">{{ title }}</DrawerTitle>
           <DrawerDescription v-if="description">{{ description }}</DrawerDescription>
         </div>

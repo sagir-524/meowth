@@ -183,6 +183,12 @@ An expense that reaches a limit goes through these steps:
 - `runReminders` (`app/services/reminders.ts`) is called by the worker's sweep every minute, not planned in Redis. From 08:00 in Dhaka it saves the day in `reminder_days` together with its reminders, for dates 3 days ahead and today. After a pause it also covers missed days, up to 14. Pass `now` in tests.
 - `notifications.kind` is `limit`, `cost_due` or `card_due`, and a database check says which columns each has. In code, use the `AlertMessage` union from `alertMessage`, not the nullable columns.
 
+## Scheduled screens and Safe to spend
+
+- `/scheduled` (`scheduled_controller.ts`) lists the costs and what is overdue or due in 30 days. Add, edit and pay choices come from the shared prop `entryForm`.
+- `app/services/safe_to_spend.ts`: money minus unpaid costs to the end of this month, all card debt and the savings target. It takes the `totals` of `accountOverview`. Card bills are already in the debt, so never subtract them again.
+- `app/services/upcoming.ts` merges costs and card bills, also for the dashboard's "Coming up". A card gets one row, because a later bill includes an unpaid earlier one, and bills from before the card was added are left out. Only a cost's next due date is `payable`.
+
 ## Dashboard and reports
 
 - Figures come from `app/services/reports.ts` (income and expense entries only) and the accounts service. Pages do not add up money; changes between months come from the services too.
