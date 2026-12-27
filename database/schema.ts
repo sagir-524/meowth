@@ -167,6 +167,31 @@ export class HouseholdSchema extends BaseModel {
   declare updatedAt: DateTime
 }
 
+export class InvitationSchema extends BaseModel {
+  static $columns = ['closedAt', 'createdAt', 'email', 'expiresAt', 'hash', 'householdId', 'id', 'invitedBy', 'outcome', 'updatedAt'] as const
+  $columns = InvitationSchema.$columns
+  @column.dateTime()
+  declare closedAt: DateTime | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare email: string
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column()
+  declare hash: string
+  @column()
+  declare householdId: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare invitedBy: number
+  @column()
+  declare outcome: 'accepted' | 'declined' | 'cancelled' | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+}
+
 export class LimitCheckSchema extends BaseModel {
   static $columns = ['createdAt', 'doneAt', 'id', 'previousAmount', 'previousCategoryId', 'previousMonth', 'transactionId'] as const
   $columns = LimitCheckSchema.$columns

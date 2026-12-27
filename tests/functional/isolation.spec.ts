@@ -89,6 +89,9 @@ const CASES: Record<string, Case | Case[]> = {
     path: { id: id('household') },
     forMembers: 'It is one of their own households',
   },
+  // Someone they invited cannot be answered for, and nobody else's household joined
+  'POST /invitations/:id/accept': { path: { id: id('received') } },
+  'POST /invitations/:id/decline': { path: { id: id('received') } },
   'GET /notifications': {},
   'POST /notifications/read': {},
   'POST /notifications/:id/open': [
@@ -124,6 +127,11 @@ const CASES: Record<string, Case | Case[]> = {
 
   'GET /dashboard': {},
   'GET /reports': [{ query: { month, kind: 'expense' } }, { query: { month, kind: 'income' } }],
+
+  'GET /household': {},
+  'POST /invitations': { body: { email: 'new@example.com' } },
+  'POST /invitations/:id/resend': { path: { id: id('invitation') } },
+  'POST /invitations/:id/cancel': { path: { id: id('invitation') } },
 
   'GET /transactions': [
     {},
@@ -231,6 +239,8 @@ const OPEN_ROUTES: Record<string, string> = {
   'GET /reset-password/link': 'Keeps what is in the link for the next page',
   'GET /reset-password': 'Shows the address of the account only to whoever has its link',
   'POST /reset-password': 'Sets a password by the secret in a link, and not by an id',
+  'GET /invitation/link': 'Keeps what is in the link for the next page, whoever it is for',
+  'GET /invitation': 'Shows an invitation only to whoever has its link',
 }
 
 const repaid = { amount: 200, date, note: 'New' }
@@ -317,7 +327,7 @@ for (const { title, inBoth } of SETTINGS) {
 
     test('is found by the search for leaks on the pages of its owner', async ({ assert }) => {
       const pages = ['dashboard', 'reports', 'transactions', 'accounts', 'scheduled', 'loans']
-      for (const page of [...pages, 'budgets', 'categories', 'notifications']) {
+      for (const page of [...pages, 'budgets', 'categories', 'notifications', 'household']) {
         const { props } = await inertiaPage(setting.them, `/${page}`)
         const leaks = setting.leaksIn(props, new Map())
         assert.isTrue(

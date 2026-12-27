@@ -24,6 +24,9 @@ export async function findMemberIds(
 }
 
 /** The people of a household, for filters and for naming the owners of accounts */
-export function membersOf(household: HouseholdRef): Promise<User[]> {
-  return User.query().whereIn('id', memberIds(household)).orderBy('id')
+export function membersOf(
+  household: HouseholdRef,
+  client?: TransactionClientContract
+): Promise<User[]> {
+  return User.query({ client }).whereIn('id', memberIds(household)).orderBy('id')
 }

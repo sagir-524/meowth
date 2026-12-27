@@ -1,13 +1,14 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { sendVerification } from '#services/email_verification'
+import { invitationLink, invitedAddress } from '#services/invitation_links'
 import { formError, isTooMany, waitFor } from '#services/rate_limits'
 import { signIn } from '#services/sign_in'
 import { registerUser } from '#services/user_accounts'
 import { registrationValidator } from '#validators/user'
 
 export default class RegistrationController {
-  async create({ inertia }: HttpContext) {
-    return inertia.render('auth/register', {})
+  async create(ctx: HttpContext) {
+    return ctx.inertia.render('auth/register', { invitedEmail: await invitedAddress(ctx) })
   }
 
   async store(ctx: HttpContext) {
@@ -15,8 +16,10 @@ export default class RegistrationController {
     const input = await request.validateUsing(registrationValidator)
 
     try {
-      const user = await registerUser(input, request.ip())
-      await signIn(ctx, user)
+      const user = await registerUser(input, request.ip(), invitationLink(ctx))
+      const next = await signIn(ctx, user)
+      // The link of an invitation has proved the address
+      if (user.emailVerifiedAt) return response.redirect().withQs(false).toRoute(next)
 
       try {
         await sendVerification(user, request.ip())

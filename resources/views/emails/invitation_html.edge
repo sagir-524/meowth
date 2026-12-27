@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>You are invited to a household</title>
+  </head>
+  <body
+    style="margin: 0; padding: 24px 16px; font-family: sans-serif; font-size: 16px; line-height: 1.5;"
+  >
+    <div style="max-width: 480px; margin: 0 auto;">
+      <h1 style="margin: 0 0 16px; font-size: 20px;">You are invited to a household</h1>
+      <p style="margin: 0 0 16px;">
+        {{ inviter ?? 'Someone' }}
+        invites you to share a household in Meowth, a budgeting app. See who it is, and accept or decline here:
+      </p>
+      <p style="margin: 0 0 16px;">
+        <a
+          href="{{ link }}"
+          style="display: inline-block; padding: 12px 20px; border-radius: 8px; background-color: #171717; color: #ffffff; text-decoration: none; border: 1px solid #a3a3a3;"
+        >
+          See the invitation
+        </a>
+      </p>
+      <p style="margin: 0 0 16px;">
+        The invitation is only for
+        {{ email }}
+        and can be answered for
+        {{ days }}
+        days. A newer mail replaces this one. If the button does not work, copy this address into your browser:
+      </p>
+      <p style="margin: 0 0 16px; font-size: 14px; word-break: break-all;">{{ link }}</p>
+      <p style="margin: 0 0 16px;">
+        <strong>If you do not know who this is, or do not want to join,</strong>
+        ignore this mail. Nothing happens unless you accept. Do not pass the link on.
+      </p>
+      <p style="margin: 0; font-size: 14px;">Sent by Meowth at {{ home }}</p>
+    </div>
+  </body>
+</html>

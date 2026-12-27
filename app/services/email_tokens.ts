@@ -27,6 +27,9 @@ export const RESET_PASSWORD_HOURS = 1
 /** 256 random bits */
 const TOKEN_BYTES = 32
 
+/** A new one. It goes into a mail, and nowhere else. */
+export const makeToken = () => randomBytes(TOKEN_BYTES).toString('base64url')
+
 /** What is stored of a token. It is random, so it needs no slow hash. */
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex')
@@ -38,7 +41,7 @@ export async function issueToken(
   purpose: EmailTokenPurpose,
   hours: number
 ): Promise<{ token: string; email: string }> {
-  const token = randomBytes(TOKEN_BYTES).toString('base64url')
+  const token = makeToken()
   const now = DateTime.now()
 
   const email = await db.transaction(async (client) => {

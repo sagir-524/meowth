@@ -10,7 +10,7 @@ import { recogniseDevice } from '#services/push_subscriptions'
  */
 
 /** Pages that a signed-out person can be sent back to. Only the server names one. */
-export type ReturnRoute = 'email_verification.confirm'
+export type ReturnRoute = 'email_verification.confirm' | 'invitation_answers.show'
 
 const RETURN_TO = 'return_to'
 /** Which password a session was started with */

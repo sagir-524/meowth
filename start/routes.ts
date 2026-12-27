@@ -40,8 +40,12 @@ router.get('reset-password/link', [controllers.PasswordReset, 'link'])
 router.get('reset-password', [controllers.PasswordReset, 'edit'])
 router.post('reset-password', [controllers.PasswordReset, 'update'])
 
-// Someone who has not confirmed their address can use these, those above and
-// logout, and no other route of the app (verified_email_middleware.ts)
+// The link of an invitation, and the page it leads to, for anyone who has it
+router.get('invitation/link', [controllers.InvitationAnswers, 'link'])
+router.get('invitation', [controllers.InvitationAnswers, 'show'])
+
+// Someone who has not confirmed their address can use these, those above, the
+// answers to an invitation and logout, and no other route of the app (verified_email_middleware.ts)
 router
   .group(() => {
     router.get('verify-email', [controllers.EmailVerification, 'show'])
@@ -59,6 +63,13 @@ router
     router.post('households', [controllers.Households, 'store'])
     router
       .post('households/:id/open', [controllers.Households, 'open'])
+      .where('id', router.matchers.number())
+
+    router
+      .post('invitations/:id/accept', [controllers.InvitationAnswers, 'accept'])
+      .where('id', router.matchers.number())
+    router
+      .post('invitations/:id/decline', [controllers.InvitationAnswers, 'decline'])
       .where('id', router.matchers.number())
 
     router.get('notifications', [controllers.Notifications, 'index'])
@@ -82,6 +93,15 @@ router
   .group(() => {
     router.get('dashboard', [controllers.Dashboard, 'index']).as('dashboard')
     router.get('reports', [controllers.Reports, 'index'])
+
+    router.get('household', [controllers.Households, 'show'])
+    router.post('invitations', [controllers.Invitations, 'store'])
+    router
+      .post('invitations/:id/resend', [controllers.Invitations, 'resend'])
+      .where('id', router.matchers.number())
+    router
+      .post('invitations/:id/cancel', [controllers.Invitations, 'cancel'])
+      .where('id', router.matchers.number())
 
     router.get('transactions', [controllers.Transactions, 'index'])
     router.post('transactions', [controllers.Transactions, 'store']).use(middleware.entryUploads())

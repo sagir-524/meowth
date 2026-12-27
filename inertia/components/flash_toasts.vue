@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { onMounted, watch } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import { toast } from 'vue-sonner'
 import { useTheme } from '~/composables/use_theme'
@@ -27,21 +27,25 @@ watch(
   }
 )
 
-watch(
-  () => page.flash,
-  (flash) => {
-    // A new message replaces the ones before it
-    if (flash.error || flash.success || flash.warning) {
-      shown.forEach((id) => toast.dismiss(id))
-      shown = []
-    }
-    if (flash.error) toast.error(flash.error, { id: flashId() })
-    if (flash.success) toast.success(flash.success, { id: flashId() })
-    // Its own toast, so that it does not replace the success message
-    if (flash.warning) toast.warning(flash.warning, { id: flashId(), duration: 10_000 })
-  },
-  { immediate: true }
-)
+// Not before: the Toaster below misses what comes until it is there, which is the
+// message of a page that has another layout than the one before
+onMounted(() => {
+  watch(
+    () => page.flash,
+    (flash) => {
+      // A new message replaces the ones before it
+      if (flash.error || flash.success || flash.warning) {
+        shown.forEach((id) => toast.dismiss(id))
+        shown = []
+      }
+      if (flash.error) toast.error(flash.error, { id: flashId() })
+      if (flash.success) toast.success(flash.success, { id: flashId() })
+      // Its own toast, so that it does not replace the success message
+      if (flash.warning) toast.warning(flash.warning, { id: flashId(), duration: 10_000 })
+    },
+    { immediate: true }
+  )
+})
 </script>
 
 <template>

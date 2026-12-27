@@ -12,6 +12,10 @@ import { currentMonth, today } from '#services/dates'
 import { createEntry, type EntryInput } from '#services/ledger'
 import { addRepayment, createLoan } from '#services/loans'
 import { issueToken } from '#services/email_tokens'
+import { laterWorkSettled } from '#services/after_answer'
+import { createHousehold } from '#services/households'
+import { invite } from '#services/invitations'
+import { createPerson } from '#tests/helpers/households'
 import { createScheduledItem, markPaid } from '#services/scheduled_items'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -81,6 +85,20 @@ export async function fillHousehold({ household, owner, recorder, marked }: Opti
   await setSavingsTarget(owner, money(6))
   // A link in a mail that they have not used
   await issueToken(owner, 'verify_email', 24)
+
+  // The first is from this household, the second is for its owner to answer
+  const inviteFrom = (from: Household, email: string) =>
+    invite(email, { id: from.ownerId, householdId: from.id }, '203.0.113.99', Promise.resolve())
+  const invitation = await inviteFrom(
+    household,
+    `${text('guest').replace(' ', '.').toLowerCase()}@example.com`
+  )
+  const host = await createHousehold(
+    { name: text('other family') },
+    await createPerson({ household: null, fullName: text('host') })
+  )
+  const received = await inviteFrom(host, owner.email)
+  await laterWorkSettled()
 
   const entry = (input: Partial<EntryInput>) => (client?: TransactionClientContract) =>
     createEntry({ date, note: text('note'), ...input } as EntryInput, member, { client })
@@ -248,5 +266,8 @@ export async function fillHousehold({ household, owner, recorder, marked }: Opti
     limitAlert: limitAlert.id,
     costAlert: costAlert.id,
     cardAlert: cardAlert.id,
+    invitation: invitation.id,
+    /** To another household, for the owner to answer */
+    received: received.id,
   }
 }

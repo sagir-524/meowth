@@ -7,6 +7,7 @@ import {
   House,
   PiggyBank,
   Tags,
+  UsersRound,
   Wallet,
 } from '@lucide/vue'
 import type { urlFor } from '~/client'
@@ -32,6 +33,7 @@ export const navItems: NavItem[] = [
   { route: 'loans.index', label: 'Loans', icon: HandCoins },
   { route: 'reports.index', label: 'Reports', icon: ChartColumn },
   { route: 'categories.index', label: 'Categories', icon: Tags },
+  { route: 'households.show', label: 'Household', icon: UsersRound },
 ]
 
 export interface AddAction {

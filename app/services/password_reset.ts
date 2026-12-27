@@ -1,11 +1,9 @@
 import User from '#models/user'
 import ResetPasswordMail from '#mails/reset_password_mail'
-import { createHash, randomInt } from 'node:crypto'
-import { setTimeout } from 'node:timers/promises'
+import { createHash } from 'node:crypto'
 import { DateTime } from 'luxon'
-import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
-import logger from '@adonisjs/core/services/logger'
+import { afterAnswer, laterWorkSettled } from '#services/after_answer'
 import {
   endTokens,
   issueToken,
@@ -30,21 +28,13 @@ export const RESET_MAILS_PER_DAY = 10
 export const RESET_MAILS_PER_IP = 20
 export const RESETS_PER_IP = 20
 
-/** The longest that making a link waits, in milliseconds */
-const SPREAD = 2000
-
-/** Links that are being made and sent */
-const working = new Set<Promise<void>>()
-
 /**
  * Sends a link to the account of this address, if there is one. The address must
  * be as the validator gives it. Throws "E_TOO_MANY_REQUESTS" at a limit.
  *
  * Only the limits are waited for. Everything that differs between an address with
  * an account and one without starts after "answered", so that neither the answer
- * nor the time it takes can tell them apart. It also starts a random moment
- * later: it slows whatever this server does meanwhile, which someone could time
- * with a second request.
+ * nor the time it takes can tell them apart.
  */
 export async function requestPasswordReset(
   email: string,
@@ -59,24 +49,12 @@ export async function requestPasswordReset(
     { key: `reset_mail_ip:${clientNetwork(ip)}`, requests: RESET_MAILS_PER_IP, duration: '1 hour' },
   ])
 
-  const work: Promise<void> = answered
-    // Also when the browser went away without the answer
-    .catch(() => {})
-    // Not in tests, which wait for it
-    .then(() => setTimeout(app.inTest ? 0 : randomInt(SPREAD)))
-    .then(() => sendLink(email))
-    .catch((error) => {
-      // A failed query has the address in its message
-      const { name, code } = error as Error & { code?: string }
-      logger.error({ error: { name, code } }, 'Could not make a link to reset a password')
-    })
-    .finally(() => working.delete(work))
-  working.add(work)
+  afterAnswer(answered, () => sendLink(email), 'Could not make a link to reset a password')
 }
 
 /** For tests, which must not end before the links are made and their mails sent */
 export async function resetLinksSettled(): Promise<void> {
-  await Promise.all(working)
+  await laterWorkSettled()
   await mailsSettled()
 }
 

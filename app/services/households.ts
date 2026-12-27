@@ -156,6 +156,6 @@ function lockUser({ id }: UserRef, client: TransactionClientContract) {
 }
 
 /** An id that does not fit the column would be a database error, so it finds nothing */
-function safeId(id: number | undefined) {
+export function safeId(id: number | undefined) {
   return Number.isInteger(id) && id! > 0 && id! <= MAX_ID ? id! : 0
 }

@@ -1,6 +1,7 @@
 import mail from '@adonisjs/mail/services/main'
 import VerifyEmailMail from '#mails/verify_email_mail'
 import ResetPasswordMail from '#mails/reset_password_mail'
+import InvitationMail from '#mails/invitation_mail'
 import { mailsSettled } from '#services/mails'
 import { resetLinksSettled } from '#services/password_reset'
 
@@ -11,11 +12,11 @@ const fakeMail = () => mail.use() as unknown as Fake
 /** For the setup of a test: those of others stay until then */
 export const forgetMails = () => fakeMail().mails.clear()
 
-type MailClass = typeof VerifyEmailMail | typeof ResetPasswordMail
+type MailClass = typeof VerifyEmailMail | typeof ResetPasswordMail | typeof InvitationMail
 
 /** Those of this kind that went to this address, the oldest first */
 async function mailsTo(kind: MailClass, email: string) {
-  // Links to reset a password are made after their request has been answered
+  // These are sent after their request has been answered, but for confirmations
   await resetLinksSettled()
   await mailsSettled()
 
@@ -59,6 +60,16 @@ export const resetLinks = (email: string) =>
 
 export async function resetLink(email: string) {
   return latest(await resetLinks(email), email)
+}
+
+/** The mails with a link to an invitation */
+export const invitationMails = (email: string) => mailsTo(InvitationMail, email)
+
+export const invitationLinks = (email: string) =>
+  linksTo(InvitationMail, email, /https?:\S+\/invitation\/\S+/)
+
+export async function invitationLink(email: string) {
+  return latest(await invitationLinks(email), email)
 }
 
 /** Every mail goes this way for a while, instead of being kept */

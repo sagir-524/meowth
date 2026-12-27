@@ -15,6 +15,12 @@ export const OPEN_TO_UNVERIFIED = [
   'password_reset.link',
   'password_reset.edit',
   'password_reset.update',
+  // Whoever has the link of an invitation got it by mail, which proves the address
+  // as well. Without it, these tell and change nothing
+  'invitation_answers.link',
+  'invitation_answers.show',
+  'invitation_answers.accept',
+  'invitation_answers.decline',
   'session.destroy',
 ]
 

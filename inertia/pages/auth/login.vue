@@ -12,6 +12,8 @@ defineOptions({ layout: AuthLayout })
 defineProps<{
   /** They opened the link in a mail, and come back to it after signing in */
   confirmsEmail: boolean
+  /** They opened an invitation for this address, and come back to it too */
+  invitedEmail: string | null
 }>()
 </script>
 
@@ -21,6 +23,10 @@ defineProps<{
     <h1 class="text-xl font-semibold tracking-tight">Sign in</h1>
     <p v-if="confirmsEmail" class="text-muted-foreground mt-1 text-sm">
       Sign in to confirm your email address, with the password you chose when you registered.
+    </p>
+    <p v-else-if="invitedEmail" class="text-muted-foreground mt-1 text-sm">
+      To answer the invitation, use the account of
+      <strong class="text-foreground font-medium wrap-anywhere">{{ invitedEmail }}</strong>.
     </p>
     <p v-else class="text-muted-foreground mt-1 text-sm">Use your Meowth account.</p>
   </div>

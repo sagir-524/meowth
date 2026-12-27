@@ -36,10 +36,17 @@ export interface ApiDefinition {
     edit: typeof routes['password_reset.edit']
     update: typeof routes['password_reset.update']
   }
+  invitationAnswers: {
+    link: typeof routes['invitation_answers.link']
+    show: typeof routes['invitation_answers.show']
+    accept: typeof routes['invitation_answers.accept']
+    decline: typeof routes['invitation_answers.decline']
+  }
   households: {
     create: typeof routes['households.create']
     store: typeof routes['households.store']
     open: typeof routes['households.open']
+    show: typeof routes['households.show']
   }
   push: {
     key: typeof routes['push.key']
@@ -50,6 +57,11 @@ export interface ApiDefinition {
   dashboard: typeof routes['dashboard']
   reports: {
     index: typeof routes['reports.index']
+  }
+  invitations: {
+    store: typeof routes['invitations.store']
+    resend: typeof routes['invitations.resend']
+    cancel: typeof routes['invitations.cancel']
   }
   transactions: {
     index: typeof routes['transactions.index']

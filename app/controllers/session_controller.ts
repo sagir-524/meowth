@@ -2,6 +2,7 @@ import User from '#models/user'
 import { loginValidator } from '#validators/user'
 import { throttleLogin } from '#services/login_throttle'
 import { closeStreamsOf } from '#services/live_streams'
+import { invitedAddress } from '#services/invitation_links'
 import { formError, isTooMany, waitFor } from '#services/rate_limits'
 import { returnRoute, signIn } from '#services/sign_in'
 import { unsubscribeDevice } from '#services/push_subscriptions'
@@ -12,6 +13,7 @@ export default class SessionController {
   async create(ctx: HttpContext) {
     return ctx.inertia.render('auth/login', {
       confirmsEmail: returnRoute(ctx) === 'email_verification.confirm',
+      invitedEmail: await invitedAddress(ctx),
     })
   }
 

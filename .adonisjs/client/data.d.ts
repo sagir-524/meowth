@@ -11,8 +11,10 @@ import type AccountTransformer from '#transformers/account_transformer'
 import type CategoryOptionTransformer from '#transformers/category_option_transformer'
 import type CategoryTransformer from '#transformers/category_transformer'
 import type HouseholdTransformer from '#transformers/household_transformer'
+import type InvitationTransformer from '#transformers/invitation_transformer'
 import type LoanTransformer from '#transformers/loan_transformer'
 import type NotificationTransformer from '#transformers/notification_transformer'
+import type ReceivedInvitationTransformer from '#transformers/received_invitation_transformer'
 import type ScheduledItemTransformer from '#transformers/scheduled_item_transformer'
 import type TransactionTransformer from '#transformers/transaction_transformer'
 import type UserTransformer from '#transformers/user_transformer'
@@ -39,6 +41,10 @@ export namespace Data {
   export namespace Household {
     export type Variants = InferVariants<HouseholdTransformer>
   }
+  export type Invitation = InferData<InvitationTransformer>
+  export namespace Invitation {
+    export type Variants = InferVariants<InvitationTransformer>
+  }
   export type Loan = InferData<LoanTransformer>
   export namespace Loan {
     export type Variants = InferVariants<LoanTransformer>
@@ -46,6 +52,10 @@ export namespace Data {
   export type Notification = InferData<NotificationTransformer>
   export namespace Notification {
     export type Variants = InferVariants<NotificationTransformer>
+  }
+  export type ReceivedInvitation = InferData<ReceivedInvitationTransformer>
+  export namespace ReceivedInvitation {
+    export type Variants = InferVariants<ReceivedInvitationTransformer>
   }
   export type ScheduledItem = InferData<ScheduledItemTransformer>
   export namespace ScheduledItem {

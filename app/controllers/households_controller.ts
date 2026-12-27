@@ -1,11 +1,39 @@
+import Household from '#models/household'
+import { memberOf } from '#middleware/household_middleware'
+import { membersOf } from '#services/household_members'
 import { createHousehold, HouseholdError, switchHousehold } from '#services/households'
+import { invitationsFor, invitationsOf } from '#services/invitations'
+import InvitationTransformer from '#transformers/invitation_transformer'
+import ReceivedInvitationTransformer from '#transformers/received_invitation_transformer'
+import UserTransformer from '#transformers/user_transformer'
 import { householdValidator } from '#validators/household'
 import type { HttpContext } from '@adonisjs/core/http'
 
-/** For anyone signed in: these work without a household */
+/** For anyone signed in: these work without a household, but for "show" */
 export default class HouseholdsController {
-  async create({ inertia }: HttpContext) {
-    return inertia.render('households/create', {})
+  /** Creating one, or joining one that they are invited to */
+  async create({ auth, inertia }: HttpContext) {
+    return inertia.render('households/create', {
+      invitations: ReceivedInvitationTransformer.transform(
+        await invitationsFor(auth.getUserOrFail())
+      ),
+    })
+  }
+
+  /** Who belongs to the open household. Only its owner sees who is invited. */
+  async show(ctx: HttpContext) {
+    const { auth, inertia } = ctx
+    const member = memberOf(ctx)
+    const { ownerId } = await Household.findOrFail(member.householdId)
+    const invitations = await invitationsOf(member)
+
+    return inertia.render('households/show', {
+      members: UserTransformer.transform(await membersOf(member)),
+      ownerId,
+      invitations: invitations && InvitationTransformer.transform(invitations),
+      // Their own, to other households
+      received: ReceivedInvitationTransformer.transform(await invitationsFor(auth.getUserOrFail())),
+    })
   }
 
   async store({ auth, request, response, session }: HttpContext) {

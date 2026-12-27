@@ -7,6 +7,7 @@ import { errors as vineErrors } from '@vinejs/vine'
 import { DateTime } from 'luxon'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { endTokens, lockPerson } from '#services/email_tokens'
+import { provesAddress } from '#services/invitations'
 import { closeStreamsOf } from '#services/live_streams'
 import { clientNetwork, countTowards } from '#services/rate_limits'
 import {
@@ -36,15 +37,18 @@ export const REGISTRATIONS_PER_IP = 10
  * as verified. They belong to no household until they create or join one.
  */
 export async function createUser(data: NewUser) {
-  return addUser(data, { emailVerifiedAt: DateTime.now() })
+  return addUser(data, async () => DateTime.now())
 }
 
 /**
  * Adds someone who registered in the app, with an address that is still to be
  * verified. It is counted first, because the error for a taken address tells who
  * has an account. Throws "E_TOO_MANY_REQUESTS" at the limit.
+ *
+ * The hash of an open invitation's link proves the address it was sent to, so
+ * that one is verified at once. Any other address is not.
  */
-export async function registerUser(data: NewUser, ip: string) {
+export async function registerUser(data: NewUser, ip: string, invitationLink: string | null) {
   await countTowards([
     {
       key: `register:${clientNetwork(ip)}`,
@@ -53,14 +57,20 @@ export async function registerUser(data: NewUser, ip: string) {
     },
   ])
 
-  return addUser(data, { emailVerifiedAt: null })
+  return addUser(data, async (email) =>
+    (await provesAddress(invitationLink, email)) ? DateTime.now() : null
+  )
 }
 
-async function addUser(data: NewUser, verified: Pick<User, 'emailVerifiedAt'>) {
+async function addUser(
+  data: NewUser,
+  verifiedAt: (email: string) => Promise<User['emailVerifiedAt']>
+) {
   const { fullName, email, password } = await createUserValidator.validate(data)
+  const emailVerifiedAt = await verifiedAt(email)
 
   try {
-    return await User.create({ fullName, email, password, ...verified })
+    return await User.create({ fullName, email, password, emailVerifiedAt })
   } catch (error) {
     // Someone else took the address since the validator looked
     if ((error as { constraint?: string }).constraint !== 'users_email_unique') throw error

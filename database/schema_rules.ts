@@ -49,6 +49,9 @@ export default {
     email_tokens: {
       columns: { purpose: oneOf('verify_email', 'reset_password') },
     },
+    invitations: {
+      columns: { outcome: oneOf('accepted', 'declined', 'cancelled') },
+    },
     notifications: {
       columns: { kind: oneOf('limit', 'cost_due', 'card_due') },
     },

@@ -9,6 +9,10 @@ import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 
 defineOptions({ layout: AuthLayout })
+defineProps<{
+  /** They opened an invitation for this address, whose link confirms it */
+  invitedEmail: string | null
+}>()
 
 /**
  * Makes the password fields anew, and so empty, after an error. "reset-on-error"
@@ -21,7 +25,10 @@ const attempt = ref(0)
   <Head title="Register" />
   <div class="mb-6 text-center">
     <h1 class="text-xl font-semibold tracking-tight">Register</h1>
-    <p class="text-muted-foreground mt-1 text-sm">
+    <p v-if="invitedEmail" class="text-muted-foreground mt-1 text-sm">
+      To answer the invitation, keep the address that it was sent to.
+    </p>
+    <p v-else class="text-muted-foreground mt-1 text-sm">
       You then get a mail to confirm that the address is yours.
     </p>
   </div>
@@ -43,6 +50,7 @@ const attempt = ref(0)
           v-bind="attrs"
           name="email"
           type="email"
+          :default-value="invitedEmail ?? undefined"
           autocomplete="username"
           class="h-11 md:h-9"
         />

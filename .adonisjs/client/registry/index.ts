@@ -104,6 +104,18 @@ const routes = {
     tokens: [[0,"reset-password"]],
     types: placeholder as Registry['password_reset.update']['types'],
   },
+  'invitation_answers.link': {
+    methods: ["GET","HEAD"],
+    pattern: '/invitation/link',
+    tokens: [[0,"invitation"],[0,"link"]],
+    types: placeholder as Registry['invitation_answers.link']['types'],
+  },
+  'invitation_answers.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/invitation',
+    tokens: [[0,"invitation"]],
+    types: placeholder as Registry['invitation_answers.show']['types'],
+  },
   'email_verification.show': {
     methods: ["GET","HEAD"],
     pattern: '/verify-email',
@@ -145,6 +157,18 @@ const routes = {
     pattern: '/households/:id/open',
     tokens: [[0,"households"],[1,"id"],[0,"open"]],
     types: placeholder as Registry['households.open']['types'],
+  },
+  'invitation_answers.accept': {
+    methods: ["POST"],
+    pattern: '/invitations/:id/accept',
+    tokens: [[0,"invitations"],[1,"id"],[0,"accept"]],
+    types: placeholder as Registry['invitation_answers.accept']['types'],
+  },
+  'invitation_answers.decline': {
+    methods: ["POST"],
+    pattern: '/invitations/:id/decline',
+    tokens: [[0,"invitations"],[1,"id"],[0,"decline"]],
+    types: placeholder as Registry['invitation_answers.decline']['types'],
   },
   'notifications.index': {
     methods: ["GET","HEAD"],
@@ -205,6 +229,30 @@ const routes = {
     pattern: '/reports',
     tokens: [[0,"reports"]],
     types: placeholder as Registry['reports.index']['types'],
+  },
+  'households.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/household',
+    tokens: [[0,"household"]],
+    types: placeholder as Registry['households.show']['types'],
+  },
+  'invitations.store': {
+    methods: ["POST"],
+    pattern: '/invitations',
+    tokens: [[0,"invitations"]],
+    types: placeholder as Registry['invitations.store']['types'],
+  },
+  'invitations.resend': {
+    methods: ["POST"],
+    pattern: '/invitations/:id/resend',
+    tokens: [[0,"invitations"],[1,"id"],[0,"resend"]],
+    types: placeholder as Registry['invitations.resend']['types'],
+  },
+  'invitations.cancel': {
+    methods: ["POST"],
+    pattern: '/invitations/:id/cancel',
+    tokens: [[0,"invitations"],[1,"id"],[0,"cancel"]],
+    types: placeholder as Registry['invitations.cancel']['types'],
   },
   'transactions.index': {
     methods: ["GET","HEAD"],
