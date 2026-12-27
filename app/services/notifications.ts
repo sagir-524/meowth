@@ -6,8 +6,8 @@ import { isId } from '#services/ledger'
 import type { AlertMessage } from '#services/alert_text'
 
 /**
- * Saved alerts, as one person sees them. Everyone who had an account when an
- * alert was saved has their own "read" state for it.
+ * Saved limit alerts and reminders, as one person sees them. Everyone who had an
+ * account when one was saved has their own "read" state for it.
  */
 
 export const PER_PAGE = 20
@@ -15,7 +15,7 @@ export const PER_PAGE = 20
 type UserRef = { id: number }
 
 export type NotificationList = {
-  /** Newest first, with "creator" (who entered the expense) loaded */
+  /** Newest first, with "creator" (who entered the expense, or null) loaded */
   items: { notification: Notification; readAt: DateTime | null }[]
   /** "page" is never past "lastPage" */
   pagination: { page: number; lastPage: number; total: number }
@@ -65,20 +65,43 @@ export async function markAllRead(user: UserRef): Promise<void> {
 
 /** Alerts as they are sent out, in the same order */
 export async function alertMessages(alerts: Notification[]): Promise<AlertMessage[]> {
-  const creators = await User.findMany(alerts.map((alert) => alert.createdBy))
-  const names = new Map(creators.map((user) => [user.id, user.fullName || user.email]))
+  const ids = alerts.map(({ createdBy }) => createdBy).filter((id) => id !== null)
+  const users = await User.findMany(ids)
+  const creators = new Map(users.map((user) => [user.id, user]))
 
-  return alerts.map((alert) => ({
-    id: alert.id,
+  return alerts.map((alert) => alertMessage(alert, creators.get(alert.createdBy ?? 0) ?? null))
+}
+
+/** "creator" is who entered the expense. Reminders have none. */
+export function alertMessage(alert: Notification, creator: User | null): AlertMessage {
+  const { id, kind, amount } = alert
+
+  // The database makes sure that each kind has its own columns
+  if (kind !== 'limit') {
+    return {
+      kind,
+      id,
+      scheduledItemId: alert.scheduledItemId,
+      accountId: alert.accountId,
+      name: alert.name!,
+      amount,
+      dueOn: alert.dueOn!,
+      madeOn: alert.madeOn!,
+    }
+  }
+
+  return {
+    kind,
+    id,
     categoryId: alert.categoryId,
-    categoryName: alert.categoryName,
-    expenseCategoryName: alert.expenseCategoryName,
-    amount: alert.amount,
-    total: alert.total,
-    limitAmount: alert.limitAmount,
-    month: alert.month,
-    creatorName: names.get(alert.createdBy) ?? 'Someone',
-  }))
+    categoryName: alert.categoryName!,
+    expenseCategoryName: alert.expenseCategoryName!,
+    amount,
+    total: alert.total!,
+    limitAmount: alert.limitAmount!,
+    month: alert.month!,
+    creatorName: creator ? creator.fullName || creator.email : 'Someone',
+  }
 }
 
 async function count(user: UserRef, { unread = false } = {}): Promise<number> {

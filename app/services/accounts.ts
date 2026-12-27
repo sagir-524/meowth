@@ -1,5 +1,6 @@
 import User from '#models/user'
 import Account from '#models/account'
+import ScheduledItem from '#models/scheduled_item'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
@@ -168,9 +169,13 @@ export async function restoreAccount(id: number): Promise<Account> {
   }
 }
 
-/** Removes an account that was never used */
+/** Removes an account that was never used. Scheduled costs just lose it. */
 export async function deleteAccount(id: number): Promise<Account> {
   return db.transaction(async (client) => {
+    // Deleting it changes these rows, and paying one locks the item first
+    const { id: accountId } = await findAccountOrFail(id, client)
+    await ScheduledItem.query({ client }).where({ accountId }).orderBy('id').forUpdate()
+
     const account = await lockAccount(id, client)
     const entry = await Transaction.query({ client })
       .where('fromAccountId', account.id)

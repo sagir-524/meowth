@@ -9,7 +9,7 @@ const SWEEP_INTERVAL = 60_000
  */
 export default class Worker extends QueueWork {
   static commandName = 'worker'
-  static description = 'Run background jobs, such as limit alerts'
+  static description = 'Run background jobs, such as limit alerts and reminders'
 
   async run() {
     const stop = new AbortController()
@@ -29,6 +29,7 @@ export default class Worker extends QueueWork {
   async #sweep(signal: AbortSignal) {
     // Imported here because models and services need the booted app
     const { sweepLimitChecks } = await import('#services/limit_checks')
+    const { runReminders } = await import('#services/reminders')
     const { sweepPushes } = await import('#services/push_delivery')
     const { pushKeys } = await import('#services/push_keys')
     const logger = await this.app.container.make('logger')
@@ -40,6 +41,11 @@ export default class Worker extends QueueWork {
         await sweepLimitChecks(signal)
       } catch (error) {
         logger.error({ err: error }, 'Could not look for unfinished limit checks')
+      }
+      try {
+        if (!signal.aborted) await runReminders()
+      } catch (error) {
+        logger.error({ err: error }, "Could not make today's reminders. Trying again in a minute")
       }
       try {
         await sweepPushes()

@@ -1,6 +1,7 @@
 import User from '#models/user'
 import Account from '#models/account'
 import Category from '#models/category'
+import db from '@adonisjs/lucid/services/db'
 
 export const cardFields = {
   type: 'card',
@@ -19,3 +20,16 @@ export const createCategory = (fields: Partial<Category> = {}) =>
 
 export const createPerson = () =>
   User.create({ fullName: 'Ledger', email: `ledger${++names}@example.com`, password: 'password' })
+
+/** Waits until this many sessions of this database wait for a lock */
+export async function waitForLocks(sessions: number) {
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const { rows } = await db.rawQuery(
+      `select 1 from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'`
+    )
+    if (rows.length >= sessions) return
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  throw new Error(`Expected ${sessions} sessions to wait for a lock`)
+}

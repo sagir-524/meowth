@@ -1,14 +1,13 @@
 import Category from '#models/category'
 import LimitCheck from '#models/limit_check'
-import Notification from '#models/notification'
 import Transaction from '#models/transaction'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import { limitStatuses } from '#services/budgets'
-import { deliverAlerts } from '#services/alert_delivery'
-import { queuePushes } from '#services/push_delivery'
+import { deliverAlerts, saveAlert } from '#services/alert_delivery'
 import { spendingOf } from '#services/limit_check_queue'
+import type Notification from '#models/notification'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -20,6 +19,9 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * each check runs after its own commit, so the check of whoever commits last
  * sees both.
  */
+
+/** From the change to the expense. A later web push would look like news. */
+const SEND_WITHIN_HOURS = 6
 
 /** How long a finished check is kept */
 const KEEP_DAYS = 30
@@ -52,14 +54,7 @@ export async function runLimitCheck(id: number): Promise<Notification[]> {
     return saved
   })
 
-  if (alerts.length > 0) {
-    try {
-      await deliverAlerts(alerts)
-    } catch (error) {
-      // They are saved, so trying again would not help
-      logger.error({ err: error, limitCheckId: id }, 'Could not deliver limit alerts')
-    }
-  }
+  await deliverAlerts(alerts)
 
   return alerts
 }
@@ -108,8 +103,9 @@ async function saveAlerts(
   for (const limit of reached) {
     if (amount <= before(limit.categoryId)) continue
 
-    const alert = await Notification.create(
+    const alert = await saveAlert(
       {
+        kind: 'limit',
         limitCheckId: check.id,
         transactionId: entry.id,
         categoryId: limit.categoryId,
@@ -121,13 +117,9 @@ async function saveAlerts(
         month,
         createdBy: entry.createdBy,
       },
-      { client }
+      check.createdAt.plus({ hours: SEND_WITHIN_HOURS }),
+      client
     )
-    await client.rawQuery(
-      'insert into notification_recipients (notification_id, user_id) select ?, id from users',
-      [alert.id]
-    )
-    await queuePushes(alert, check.createdAt, client)
     alerts.push(alert)
   }
 

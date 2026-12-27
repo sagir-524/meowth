@@ -1,0 +1,353 @@
+import Account from '#models/account'
+import Category from '#models/category'
+import ScheduledItem from '#models/scheduled_item'
+import ScheduledPayment from '#models/scheduled_payment'
+import db from '@adonisjs/lucid/services/db'
+import { addDays, isDate, today, type Frequency } from '#services/dates'
+import { createEntry, isId, LedgerError, MAX_AMOUNT } from '#services/ledger'
+import { saveNextDue, unpaidDates } from '#services/scheduled_payments'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+
+/**
+ * Scheduled costs: rent, bills and subscriptions. They are only plans. One
+ * becomes an expense when it is marked as paid, once for each due date.
+ *
+ * Locking: every change locks the item "for update" first, then accounts, then
+ * the category, which is the ledger's order (see app/services/ledger.ts).
+ */
+
+const FREQUENCIES: Frequency[] = ['once', 'weekly', 'monthly', 'yearly']
+
+/** A typing mistake in the year would make hundreds of due dates */
+const MAX_DAYS_AGO = 2 * 366
+const MAX_DAYS_AHEAD = 10 * 366
+
+export type ScheduledItemField =
+  | 'item'
+  | 'name'
+  | 'amount'
+  | 'categoryId'
+  | 'accountId'
+  | 'frequency'
+  | 'nextDueOn'
+  | 'dueOn'
+  | 'date'
+  | 'fromAccountId'
+
+/**
+ * Thrown for input that breaks a business rule. The message can be shown to
+ * people, next to the field. "item" means the scheduled cost itself, and
+ * "dueOn", "date" and "fromAccountId" are fields of a payment.
+ */
+export class ScheduledItemError extends Error {
+  name = 'ScheduledItemError'
+
+  constructor(
+    readonly field: ScheduledItemField,
+    message: string
+  ) {
+    super(message)
+  }
+}
+
+export type ScheduledItemInput = {
+  name: string
+  /** Paisa */
+  amount: number
+  /** An expense category */
+  categoryId: number
+  /** The account it is usually paid from */
+  accountId: number | null
+  frequency: Frequency
+  /** YYYY-MM-DD, also in the past. Null only for a one-off that stays paid. */
+  nextDueOn: string | null
+  note: string | null
+}
+
+export type PaymentInput = {
+  /** The due date it pays, so that a second press cannot pay the next one */
+  dueOn: string
+  /** Paisa. Bills vary, so it can differ from the item's amount. */
+  amount: number
+  /** The day it was paid, today or earlier */
+  date: string
+  fromAccountId: number
+  /** Of the expense. The item's name if left out. */
+  note?: string | null
+}
+
+export type PaymentResult = {
+  /** With "transaction" loaded */
+  payment: ScheduledPayment
+  /** True if this due date was paid before, so that nothing was written */
+  alreadyPaid: boolean
+}
+
+export type UnpaidOccurrence = {
+  /** With "category" and "account" loaded */
+  item: ScheduledItem
+  dueOn: string
+}
+
+/** Pass "client" to make the write part of a larger transaction */
+type WriteOptions = { client?: TransactionClientContract }
+
+/** Tests pass their own "now" */
+type ScheduleOptions = WriteOptions & { now?: Date }
+
+type UserRef = { id: number }
+
+/** Every item with its category and account, the next due first and paid one-offs last */
+export function listScheduledItems(): Promise<ScheduledItem[]> {
+  return ScheduledItem.query()
+    .preload('category', (category) => category.preload('parent'))
+    .preload('account')
+    .orderByRaw('next_due_on nulls last, lower(name), id')
+}
+
+export async function createScheduledItem(
+  input: ScheduledItemInput,
+  user: UserRef,
+  options: ScheduleOptions = {}
+): Promise<ScheduledItem> {
+  const details = toDetails(input)
+  const dueOn = checkDueDate(input.nextDueOn, options.now)
+
+  return inTransaction(options, async (client) => {
+    await checkReferences(input, null, client)
+
+    return ScheduledItem.create(
+      { ...details, anchorOn: dueOn, nextDueOn: dueOn, createdBy: user.id },
+      { client }
+    )
+  })
+}
+
+/**
+ * Changes an item. A new due date or frequency starts its schedule afresh from
+ * that date. Otherwise the schedule stays as it is, so that a cost of the 31st
+ * which is now due on 28 February still returns to the 31st.
+ */
+export async function updateScheduledItem(
+  id: number,
+  input: ScheduledItemInput,
+  options: ScheduleOptions = {}
+): Promise<ScheduledItem> {
+  const details = toDetails(input)
+
+  return inTransaction(options, async (client) => {
+    const item = await lockItem(id, client)
+    await checkReferences(input, item, client)
+
+    if (input.nextDueOn !== item.nextDueOn || input.frequency !== item.frequency) {
+      const dueOn = checkDueDate(input.nextDueOn, options.now)
+      const payments = () => ScheduledPayment.query({ client }).where('scheduledItemId', item.id)
+
+      // Also when someone paid it while this form was open
+      if (await payments().where({ dueOn }).whereNotNull('transactionId').first()) {
+        throw new ScheduledItemError('nextDueOn', 'This cost is already paid for that date')
+      }
+      await payments().whereNull('transactionId').delete()
+      item.merge({ anchorOn: dueOn, nextDueOn: dueOn })
+    }
+
+    return item.merge(details).save()
+  })
+}
+
+/** Removes an item. The expenses that paid it stay. */
+export async function deleteScheduledItem(
+  id: number,
+  options: WriteOptions = {}
+): Promise<ScheduledItem> {
+  return inTransaction(options, async (client) => {
+    const item = await lockItem(id, client)
+    await item.delete()
+
+    return item
+  })
+}
+
+/**
+ * Records the expense for the next due date and moves on to the one after it.
+ * Repeating it for the same date changes nothing, however close together.
+ */
+export async function markPaid(
+  itemId: number,
+  input: PaymentInput,
+  user: UserRef,
+  options: WriteOptions = {}
+): Promise<PaymentResult> {
+  const { dueOn, amount, date, fromAccountId } = input
+  if (!isDate(dueOn)) {
+    throw new ScheduledItemError('dueOn', 'Choose the due date that was paid')
+  }
+
+  return inTransaction(options, async (client) => {
+    const item = await lockItem(itemId, client)
+
+    // A separate query after the lock, so that it sees what the lock waited for
+    const payment = await ScheduledPayment.query({ client })
+      .where({ scheduledItemId: item.id, dueOn })
+      .preload('transaction')
+      .first()
+    if (payment && payment.transactionId !== null) return { payment, alreadyPaid: true }
+
+    if (dueOn !== item.nextDueOn) {
+      throw new ScheduledItemError(
+        'dueOn',
+        `"${item.name}" is not next due on this date. Reload the page and try again`
+      )
+    }
+
+    const entry = await fromLedger(() =>
+      createEntry(
+        {
+          type: 'expense',
+          amount,
+          date,
+          fromAccountId,
+          categoryId: item.categoryId,
+          note: input.note === undefined ? item.name : input.note,
+        },
+        user,
+        { client }
+      )
+    )
+    // The row is there already if an earlier expense for this date was deleted
+    const saved = await ScheduledPayment.updateOrCreate(
+      { scheduledItemId: item.id, dueOn },
+      { transactionId: entry.id },
+      { client }
+    )
+    saved.$setRelated('transaction', entry)
+    await saveNextDue(item, client)
+
+    return { payment: saved, alreadyPaid: false }
+  })
+}
+
+/**
+ * Every due date in a period that is not paid, the oldest first. Without
+ * "from", it includes everything overdue. An item can be in it several times.
+ *
+ * "lock" keeps the items from being paid, changed or deleted until the
+ * transaction of "client" ends.
+ */
+export async function unpaidOccurrences(
+  { from, to }: { from?: string; to: string },
+  { client, lock = false }: WriteOptions & { lock?: boolean } = {}
+): Promise<UnpaidOccurrence[]> {
+  const items = await ScheduledItem.query({ client })
+    .where('nextDueOn', '<=', to)
+    .preload('category')
+    .preload('account')
+    .preload('payments')
+    .orderBy('id')
+    .if(lock, (query) => query.forShare())
+
+  return items
+    .flatMap((item) =>
+      unpaidDates(item, item.payments, { from, to }).map((dueOn) => ({ item, dueOn }))
+    )
+    .sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.item.name.localeCompare(b.item.name))
+}
+
+/** Checks what needs no database */
+function toDetails(input: ScheduledItemInput) {
+  const name = input.name.trim()
+  const { amount, categoryId, accountId, frequency } = input
+  if (!name) throw new ScheduledItemError('name', 'Enter the name')
+  if (name.length > 100) {
+    throw new ScheduledItemError('name', 'The name must be 100 characters or fewer')
+  }
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    throw new ScheduledItemError('amount', 'Enter an amount greater than zero')
+  }
+  if (amount > MAX_AMOUNT) throw new ScheduledItemError('amount', 'The amount is too large')
+  if (!FREQUENCIES.includes(frequency)) {
+    throw new ScheduledItemError('frequency', 'Choose how often it is due')
+  }
+
+  return { name, amount, categoryId, accountId, frequency, note: input.note?.trim() || null }
+}
+
+function checkDueDate(date: string | null, now?: Date): string {
+  if (date === null || !isDate(date)) {
+    throw new ScheduledItemError('nextDueOn', 'Enter the next due date')
+  }
+  if (date < addDays(today(now), -MAX_DAYS_AGO)) {
+    throw new ScheduledItemError('nextDueOn', 'This date is too long ago')
+  }
+  if (date > addDays(today(now), MAX_DAYS_AHEAD)) {
+    throw new ScheduledItemError('nextDueOn', 'This date is too far away')
+  }
+
+  return date
+}
+
+/** Locks and checks the account and category. An item can keep archived ones. */
+async function checkReferences(
+  { accountId, categoryId }: ScheduledItemInput,
+  current: ScheduledItem | null,
+  client: TransactionClientContract
+) {
+  if (accountId !== null) {
+    const account = isId(accountId)
+      ? await Account.query({ client }).where('id', accountId).forShare().first()
+      : null
+    if (!account) throw new ScheduledItemError('accountId', 'This account does not exist')
+    if (account.archivedAt && accountId !== current?.accountId) {
+      throw new ScheduledItemError(
+        'accountId',
+        `"${account.name}" is archived. Choose another account`
+      )
+    }
+  }
+
+  const category = isId(categoryId)
+    ? await Category.query({ client }).where('id', categoryId).forShare().first()
+    : null
+  if (!category) throw new ScheduledItemError('categoryId', 'This category does not exist')
+  if (category.kind !== 'expense') {
+    throw new ScheduledItemError('categoryId', `"${category.name}" is not an expense category`)
+  }
+  if (category.archivedAt && categoryId !== current?.categoryId) {
+    throw new ScheduledItemError(
+      'categoryId',
+      `"${category.name}" is archived. Choose another category`
+    )
+  }
+}
+
+async function lockItem(id: number, client: TransactionClientContract) {
+  const item = isId(id)
+    ? await ScheduledItem.query({ client }).where('id', id).forUpdate().first()
+    : null
+  if (!item) throw new ScheduledItemError('item', 'This scheduled cost no longer exists')
+
+  return item
+}
+
+/** Gives the ledger's errors as this service's own */
+async function fromLedger<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write()
+  } catch (error) {
+    if (!(error instanceof LedgerError)) throw error
+
+    const { field, message } = error
+    if (field === 'amount' || field === 'date' || field === 'fromAccountId') {
+      throw new ScheduledItemError(field, message)
+    }
+    // A payment has no field for the category, which was archived since
+    throw new ScheduledItemError('item', `${message} for this scheduled cost first`)
+  }
+}
+
+function inTransaction<T>(
+  { client }: WriteOptions,
+  write: (client: TransactionClientContract) => Promise<T>
+): Promise<T> {
+  return client ? write(client) : db.transaction(write)
+}

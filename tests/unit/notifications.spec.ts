@@ -17,6 +17,7 @@ async function notify(people: User[], count: number) {
   const made: Notification[] = []
   for (let number = 1; number <= count; number++) {
     const notification = await Notification.create({
+      kind: 'limit',
       categoryName: `Category ${number}`,
       expenseCategoryName: 'Groceries',
       amount: 100,

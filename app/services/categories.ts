@@ -1,4 +1,5 @@
 import Category from '#models/category'
+import ScheduledItem from '#models/scheduled_item'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
@@ -227,8 +228,8 @@ export async function restoreCategory(id: number): Promise<Category> {
 }
 
 /**
- * Removes a category that was never used and has no subcategories, archived
- * ones included.
+ * Removes a category that was never used, also not by a scheduled cost, and has
+ * no subcategories, archived ones included.
  */
 export async function deleteCategory(id: number): Promise<Category> {
   return db.transaction(async (client) => {
@@ -243,6 +244,13 @@ export async function deleteCategory(id: number): Promise<Category> {
     const entry = await Transaction.query({ client }).where('categoryId', category.id).first()
     if (entry) {
       throw new CategoryError('category', 'This category has entries, so it can only be archived')
+    }
+    const item = await ScheduledItem.query({ client }).where('categoryId', category.id).first()
+    if (item) {
+      throw new CategoryError(
+        'category',
+        `The scheduled cost "${item.name}" uses this category. Change or delete it first`
+      )
     }
 
     await category.useTransaction(client).delete()

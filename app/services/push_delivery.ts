@@ -22,9 +22,6 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * device that is off, and would lose the other alerts.)
  */
 
-/** From the change to the expense. A later alert would look like news. */
-const SEND_WITHIN_HOURS = 6
-
 /** Minutes to wait after each failed attempt. After one more, it is given up. */
 const RETRY_AFTER = [1, 5, 15, 60]
 
@@ -45,14 +42,16 @@ type Push = { title: string; body: string; tag: string }
 
 const sending = new Set<Promise<void>>()
 
-/** Call it in the transaction that saves the alert. "since" is when its expense changed. */
+/**
+ * Call it in the transaction that saves the alert. From "expiresAt" on it would
+ * look like news, so it is no longer sent.
+ */
 export async function queuePushes(
   alert: Notification,
-  since: DateTime,
+  expiresAt: DateTime,
   client: TransactionClientContract
 ): Promise<void> {
   const now = DateTime.now()
-  const expiresAt = since.plus({ hours: SEND_WITHIN_HOURS })
   if (!pushKeys() || expiresAt <= now) return
 
   // The lock skips a device that is being logged out, instead of failing on it
@@ -108,7 +107,7 @@ export async function sendTestPush(
 
   const push = {
     title: 'Test notification',
-    body: 'Limit alerts will look like this.',
+    body: 'Limit alerts and reminders will look like this.',
     tag: `test-${Date.now()}`,
   }
   return send(subscription, push, 60, keys).then(({ outcome }) => outcome)

@@ -14,6 +14,16 @@ export function today(now: Date = new Date()): string {
   return inDhaka(now).toFormat(DATE)
 }
 
+/** The hour of the day in Bangladesh, 0 to 23 */
+export function currentHour(now: Date = new Date()): number {
+  return inDhaka(now).hour
+}
+
+/** The moment a day ends in Bangladesh */
+export function endOfDay(date: string): DateTime {
+  return DateTime.fromFormat(date, DATE, { zone: TIME_ZONE }).plus({ days: 1 })
+}
+
 export function currentMonth(now: Date = new Date()): string {
   return inDhaka(now).toFormat(MONTH)
 }
@@ -25,6 +35,57 @@ export function monthOf(date: string): string {
 
 export function previousDay(date: string): string {
   return read(date, DATE).minus({ days: 1 }).toFormat(DATE)
+}
+
+export function addDays(date: string, days: number): string {
+  return read(date, DATE).plus({ days }).toFormat(DATE)
+}
+
+/** The date with this day of the month, or its last day if the month is shorter */
+export function dayInMonth(month: string, day: number): string {
+  const start = readMonth(month)
+
+  return start.set({ day: Math.min(day, start.daysInMonth!) }).toFormat(DATE)
+}
+
+export type Frequency = 'once' | 'weekly' | 'monthly' | 'yearly'
+
+const UNITS = { weekly: 'weeks', monthly: 'months', yearly: 'years' } as const
+
+/**
+ * A date that repeats from "anchor" on, where 0 is the anchor itself. Null
+ * after the only date of "once".
+ *
+ * Always counted from the anchor: in a shorter month it is the last day, and
+ * the 31st or 29 February comes back after that.
+ */
+export function occurrence(anchor: string, frequency: Frequency, index: number): string | null {
+  if (frequency === 'once') return index === 0 ? anchor : null
+
+  return read(anchor, DATE)
+    .plus({ [UNITS[frequency]]: index })
+    .toFormat(DATE)
+}
+
+/** The dates of a schedule in a period, both ends included, oldest first */
+export function occurrencesBetween(
+  anchor: string,
+  frequency: Frequency,
+  { from, to }: { from: string; to: string }
+): string[] {
+  let index = 0
+  if (frequency !== 'once' && from > anchor) {
+    // Straight to the last one that is not after "from"
+    const unit = UNITS[frequency]
+    index = Math.floor(read(from, DATE).diff(read(anchor, DATE), unit).as(unit))
+  }
+
+  const dates: string[] = []
+  for (; ; index++) {
+    const date = occurrence(anchor, frequency, index)
+    if (date === null || date > to) return dates
+    if (date >= from) dates.push(date)
+  }
 }
 
 export function isDate(text: string): boolean {

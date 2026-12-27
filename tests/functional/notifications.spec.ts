@@ -10,9 +10,11 @@ import { createEntry, deleteEntry } from '#services/ledger'
 import { closeOutdatedStreams } from '#services/live_streams'
 import { sweepLimitChecks } from '#services/limit_checks'
 import { listNotifications, markRead, PER_PAGE, unreadCount } from '#services/notifications'
+import { runReminders } from '#services/reminders'
 import { resetPassword } from '#services/user_accounts'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
-import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+import { cardFields, createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+import { addItem } from '#tests/helpers/scheduled'
 
 const SUBSCRIBE = '/__transmit/subscribe'
 const UNSUBSCRIBE = '/__transmit/unsubscribe'
@@ -133,6 +135,7 @@ test.group('Live channel', (group) => {
     const message = await stream.next()
     const [first, second] = await Notification.query().orderBy('id')
     const shared = {
+      kind: 'limit',
       expenseCategoryName: 'Groceries',
       amount: 120_00,
       total: 120_00,
@@ -160,6 +163,37 @@ test.group('Live channel', (group) => {
         ],
       },
     })
+    await stream.close()
+  })
+
+  test('a signed-in screen receives the reminders of a day, and lists them', async ({ assert }) => {
+    const { visit, user } = await signedIn()
+    const bank = await createAccount()
+    const visa = await createAccount({ ...cardFields, name: 'Visa', openingBalance: -50_00 })
+    const housing = await createCategory()
+    const item = await addItem({ person: user, bank, housing }, { nextDueOn: '2026-03-31' })
+    const stream = await openStream(visit, 'reminded')
+    await visit(SUBSCRIBE, { uid: 'reminded', channel: 'alerts' })
+
+    // 08:00 in Dhaka
+    await runReminders(new Date('2026-03-31T02:00:00Z'))
+
+    const shared = { dueOn: '2026-03-31', madeOn: '2026-03-31' }
+    const cost = { ...shared, kind: 'cost_due', name: 'Rent', amount: 150_00 }
+    const bill = { ...shared, kind: 'card_due', name: 'Visa', amount: 50_00 }
+    const message = await stream.next()
+    const { alerts } = message!.payload
+    assert.containsSubset(alerts, [
+      { ...cost, scheduledItemId: item.id, accountId: null },
+      { ...bill, scheduledItemId: null, accountId: visa.id },
+    ])
+    const { props } = await inertiaPage(visit, '/notifications')
+    const listed = props.notifications as { alert: object; read: boolean }[]
+    assert.deepEqual(
+      listed.map(({ alert }) => alert),
+      alerts.toReversed()
+    )
+    assert.equal(props.unreadNotifications, 2)
     await stream.close()
   })
 
@@ -219,7 +253,10 @@ test.group('Live channel', (group) => {
 test.group('Notifications page', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
 
-  type Item = { id: number; read: boolean; categoryName: string; categoryId: number | null }
+  type Item = {
+    alert: { id: number; categoryName: string; categoryId: number | null }
+    read: boolean
+  }
 
   async function listed(visit: Browser, query = '') {
     const { props, component } = await inertiaPage(visit, `/notifications${query}`)
@@ -262,7 +299,7 @@ test.group('Notifications page', (group) => {
     const second = await listed(visit)
 
     check.deepEqual(
-      first.items.map((item) => item.categoryName),
+      first.items.map(({ alert }) => alert.categoryName),
       ['Food', 'Groceries', 'Groceries']
     )
     check.equal(second.unread, 3)
@@ -279,7 +316,7 @@ test.group('Notifications page', (group) => {
     const { items } = await listed(visit)
     const [latest] = items
 
-    await visit(`/notifications/${latest.id}/read`, {})
+    await visit(`/notifications/${latest.alert.id}/read`, {})
     const after = await listed(visit)
     check.deepEqual(
       after.items.map((item) => item.read),
@@ -342,7 +379,7 @@ test.group('Notifications page', (group) => {
 
     const { items } = await listed(visit)
     const [item] = items
-    check.equal(item.categoryName, 'Groceries')
-    check.isNull(item.categoryId)
+    check.equal(item.alert.categoryName, 'Groceries')
+    check.isNull(item.alert.categoryId)
   })
 })

@@ -21,8 +21,8 @@ const status = usePushStatus()
 const busy = ref(false)
 
 const texts: Record<PushStatus, string> = {
-  'on': 'Limit alerts reach this device even when Meowth is closed.',
-  'off': 'Get limit alerts on this device even when Meowth is closed.',
+  'on': 'Limit alerts and reminders reach this device even when Meowth is closed.',
+  'off': 'Get limit alerts and reminders on this device even when Meowth is closed.',
   'blocked': isAppleMobile
     ? 'Blocked on this device. Open the Settings app, choose Notifications, then Meowth, and allow them.'
     : 'Blocked in this browser. Open the site settings from the icon beside the address, allow notifications, then reload this page.',
@@ -31,7 +31,7 @@ const texts: Record<PushStatus, string> = {
     'On an iPhone or iPad, add Meowth to the Home Screen first: in Safari tap Share, then Add to Home Screen. Open Meowth from there and come back to this page. It needs iOS 16.4 or later.',
   'insecure': 'They only work when the address of Meowth starts with https.',
   'not-set-up':
-    'They are not set up on the server yet. Alerts still appear here and on open screens.',
+    'They are not set up on the server yet. Alerts and reminders still appear here and on open screens.',
 }
 
 const label = computed(() => {

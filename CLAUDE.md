@@ -23,7 +23,7 @@ PostgreSQL and Redis run in Docker (`compose.yaml`) on `127.0.0.1:5433` and `127
 
 - `npm run services:up` / `npm run services:down` — start (and wait for health) or stop PostgreSQL and Redis; data volumes are kept
 - `npm run dev` — dev server with HMR (`node ace serve --hmr`); hot-hook reloads controllers and middleware without a restart
-- `npm run worker` — background jobs such as limit alerts; run it beside the dev server. It restarts when a file it uses changes. In production, run `node ace.js worker` from `build/` with the server's environment
+- `npm run worker` — background jobs such as limit alerts and reminders; run it beside the dev server. It restarts when a file it uses changes. In production, run `node ace.js worker` from `build/` with the server's environment
 - `npm run build` / `npm start` — production build into `build/`, then run `bin/server.js`
 - `npm run lint` / `npm run format`
 - `npm run typecheck` — runs `tsc` for the server **and** `vue-tsc` for `inertia/`; both must pass
@@ -65,7 +65,7 @@ A card's debt is a negative balance. Accounts, categories and users with entries
 
 **Categories** (`app/services/categories.ts`) have two levels only: a subcategory has a parent of the same kind, and a parent has no parent. Every write locks the rows it touches `for update` in id order before checking the rules, so creating, moving or restoring a child always locks its parent. Archiving a parent archives its active children in the same transaction, and built-in categories can never be changed, archived or deleted. The starter set (`addStarterCategories`) runs under a PostgreSQL advisory lock and is refused once any custom category exists.
 
-Write entries only through `app/services/ledger.ts` (`createEntry`, `updateEntry`, `deleteEntry`, `countCash`) and read balances from `app/services/balances.ts`. Bad input throws `LedgerError` with a `field` and a message for people. Pass `{ client }` to join a larger transaction. Any new code that writes `transactions` rows, such as loans, must first lock the entry it changes, then the affected accounts `for share` in id order, or a cash count can miss it. Amounts, including opening balances and limits, should not exceed `MAX_AMOUNT`. Do not allow archiving built-in categories.
+Write entries only through `app/services/ledger.ts` (`createEntry`, `updateEntry`, `deleteEntry`, `countCash`) and read balances from `app/services/balances.ts`. Bad input throws `LedgerError` with a `field` and a message for people. Pass `{ client }` to join a larger transaction. Any new code that writes `transactions` rows, such as loans, must first lock the entry it changes, then the scheduled item it paid (if any), then the affected accounts `for share` in id order, or a cash count can miss it. Amounts, including opening balances and limits, should not exceed `MAX_AMOUNT`. Do not allow archiving built-in categories.
 
 New columns limited to a few values get a union type through `oneOf` in `database/schema_rules.ts`.
 
@@ -144,8 +144,8 @@ Read month and category figures only from `app/services/reports.ts` (`monthTotal
 An expense that reaches a limit goes through these steps:
 
 1. `app/services/ledger.ts` calls `queueLimitCheck` after every write that can raise a total. It adds a `limit_checks` row in the same transaction and, after the commit, dispatches the `CheckLimits` job with the row's id. **Any new code that writes an expense outside the ledger must call it too.**
-2. The worker runs `runLimitCheck(id)` (`app/services/limit_checks.ts`): in one transaction it saves the `notifications`, one `notification_recipients` row per user, and `done_at`. It looks at current totals, not those when the expense was saved.
-3. `deliverAlerts(alerts)` in `app/services/alert_delivery.ts` runs after that commit. Live messages and web push go there. It is called once and not retried; web push makes up for that with its own rows (see Web push).
+2. The worker runs `runLimitCheck(id)` (`app/services/limit_checks.ts`): in one transaction it saves the `notifications` with one `notification_recipients` row per user (`saveAlert`, shared with reminders), and `done_at`. It looks at current totals, not those when the expense was saved.
+3. `deliverAlerts(alerts)` in `app/services/alert_delivery.ts` runs after that commit. Live messages and web push go there. It never throws, is called once and is not retried; web push makes up for that with its own rows (see Web push).
 
 - Never await a dispatch while saving: with Redis down it takes about 10 seconds to fail. The row is what counts. The worker (`commands/worker.ts`) also sweeps unfinished rows at start and every minute without Redis, and removes finished ones after 30 days.
 - The worker locks the entry before its `limit_checks` row, like deleting an entry does.
@@ -165,12 +165,23 @@ An expense that reaches a limit goes through these steps:
 ## Web push
 
 - Keys (`VAPID_*`) are optional and come from `pushKeys()` in `app/services/push_keys.ts`; null means push is off. `node ace push:keys` adds them to `.env` and never replaces any. The web server and the worker need the same ones.
-- `push_deliveries` has one row per alert and device still to be sent. `queuePushes` saves them with the alert, `startPushes` claims and sends what is due without being waited for, and the worker's sweep picks up the rest. A row is deleted once accepted, after 5 attempts, or 6 hours after the expense changed. A repeat has the same notification tag, so it replaces the first.
+- `push_deliveries` has one row per alert and device still to be sent. `queuePushes` saves them with the alert, `startPushes` claims and sends what is due without being waited for, and the worker's sweep picks up the rest. A row is deleted once accepted, after 5 attempts, or at `expires_at`: 6 hours after the expense changed, or the end of the day for a reminder. A repeat has the same notification tag, so it replaces the first.
 - 404 and 410 delete a subscription, except in its first minute: Google answers 410 for brand-new ones. Do not use the "Topic" header, as Google keeps only four per device.
 - `app/services/push_subscriptions.ts` knows the browser by its signed `push_device` cookie, which outlives the session: push goes on when a session expires, and stops on logout, when someone else signs in there, or on a password reset. **Any new way of signing someone in must call `recogniseDevice`.** Endpoints must be on its list of push services. Never log or show an endpoint.
 - In the browser, `inertia/lib/push.ts` compares the shared prop `push` with the browser's own state and repairs it. Its changes run one at a time (`inTurn`).
 - `public/sw.js` is served as it is. It must show a notification for every push and must not get a `fetch` handler. New files in `public/` need their path in `config/static.ts`.
 - Tests use `fakePushService` (`tests/helpers/push.ts`). Await `pushesSettled()` before a test ends.
+
+## Scheduled costs and reminders
+
+- `app/services/scheduled_items.ts` owns scheduled costs and throws `ScheduledItemError` with a `field`, also for what the ledger refuses. A cost is only a plan until `markPaid` records its expense through the ledger. The row in `scheduled_payments`, unique per item and due date, is what makes that happen once.
+- Due dates are always counted from `anchor_on` (`occurrence` in `app/services/dates.ts`), never from the last one, so that the 31st returns after February. Only a new due date or frequency moves the anchor.
+- `next_due_on` is the first unpaid date and is only set by `saveNextDue` or a new schedule. Read due dates with `unpaidOccurrences({ from?, to })`, as an item can have several.
+- Deleting the expense makes its date unpaid again: `deleteEntry` calls `reopenPaymentOf` (`app/services/scheduled_payments.ts`, which must not import the ledger). The payment's row stays with a null `transaction_id`, because the schedule may have moved since. Any other way of deleting entries must call it too, or the database refuses.
+- Lock order: entry, scheduled item, accounts by id, category.
+- A card's bill is what was owed at the end of its last statement date before the due date, minus what arrived since: `cardBills` in `app/services/card_bills.ts`. It is not the card's whole debt.
+- `runReminders` (`app/services/reminders.ts`) is called by the worker's sweep every minute, not planned in Redis. From 08:00 in Dhaka it saves the day in `reminder_days` together with its reminders, for dates 3 days ahead and today. After a pause it also covers missed days, up to 14. Pass `now` in tests.
+- `notifications.kind` is `limit`, `cost_due` or `card_due`, and a database check says which columns each has. In code, use the `AlertMessage` union from `alertMessage`, not the nullable columns.
 
 ## Dashboard and reports
 

@@ -8,7 +8,7 @@ import { Toaster } from '~/components/ui/sonner'
 const page = usePage()
 const { preference } = useTheme()
 
-// Only these leave with their page: a limit alert may arrive during a visit.
+// Only these leave with their page: an alert may arrive during a visit.
 // Each has its own id, or a late dismissal would take the next one with it.
 let shown: string[] = []
 let count = 0

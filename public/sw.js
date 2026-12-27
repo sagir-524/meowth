@@ -1,6 +1,6 @@
 /**
- * The service worker. It only shows limit alerts that arrive by web push: it
- * keeps no pages for offline use and leaves every request alone.
+ * The service worker. It only shows limit alerts and reminders that arrive by web
+ * push: it keeps no pages for offline use and leaves every request alone.
  *
  * Served as it is, so plain JavaScript without imports.
  */

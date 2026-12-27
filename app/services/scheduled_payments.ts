@@ -1,0 +1,84 @@
+import ScheduledItem from '#models/scheduled_item'
+import ScheduledPayment from '#models/scheduled_payment'
+import type Transaction from '#models/transaction'
+import { occurrence, occurrencesBetween } from '#services/dates'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+
+/**
+ * Which due dates of a scheduled item are unpaid. The ledger uses this file, so
+ * it must not import the ledger.
+ *
+ * Unpaid are all dates of the schedule, from its anchor on, that have no
+ * payment, and every "reopened" date: a "scheduled_payments" row whose expense
+ * was deleted. The row stays because the schedule may have been moved since, so
+ * that it no longer has that date. "next_due_on" is always the first of these.
+ */
+
+type Schedule = Pick<ScheduledItem, 'anchorOn' | 'frequency'>
+
+type Payment = Pick<ScheduledPayment, 'dueOn' | 'transactionId'>
+
+/** The first unpaid due date, or null if a one-off is paid */
+export function firstUnpaidDate(
+  { anchorOn, frequency }: Schedule,
+  payments: Payment[]
+): string | null {
+  const { paid, reopened } = split(payments)
+
+  let index = 0
+  let next = occurrence(anchorOn, frequency, index)
+  while (next !== null && paid.has(next)) next = occurrence(anchorOn, frequency, ++index)
+
+  const dates = next === null ? reopened : [...reopened, next]
+  return dates.sort()[0] ?? null
+}
+
+/** The unpaid due dates up to "to", or between "from" and "to", oldest first */
+export function unpaidDates(
+  { anchorOn, frequency }: Schedule,
+  payments: Payment[],
+  { from, to }: { from?: string; to: string }
+): string[] {
+  const { paid, reopened } = split(payments)
+  const scheduled = occurrencesBetween(anchorOn, frequency, { from: from ?? anchorOn, to })
+
+  return [
+    ...new Set([
+      ...scheduled.filter((date) => !paid.has(date)),
+      ...reopened.filter((date) => date <= to && (!from || date >= from)),
+    ]),
+  ].sort()
+}
+
+/** Call it with the item locked, after its payments or schedule have changed */
+export async function saveNextDue(item: ScheduledItem, client: TransactionClientContract) {
+  const payments = await ScheduledPayment.query({ client }).where('scheduledItemId', item.id)
+
+  await item.merge({ nextDueOn: firstUnpaidDate(item, payments) }).save()
+}
+
+/**
+ * Makes the due date that an entry paid unpaid again, if there is one. For the
+ * ledger, which has locked the entry and is about to delete it.
+ */
+export async function reopenPaymentOf(entry: Transaction, client: TransactionClientContract) {
+  const payment = await ScheduledPayment.findBy('transactionId', entry.id, { client })
+  if (!payment) return
+
+  const item = await ScheduledItem.query({ client })
+    .where('id', payment.scheduledItemId)
+    .forUpdate()
+    .first()
+  // Deleted while this waited, along with its payments
+  if (!item) return
+
+  await payment.merge({ transactionId: null }).save()
+  await saveNextDue(item, client)
+}
+
+function split(payments: Payment[]) {
+  return {
+    paid: new Set(payments.filter((one) => one.transactionId !== null).map(({ dueOn }) => dueOn)),
+    reopened: payments.filter((one) => one.transactionId === null).map(({ dueOn }) => dueOn),
+  }
+}

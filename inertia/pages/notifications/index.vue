@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 import { router } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import { urlFor } from '~/client'
@@ -14,9 +14,13 @@ import { Card, CardContent } from '~/components/ui/card'
 defineOptions({ layout: AppLayout })
 
 const props = defineProps<{
-  notifications: (AlertMessage & { createdAt: string; read: boolean })[]
+  notifications: { alert: AlertMessage; createdAt: string; read: boolean }[]
   pagination: { page: number; lastPage: number; total: number }
 }>()
+
+const items = computed(() =>
+  props.notifications.map((item) => ({ ...item, link: linkOf(item.alert) }))
+)
 
 watch(alertsReceived, () => router.reload({ only: ['notifications', 'pagination'] }))
 
@@ -26,8 +30,19 @@ const when = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Dhaka',
 })
 
-function entriesHref(alert: AlertMessage) {
-  return `${urlFor('transactions.index')}?category=${alert.categoryId}&month=${alert.month}`
+/** Where to go from a notification, unless that no longer exists */
+function linkOf(alert: AlertMessage) {
+  if (alert.kind === 'limit' && alert.categoryId) {
+    return {
+      href: `${urlFor('transactions.index')}?category=${alert.categoryId}&month=${alert.month}`,
+      label: 'View entries',
+      about: alert.categoryName,
+    }
+  }
+  if (alert.kind === 'card_due' && alert.accountId) {
+    return { href: urlFor('accounts.index'), label: 'View accounts', about: alert.name }
+  }
+  return null
 }
 
 function pageHref(page: number) {
@@ -47,7 +62,7 @@ const action = 'h-11 md:h-9'
 </script>
 
 <template>
-  <Page title="Notifications" description="Expenses that reached a limit.">
+  <Page title="Notifications" description="Limits that were reached, and payments that are due.">
     <template v-if="pagination.total" #actions>
       <Button variant="outline" :class="action" :disabled="!unreadCount" @click="markAllRead">
         Mark all as read
@@ -58,39 +73,32 @@ const action = 'h-11 md:h-9'
 
     <Card v-if="!pagination.total">
       <CardContent class="text-muted-foreground text-center text-sm">
-        No notifications yet. One appears here when an expense reaches a limit.
+        No notifications yet. One appears here when an expense reaches a limit, or a scheduled cost
+        or card payment is due.
       </CardContent>
     </Card>
 
     <ul v-else class="flex flex-col gap-3">
-      <li v-for="alert in notifications" :key="alert.id">
-        <Card class="py-4" :class="alert.read ? '' : 'border-l-primary border-l-4'">
+      <li v-for="{ alert, link, createdAt, read } in items" :key="alert.id">
+        <Card class="py-4" :class="read ? '' : 'border-l-primary border-l-4'">
           <CardContent class="flex flex-col gap-2 px-4">
             <div class="flex flex-wrap items-center gap-2">
-              <h2
-                class="min-w-0 wrap-anywhere"
-                :class="alert.read ? 'font-medium' : 'font-semibold'"
-              >
+              <h2 class="min-w-0 wrap-anywhere" :class="read ? 'font-medium' : 'font-semibold'">
                 {{ alertTitle(alert) }}
               </h2>
-              <Badge v-if="!alert.read">Unread</Badge>
+              <Badge v-if="!read">Unread</Badge>
             </div>
             <p class="text-sm wrap-anywhere">{{ alertBody(alert) }}</p>
             <p class="text-muted-foreground text-xs">
-              <time :datetime="alert.createdAt">{{ when.format(new Date(alert.createdAt)) }}</time>
+              <time :datetime="createdAt">{{ when.format(new Date(createdAt)) }}</time>
             </p>
-            <div v-if="alert.categoryId || !alert.read" class="flex flex-wrap gap-2">
-              <Button v-if="alert.categoryId" as-child variant="outline" :class="action">
-                <Link :href="entriesHref(alert)">
-                  View entries<span class="sr-only"> for {{ alert.categoryName }}</span>
+            <div v-if="link || !read" class="flex flex-wrap gap-2">
+              <Button v-if="link" as-child variant="outline" :class="action">
+                <Link :href="link.href">
+                  {{ link.label }}<span class="sr-only"> for {{ link.about }}</span>
                 </Link>
               </Button>
-              <Button
-                v-if="!alert.read"
-                variant="ghost"
-                :class="action"
-                @click="markRead(alert.id)"
-              >
+              <Button v-if="!read" variant="ghost" :class="action" @click="markRead(alert.id)">
                 Mark as read<span class="sr-only">: {{ alertTitle(alert) }}</span>
               </Button>
             </div>

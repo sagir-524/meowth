@@ -22,7 +22,7 @@ import { archiveCategory, deleteCategory } from '#services/categories'
 import { monthOf } from '#services/dates'
 import { countCash, createEntry, deleteEntry, updateEntry, type EntryInput } from '#services/ledger'
 import { runLimitCheck, sweepLimitChecks } from '#services/limit_checks'
-import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+import { createAccount, createCategory, createPerson, waitForLocks } from '#tests/helpers/ledger'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 const MONTH = '2026-03'
@@ -530,19 +530,6 @@ test.group('Limit checks, repeats and leftovers', (group) => {
     assert.deepEqual(await check(), [['Bus', 200, 200]])
   })
 })
-
-/** Waits until this many sessions of this database wait for a lock */
-async function waitForLocks(sessions: number) {
-  for (let attempt = 0; attempt < 300; attempt++) {
-    const { rows } = await db.rawQuery(
-      `select 1 from pg_stat_activity
-        where datname = current_database() and wait_event_type = 'Lock'`
-    )
-    if (rows.length >= sessions) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`Expected ${sessions} sessions to wait for a lock`)
-}
 
 /** Committed for real, as these need several connections or a real commit */
 test.group('Limit checks, commits and the queue', (group) => {

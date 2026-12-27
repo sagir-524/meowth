@@ -149,30 +149,42 @@ export class NotificationRecipientSchema extends BaseModel {
 }
 
 export class NotificationSchema extends BaseModel {
-  static $columns = ['amount', 'categoryId', 'categoryName', 'createdAt', 'createdBy', 'expenseCategoryName', 'id', 'limitAmount', 'limitCheckId', 'month', 'total', 'transactionId'] as const
+  static $columns = ['accountId', 'amount', 'categoryId', 'categoryName', 'createdAt', 'createdBy', 'dueOn', 'expenseCategoryName', 'id', 'kind', 'limitAmount', 'limitCheckId', 'madeOn', 'month', 'name', 'scheduledItemId', 'total', 'transactionId'] as const
   $columns = NotificationSchema.$columns
+  @column()
+  declare accountId: number | null
   @column()
   declare amount: number
   @column()
   declare categoryId: number | null
   @column()
-  declare categoryName: string
+  declare categoryName: string | null
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column()
-  declare createdBy: number
+  declare createdBy: number | null
   @column()
-  declare expenseCategoryName: string
+  declare dueOn: string | null
+  @column()
+  declare expenseCategoryName: string | null
   @column({ isPrimary: true })
   declare id: number
   @column()
-  declare limitAmount: number
+  declare kind: 'limit' | 'cost_due' | 'card_due'
+  @column()
+  declare limitAmount: number | null
   @column()
   declare limitCheckId: number | null
   @column()
-  declare month: string
+  declare madeOn: string | null
   @column()
-  declare total: number
+  declare month: string | null
+  @column()
+  declare name: string | null
+  @column()
+  declare scheduledItemId: number | null
+  @column()
+  declare total: number | null
   @column()
   declare transactionId: number | null
 }
@@ -230,6 +242,17 @@ export class RememberMeTokenSchema extends BaseModel {
   declare updatedAt: DateTime
 }
 
+export class ReminderDaySchema extends BaseModel {
+  static $columns = ['createdAt', 'day', 'id'] as const
+  $columns = ReminderDaySchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare day: string
+  @column({ isPrimary: true })
+  declare id: number
+}
+
 export class SavingsTargetSchema extends BaseModel {
   static $columns = ['amount', 'createdAt', 'fromMonth', 'id', 'updatedAt'] as const
   $columns = SavingsTargetSchema.$columns
@@ -241,6 +264,54 @@ export class SavingsTargetSchema extends BaseModel {
   declare fromMonth: string
   @column({ isPrimary: true })
   declare id: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+}
+
+export class ScheduledItemSchema extends BaseModel {
+  static $columns = ['accountId', 'amount', 'anchorOn', 'categoryId', 'createdAt', 'createdBy', 'frequency', 'id', 'kind', 'name', 'nextDueOn', 'note', 'updatedAt'] as const
+  $columns = ScheduledItemSchema.$columns
+  @column()
+  declare accountId: number | null
+  @column()
+  declare amount: number
+  @column()
+  declare anchorOn: string
+  @column()
+  declare categoryId: number
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: number
+  @column()
+  declare frequency: 'once' | 'weekly' | 'monthly' | 'yearly'
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare kind: 'expense'
+  @column()
+  declare name: string
+  @column()
+  declare nextDueOn: string | null
+  @column()
+  declare note: string | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+}
+
+export class ScheduledPaymentSchema extends BaseModel {
+  static $columns = ['createdAt', 'dueOn', 'id', 'scheduledItemId', 'transactionId', 'updatedAt'] as const
+  $columns = ScheduledPaymentSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare dueOn: string
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare scheduledItemId: number
+  @column()
+  declare transactionId: number | null
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime
 }

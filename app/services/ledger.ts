@@ -5,6 +5,7 @@ import db from '@adonisjs/lucid/services/db'
 import { findBalance } from '#services/balances'
 import { isDate, today } from '#services/dates'
 import { queueLimitCheck, spendingOf } from '#services/limit_check_queue'
+import { reopenPaymentOf } from '#services/scheduled_payments'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -14,8 +15,9 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * write first locks the accounts it affects "for share", and a cash count locks
  * its account "for update", which waits for those writes and makes later ones
  * wait. Foreign keys alone are not enough, because editing only the amount and
- * deleting take no lock on the account. The order is always the entry, then
- * accounts by id, then the category, so that two writes cannot block each other.
+ * deleting take no lock on the account. The order is always the entry, then the
+ * scheduled item it paid, then accounts by id, then the category, so that two
+ * writes cannot block each other.
  *
  * Limits: every write that adds or changes an expense ends with
  * "queueLimitCheck", so that people are alerted once a limit is reached.
@@ -118,12 +120,14 @@ export async function updateEntry(
 }
 
 /**
- * Deletes an entry and its attachment rows. The result has "attachments"
- * loaded, so that their files can be removed once the transaction is committed.
+ * Deletes an entry and its attachment rows. A scheduled cost that it paid is due
+ * again. The result has "attachments" loaded, so that their files can be removed
+ * once the transaction is committed.
  */
 export async function deleteEntry(id: number, options: WriteOptions = {}): Promise<Transaction> {
   return inTransaction(options, async (client) => {
     const entry = await lockEntry(id, client)
+    await reopenPaymentOf(entry, client)
     await lockAccounts([entry.fromAccountId, entry.toAccountId], client)
     await entry.load('attachments')
     await entry.delete()

@@ -1,7 +1,7 @@
 /**
- * Limit alerts on an open screen: the live stream, their toasts and the unread
- * count behind the bell. The signed-in layout starts it once; it survives page
- * visits and stops when the layout goes away, as on logout.
+ * Limit alerts and reminders on an open screen: the live stream, their toasts and
+ * the unread count behind the bell. The signed-in layout starts it once; it
+ * survives page visits and stops when the layout goes away, as on logout.
  */
 
 import { onMounted, onUnmounted, ref, watch } from 'vue'
@@ -69,7 +69,8 @@ function listen() {
   function show(alert: AlertMessage) {
     const id = `alert-${alert.id}`
     shown.add(id)
-    toast.warning(alertTitle(alert), {
+    const notify = alert.kind === 'limit' ? toast.warning : toast.info
+    notify(alertTitle(alert), {
       id,
       description: alertBody(alert),
       duration: 20_000,

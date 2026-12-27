@@ -34,5 +34,14 @@ export default {
     transactions: {
       columns: { type: oneOf('income', 'expense', 'transfer', 'loan') },
     },
+    scheduled_items: {
+      columns: {
+        kind: oneOf('expense'),
+        frequency: oneOf('once', 'weekly', 'monthly', 'yearly'),
+      },
+    },
+    notifications: {
+      columns: { kind: oneOf('limit', 'cost_due', 'card_due') },
+    },
   },
 } satisfies SchemaRules
