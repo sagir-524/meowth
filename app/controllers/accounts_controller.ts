@@ -15,6 +15,7 @@ import {
 } from '#services/accounts'
 import { accountTypeValidator, countCashValidator, validateAccount } from '#validators/account'
 import { errors as vineErrors } from '@vinejs/vine'
+import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'
 
 function fieldError(field: string, message: string) {
@@ -84,12 +85,13 @@ export default class AccountsController {
     await this.#act(ctx, deleteAccount, 'Deleted')
   }
 
-  async count({ params, request, response, session, auth }: HttpContext) {
+  async count(ctx: HttpContext) {
+    const { params, request, response, session } = ctx
     const { id } = await findAccountOrFail(params.id)
     const { countedAmount } = await request.validateUsing(countCashValidator)
 
     const result = await asFieldError(() =>
-      countCash({ accountId: id, countedAmount }, auth.getUserOrFail())
+      countCash({ accountId: id, countedAmount }, memberOf(ctx))
     )
 
     session.flash('success', countMessage(result))

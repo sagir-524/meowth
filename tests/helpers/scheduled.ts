@@ -3,7 +3,7 @@ import type Account from '#models/account'
 import type Category from '#models/category'
 import db from '@adonisjs/lucid/services/db'
 import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
-import { removePeople } from '#tests/helpers/households'
+import { removePeople, memberFor } from '#tests/helpers/households'
 import {
   createScheduledItem,
   type PaymentInput,
@@ -39,7 +39,7 @@ export const itemInput = (
 })
 
 export const addItem = (home: Home, fields: Partial<ScheduledItemInput> = {}) =>
-  createScheduledItem(itemInput(home, fields), home.person, { now: NOW })
+  createScheduledItem(itemInput(home, fields), memberFor(home.person), { now: NOW })
 
 export const payment = (
   { bank }: Home,

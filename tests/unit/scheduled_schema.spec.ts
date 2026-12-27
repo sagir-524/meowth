@@ -8,6 +8,7 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import { cardFields, createAccount, createCategory } from '#tests/helpers/ledger'
 import { addItem, household, payment, type Home } from '#tests/helpers/scheduled'
 import { markPaid } from '#services/scheduled_items'
+import { memberFor } from '#tests/helpers/households'
 
 /** Runs in a savepoint, because a failed statement would end the transaction of the test */
 async function assertRefused(assert: Assert, constraint: string, write: () => Promise<unknown>) {
@@ -59,7 +60,11 @@ test.group('Scheduled tables', (group) => {
 
   test('refuse a second payment, and losing an expense that pays one', async ({ assert }) => {
     const item = await addItem(home)
-    const { payment: saved } = await markPaid(item.id, payment(home, '2026-01-31'), home.person)
+    const { payment: saved } = await markPaid(
+      item.id,
+      payment(home, '2026-01-31'),
+      memberFor(home.person)
+    )
     const columns = { scheduledItemId: item.id, dueOn: '2026-01-31' }
 
     await assertRefused(assert, 'scheduled_payments_scheduled_item_id_due_on_unique', () =>

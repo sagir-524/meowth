@@ -30,7 +30,7 @@ import {
   loanColumns,
 } from '#tests/helpers/ledger'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
-import { removePeople } from '#tests/helpers/households'
+import { removePeople, memberFor } from '#tests/helpers/households'
 
 const MONTH = '2026-03'
 const OTHER_MONTH = '2026-02'
@@ -46,11 +46,13 @@ const PAST = { now: new Date('2026-01-15T06:00:00Z') }
  *     Bus          200
  */
 async function household() {
+  // Before the categories, or their household's owner would own the accounts
+  const [person, other] = [await createPerson(), await createPerson()]
   const food = await createCategory({ name: 'Food' })
   const transport = await createCategory({ name: 'Transport' })
   const home = {
-    person: await createPerson(),
-    other: await createPerson(),
+    person,
+    other,
     cash: await createAccount({ type: 'cash', openingBalance: 100_000 }),
     bank: await createAccount(),
     food,
@@ -60,10 +62,10 @@ async function household() {
     bus: await createCategory({ name: 'Bus', parentId: transport.id }),
     salary: await createCategory({ name: 'Salary', kind: 'income' }),
   }
-  await setDefaultLimit(food.id, 1_000, PAST)
-  await setDefaultLimit(home.groceries.id, 500, PAST)
-  await setDefaultLimit(home.eatingOut.id, 300, PAST)
-  await setDefaultLimit(home.bus.id, 200, PAST)
+  await setDefaultLimit(memberFor(home.person), food.id, 1_000, PAST)
+  await setDefaultLimit(memberFor(home.person), home.groceries.id, 500, PAST)
+  await setDefaultLimit(memberFor(home.person), home.eatingOut.id, 300, PAST)
+  await setDefaultLimit(memberFor(home.person), home.bus.id, 200, PAST)
 
   return home
 }
@@ -90,7 +92,7 @@ function helpers(home: Household) {
       category: Category,
       amount: number,
       { person = home.person, ...fields }: { date?: string; person?: User } = {}
-    ) => createEntry(expense(category, amount, fields), person),
+    ) => createEntry(expense(category, amount, fields), memberFor(person)),
   }
 }
 
@@ -203,31 +205,31 @@ test.group('Limit checks, new expenses', (group) => {
   })
 
   test('use the limit of that month, and none without one', async ({ assert }) => {
-    await setMonthLimit(home.bus.id, MONTH, 500)
-    await setMonthLimit(home.transport.id, MONTH, 300)
+    await setMonthLimit(memberFor(home.person), home.bus.id, MONTH, 500)
+    await setMonthLimit(memberFor(home.person), home.transport.id, MONTH, 300)
     await spend(home.bus, 300)
     // Bus: 300 of 500. Transport: 300 of 300
     assert.deepEqual(await check(), [['Transport', 300, 300]])
 
     // No limit at all that month, although Bus has a default
-    await setMonthLimit(home.bus.id, MONTH, null)
-    await setMonthLimit(home.transport.id, MONTH, null)
+    await setMonthLimit(memberFor(home.person), home.bus.id, MONTH, null)
+    await setMonthLimit(memberFor(home.person), home.transport.id, MONTH, null)
     await spend(home.bus, 9_000)
     assert.deepEqual(await check(), [])
 
     // Back to its default of 200
-    await clearMonthLimit(home.bus.id, MONTH)
+    await clearMonthLimit(memberFor(home.person), home.bus.id, MONTH)
     await spend(home.bus, 1)
     assert.deepEqual(await check(), [['Bus', 9_301, 200]])
   })
 
   test('look at the totals and limits when the worker gets to it', async ({ assert }) => {
     const first = await spend(home.bus, 250)
-    await updateEntry(first.id, helpers(home).expense(home.bus, 100))
+    await updateEntry(first.id, helpers(home).expense(home.bus, 100), memberFor(home.person))
     assert.deepEqual(await check(), [], 'reduced before the check')
 
     await spend(home.bus, 100)
-    await setMonthLimit(home.bus.id, MONTH, 201)
+    await setMonthLimit(memberFor(home.person), home.bus.id, MONTH, 201)
     assert.deepEqual(await check(), [], 'limit raised before the check')
 
     const deleted = await spend(home.bus, 500)
@@ -236,14 +238,18 @@ test.group('Limit checks, new expenses', (group) => {
     assert.lengthOf(await unfinished(), 0)
 
     const changed = await spend(home.bus, 500)
-    await updateEntry(changed.id, {
-      type: 'transfer',
-      amount: 500,
-      date: `${MONTH}-10`,
-      note: null,
-      fromAccountId: home.cash.id,
-      toAccountId: home.bank.id,
-    })
+    await updateEntry(
+      changed.id,
+      {
+        type: 'transfer',
+        amount: 500,
+        date: `${MONTH}-10`,
+        note: null,
+        fromAccountId: home.cash.id,
+        toAccountId: home.bank.id,
+      },
+      memberFor(home.person)
+    )
     assert.deepEqual(await check(), [], 'no longer an expense')
   })
 
@@ -252,11 +258,11 @@ test.group('Limit checks, new expenses', (group) => {
     const { cash, bank, salary, person } = home
     await createEntry(
       { ...details, type: 'income', toAccountId: cash.id, categoryId: salary.id },
-      person
+      memberFor(person)
     )
     await createEntry(
       { ...details, type: 'transfer', fromAccountId: cash.id, toAccountId: bank.id },
-      person
+      memberFor(person)
     )
     await Transaction.create({
       ...details,
@@ -274,13 +280,19 @@ test.group('Limit checks, new expenses', (group) => {
 
   test('include the shortfall of a cash count, but not a surplus', async ({ assert }) => {
     const { cash, person } = home
-    const surplus = await countCash({ accountId: cash.id, countedAmount: 100_400 }, person)
+    const surplus = await countCash(
+      { accountId: cash.id, countedAmount: 100_400 },
+      memberFor(person)
+    )
     assert.lengthOf(await LimitCheck.all(), 0)
     assert.equal(surplus.entry!.type, 'income')
 
     // 100,400 - 100,000 = 400 short
-    const { entry } = await countCash({ accountId: cash.id, countedAmount: 100_000 }, person)
-    await setMonthLimit(entry!.categoryId!, monthOf(entry!.date), 400)
+    const { entry } = await countCash(
+      { accountId: cash.id, countedAmount: 100_000 },
+      memberFor(person)
+    )
+    await setMonthLimit(memberFor(home.person), entry!.categoryId!, monthOf(entry!.date), 400)
     assert.deepEqual(await check(), [['Unrecorded cash', 400, 400]])
   })
 })
@@ -298,16 +310,16 @@ test.group('Limit checks, changed expenses', (group) => {
 
   test('alert for a higher amount only', async ({ assert }) => {
     const entry = await spend(home.bus, 150)
-    await updateEntry(entry.id, expense(home.bus, 180))
+    await updateEntry(entry.id, expense(home.bus, 180), memberFor(home.person))
     assert.deepEqual(await check(), [])
 
-    await updateEntry(entry.id, expense(home.bus, 220))
+    await updateEntry(entry.id, expense(home.bus, 220), memberFor(home.person))
     assert.deepEqual(await check(), [['Bus', 220, 200]])
-    await updateEntry(entry.id, expense(home.bus, 221))
+    await updateEntry(entry.id, expense(home.bus, 221), memberFor(home.person))
     assert.deepEqual(await check(), [['Bus', 221, 200]])
 
     // Still over the limit, but lower
-    await updateEntry(entry.id, expense(home.bus, 210))
+    await updateEntry(entry.id, expense(home.bus, 210), memberFor(home.person))
     assert.lengthOf(await unfinished(), 0)
   })
 
@@ -322,7 +334,7 @@ test.group('Limit checks, changed expenses', (group) => {
       expense(home.bus, 500, { from: home.bank }),
       expense(home.bus, 499),
     ]
-    for (const input of same) await updateEntry(entry.id, input)
+    for (const input of same) await updateEntry(entry.id, input, memberFor(home.person))
 
     assert.lengthOf(await unfinished(), 0)
   })
@@ -334,26 +346,26 @@ test.group('Limit checks, changed expenses', (group) => {
     const entry = await spend(home.groceries, 400)
     assert.deepEqual(await check(), [['Food', 1_300, 1_000]])
 
-    await updateEntry(entry.id, expense(home.eatingOut, 400))
+    await updateEntry(entry.id, expense(home.eatingOut, 400), memberFor(home.person))
     assert.deepEqual(await check(), [['Eating out', 400, 300]])
 
     // Lower, so the total of Food falls to 1,250
-    await updateEntry(entry.id, expense(home.groceries, 350))
-    await setMonthLimit(home.groceries.id, MONTH, 350)
+    await updateEntry(entry.id, expense(home.groceries, 350), memberFor(home.person))
+    await setMonthLimit(memberFor(home.person), home.groceries.id, MONTH, 350)
     assert.deepEqual(await check(), [['Groceries', 350, 350]])
 
     // Higher, so both rise: Food is 900 + 360
-    await updateEntry(entry.id, expense(home.eatingOut, 360))
+    await updateEntry(entry.id, expense(home.eatingOut, 360), memberFor(home.person))
     assert.deepEqual(await check(), [
       ['Eating out', 360, 300],
       ['Food', 1_260, 1_000],
     ])
 
     // To the parent itself, which already counted it
-    await updateEntry(entry.id, expense(home.food, 360))
+    await updateEntry(entry.id, expense(home.food, 360), memberFor(home.person))
     assert.deepEqual(await check(), [])
     // And from the parent to a subcategory
-    await updateEntry(entry.id, expense(home.eatingOut, 360))
+    await updateEntry(entry.id, expense(home.eatingOut, 360), memberFor(home.person))
     assert.deepEqual(await check(), [['Eating out', 360, 300]])
   })
 
@@ -363,7 +375,7 @@ test.group('Limit checks, changed expenses', (group) => {
     await check()
 
     // Even when the amount is lower than before
-    await updateEntry(entry.id, expense(home.eatingOut, 300))
+    await updateEntry(entry.id, expense(home.eatingOut, 300), memberFor(home.person))
     assert.deepEqual(await check(), [
       ['Eating out', 300, 300],
       ['Food', 1_200, 1_000],
@@ -376,7 +388,11 @@ test.group('Limit checks, changed expenses', (group) => {
     assert.deepEqual(await check(), [])
 
     // 100 + 100, lower than the 150 it was in March
-    await updateEntry(entry.id, expense(home.bus, 100, { date: `${OTHER_MONTH}-28` }))
+    await updateEntry(
+      entry.id,
+      expense(home.bus, 100, { date: `${OTHER_MONTH}-28` }),
+      memberFor(home.person)
+    )
     assert.deepEqual(await check(), [['Bus', 200, 200]])
     const { month } = await Notification.firstOrFail()
     assert.equal(month, OTHER_MONTH)
@@ -391,9 +407,9 @@ test.group('Limit checks, changed expenses', (group) => {
     ]
     const totals = []
     for (const input of inputs) {
-      const entry = await createEntry(input, person)
+      const entry = await createEntry(input, memberFor(person))
       // A lower amount than before, which did not count
-      await updateEntry(entry.id, expense(home.bus, 250))
+      await updateEntry(entry.id, expense(home.bus, 250), memberFor(home.person))
       totals.push(...(await check()))
     }
 
@@ -521,7 +537,7 @@ test.group('Limit checks, repeats and leftovers', (group) => {
     const entry = await spend(home.bus, 200)
     await check()
     await deleteEntry(entry.id)
-    await deleteCategory(home.bus.id)
+    await deleteCategory(memberFor(home.person), home.bus.id)
 
     const alert = await Notification.firstOrFail()
     assert.containsSubset(alert.serialize(), {
@@ -534,7 +550,7 @@ test.group('Limit checks, repeats and leftovers', (group) => {
 
   test('an archived category still alerts', async ({ assert }) => {
     await spend(home.bus, 200)
-    await archiveCategory(home.bus.id)
+    await archiveCategory(memberFor(home.person), home.bus.id)
     assert.deepEqual(await check(), [['Bus', 200, 200]])
   })
 })
@@ -581,8 +597,8 @@ test.group('Limit checks, commits and the queue', (group) => {
   /** Every way of saving an expense still works, and the sweep finds all of it */
   async function assertSavesAndSweeps(assert: Assert) {
     const entry = await spend(home.bus, 200)
-    await updateEntry(entry.id, expense(home.bus, 210))
-    await countCash({ accountId: home.cash.id, countedAmount: 5 }, home.person)
+    await updateEntry(entry.id, expense(home.bus, 210), memberFor(home.person))
+    await countCash({ accountId: home.cash.id, countedAmount: 5 }, memberFor(home.person))
     assert.lengthOf(await unfinished(), 3)
 
     await sweepLimitChecks()
@@ -608,7 +624,7 @@ test.group('Limit checks, commits and the queue', (group) => {
   test('a save queues a job with the id only, once it is committed', async ({ assert }) => {
     const outer = await db.transaction()
     await outer.transaction((client) =>
-      createEntry(expense(home.bus, 200), home.person, { client })
+      createEntry(expense(home.bus, 200), memberFor(home.person), { client })
     )
     // The savepoint is released, but nothing is committed
     assert.lengthOf(jobs(), 0)
@@ -625,7 +641,7 @@ test.group('Limit checks, commits and the queue', (group) => {
     await assert.rejects(
       () =>
         db.transaction(async (client) => {
-          await createEntry(expense(home.bus, 200), home.person, { client })
+          await createEntry(expense(home.bus, 200), memberFor(home.person), { client })
           throw new Error('changed my mind')
         }),
       /changed my mind/
@@ -634,9 +650,9 @@ test.group('Limit checks, commits and the queue', (group) => {
     // A savepoint that is rolled back, beside a save that stays
     await db.transaction(async (client) => {
       const savepoint = await client.transaction()
-      await createEntry(expense(home.bus, 300), home.person, { client: savepoint })
+      await createEntry(expense(home.bus, 300), memberFor(home.person), { client: savepoint })
       await savepoint.rollback()
-      await createEntry(expense(home.bus, 201), home.person, { client })
+      await createEntry(expense(home.bus, 201), memberFor(home.person), { client })
     })
 
     await waitForJobs(1)
@@ -685,8 +701,8 @@ test.group('Limit checks, commits and the queue', (group) => {
     // Neither reaches 200 alone, and neither save can see the other
     const first: TransactionClientContract = await db.transaction()
     const second: TransactionClientContract = await db.transaction()
-    await createEntry(expense(home.bus, 120), home.person, { client: first })
-    await createEntry(expense(home.bus, 130), home.other, { client: second })
+    await createEntry(expense(home.bus, 120), memberFor(home.person), { client: first })
+    await createEntry(expense(home.bus, 130), memberFor(home.other), { client: second })
 
     await first.commit()
     assert.deepEqual(await check(), [])

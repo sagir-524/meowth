@@ -36,7 +36,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type User from '#models/user'
 import type Account from '#models/account'
-import { removePeople } from '#tests/helpers/households'
+import { removePeople, memberFor, inDefaultHousehold } from '#tests/helpers/households'
+import type { HouseholdRef } from '#services/households'
+
+/** The household that "createCategory" and "createPerson" use. Set before each test. */
+let ours: HouseholdRef
+
+async function inOurHousehold() {
+  ours = await inDefaultHousehold()
+}
 
 type Home = { person: User; bank: Account; cash: Account }
 
@@ -118,6 +126,7 @@ test.group('Loans', (group) => {
   let home: Home
 
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
   group.each.setup(async () => {
     home = await household()
   })
@@ -429,25 +438,25 @@ test.group('Loans', (group) => {
     const month = currentMonth()
     const food = await createCategory({ name: 'Food' })
     const salary = await createCategory({ name: 'Salary', kind: 'income' })
-    await setDefaultLimit(food.id, 5_000)
-    await setSavingsTarget(10_000)
+    await setDefaultLimit(ours, food.id, 5_000)
+    await setSavingsTarget(ours, 10_000)
     const details = { date: today(), note: null }
     await createEntry(
       { ...details, type: 'expense', amount: 700, fromAccountId: cash.id, categoryId: food.id },
-      person
+      memberFor(person)
     )
     await createEntry(
       { ...details, type: 'income', amount: 9_000, toAccountId: bank.id, categoryId: salary.id },
-      person
+      memberFor(person)
     )
     const figures = async () => ({
-      totals: await monthTotals(month),
-      series: await monthSeries(month, 6),
-      expense: await categoryTotals(month, 'expense'),
-      income: await categoryTotals(month, 'income'),
-      spendingChange: await compareMonths(month, 'expense'),
-      earningChange: await compareMonths(month, 'income'),
-      budget: await budgetOverview(month),
+      totals: await monthTotals(ours, month),
+      series: await monthSeries(ours, month, 6),
+      expense: await categoryTotals(ours, month, 'expense'),
+      income: await categoryTotals(ours, month, 'income'),
+      spendingChange: await compareMonths(ours, month, 'expense'),
+      earningChange: await compareMonths(ours, month, 'income'),
+      budget: await budgetOverview(ours, month),
     })
     const before = await figures()
     assert.deepInclude(before.totals, { income: 9_000, expense: 700 })
@@ -731,7 +740,10 @@ test.group('Loans, changes at the same time', (group) => {
 
       const client = await db.transaction()
       await run(loan.id, entry.id, { client })
-      const count = countCash({ accountId: home.cash.id, countedAmount: 1_000 }, home.person)
+      const count = countCash(
+        { accountId: home.cash.id, countedAmount: 1_000 },
+        memberFor(home.person)
+      )
       const waited = await waitsForLock(count)
       await client.commit()
 

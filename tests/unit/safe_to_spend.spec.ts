@@ -8,12 +8,21 @@ import { safeToSpend } from '#services/safe_to_spend'
 import { markPaid } from '#services/scheduled_items'
 import { cardFields, createAccount } from '#tests/helpers/ledger'
 import { addItem, household, NOW, payment } from '#tests/helpers/scheduled'
+import { memberFor, inDefaultHousehold } from '#tests/helpers/households'
+import type { HouseholdRef } from '#services/households'
+
+/** The household that "createCategory" and "createPerson" use. Set before each test. */
+let ours: HouseholdRef
+
+async function inOurHousehold() {
+  ours = await inDefaultHousehold()
+}
 
 /** NOW is 15 March 2026 */
 async function figures(now = NOW) {
   const { totals } = await accountOverview()
 
-  return safeToSpend(totals, { now })
+  return safeToSpend(ours, totals, { now })
 }
 
 /** The bank has 100,000 paisa. A card owes 7,000, a wallet holds 5,000. */
@@ -25,13 +34,14 @@ async function withCard(openingBalance = -7_000) {
 
 test.group('Safe to spend', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
 
   test('takes scheduled costs, card debt and the savings target off the money', async ({
     assert,
   }) => {
     const home = await household()
     await withCard()
-    await setSavingsTarget(10_000, { now: NOW })
+    await setSavingsTarget(ours, 10_000, { now: NOW })
     await addItem(home, { amount: 15_000, nextDueOn: '2026-03-31' })
 
     assert.deepEqual(await figures(), {
@@ -63,7 +73,11 @@ test.group('Safe to spend', (group) => {
   test('leaves out what is paid', async ({ assert }) => {
     const home = await household()
     const once = await addItem(home, { frequency: 'once', nextDueOn: '2026-03-10' })
-    await markPaid(once.id, payment(home, '2026-03-10', { date: '2026-03-10' }), home.person)
+    await markPaid(
+      once.id,
+      payment(home, '2026-03-10', { date: '2026-03-10' }),
+      memberFor(home.person)
+    )
 
     const { money, scheduled, result } = await figures()
 
@@ -82,7 +96,7 @@ test.group('Safe to spend', (group) => {
       await markPaid(
         rent.id,
         payment(home, '2026-03-10', { date: '2026-03-10', fromAccountId }),
-        home.person
+        memberFor(home.person)
       )
       const after = await figures()
 
@@ -109,7 +123,7 @@ test.group('Safe to spend', (group) => {
         fromAccountId: card.id,
         categoryId: home.housing.id,
       },
-      home.person
+      memberFor(home.person)
     )
 
     const { money, cardsOwed, result } = await figures()
@@ -130,7 +144,7 @@ test.group('Safe to spend', (group) => {
 
   test('can be negative', async ({ assert }) => {
     await household()
-    await setSavingsTarget(200_000, { now: NOW })
+    await setSavingsTarget(ours, 200_000, { now: NOW })
 
     const { result } = await figures()
 

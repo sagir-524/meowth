@@ -89,7 +89,9 @@ async function saveAlerts(
   if (!spending) return []
 
   const { amount, categoryId, month } = spending
-  const limits = await limitStatuses(categoryId, month, { client })
+  // The worker has no person, so the household is that of the expense's category
+  const category = await Category.findOrFail(categoryId, { client })
+  const limits = await limitStatuses(category, categoryId, month, { client })
   const reached = limits.filter((limit) => limit.reached)
   if (reached.length === 0) return []
 
@@ -98,7 +100,6 @@ async function saveAlerts(
   const before = (limitCategoryId: number) =>
     check.previousMonth === month && previous.includes(limitCategoryId) ? check.previousAmount! : 0
 
-  const category = await Category.findOrFail(categoryId, { client })
   const alerts: Notification[] = []
   for (const limit of reached) {
     if (amount <= before(limit.categoryId)) continue

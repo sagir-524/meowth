@@ -6,6 +6,7 @@ import db from '@adonisjs/lucid/services/db'
 import { addDays, isDate, today, type Frequency } from '#services/dates'
 import { createEntry, isId, LedgerError, MAX_AMOUNT } from '#services/ledger'
 import { saveNextDue, unpaidDates } from '#services/scheduled_payments'
+import type { Member } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -95,8 +96,6 @@ type WriteOptions = { client?: TransactionClientContract }
 /** Tests pass their own "now" */
 type ScheduleOptions = WriteOptions & { now?: Date }
 
-type UserRef = { id: number }
-
 /** Every item with its category and account, the next due first and paid one-offs last */
 export function listScheduledItems(): Promise<ScheduledItem[]> {
   return ScheduledItem.query()
@@ -107,17 +106,17 @@ export function listScheduledItems(): Promise<ScheduledItem[]> {
 
 export async function createScheduledItem(
   input: ScheduledItemInput,
-  user: UserRef,
+  member: Member,
   options: ScheduleOptions = {}
 ): Promise<ScheduledItem> {
   const details = toDetails(input)
   const dueOn = checkDueDate(input.nextDueOn, options.now)
 
   return inTransaction(options, async (client) => {
-    await checkReferences(input, null, client)
+    await checkReferences(member, input, null, client)
 
     return ScheduledItem.create(
-      { ...details, anchorOn: dueOn, nextDueOn: dueOn, createdBy: user.id },
+      { ...details, anchorOn: dueOn, nextDueOn: dueOn, createdBy: member.id },
       { client }
     )
   })
@@ -131,13 +130,14 @@ export async function createScheduledItem(
 export async function updateScheduledItem(
   id: number,
   input: ScheduledItemInput,
+  member: Member,
   options: ScheduleOptions = {}
 ): Promise<ScheduledItem> {
   const details = toDetails(input)
 
   return inTransaction(options, async (client) => {
     const item = await lockItem(id, client)
-    await checkReferences(input, item, client)
+    await checkReferences(member, input, item, client)
 
     if (input.nextDueOn !== item.nextDueOn || input.frequency !== item.frequency) {
       const dueOn = checkDueDate(input.nextDueOn, options.now)
@@ -175,7 +175,7 @@ export async function deleteScheduledItem(
 export async function markPaid(
   itemId: number,
   input: PaymentInput,
-  user: UserRef,
+  member: Member,
   options: WriteOptions = {}
 ): Promise<PaymentResult> {
   const { dueOn, amount, date, fromAccountId } = input
@@ -210,7 +210,7 @@ export async function markPaid(
           categoryId: item.categoryId,
           note: input.note === undefined ? item.name : input.note,
         },
-        user,
+        member,
         { client }
       )
     )
@@ -288,6 +288,7 @@ function checkDueDate(date: string | null, now?: Date): string {
 
 /** Locks and checks the account and category. An item can keep archived ones. */
 async function checkReferences(
+  { householdId }: Member,
   { accountId, categoryId }: ScheduledItemInput,
   current: ScheduledItem | null,
   client: TransactionClientContract
@@ -306,7 +307,7 @@ async function checkReferences(
   }
 
   const category = isId(categoryId)
-    ? await Category.query({ client }).where('id', categoryId).forShare().first()
+    ? await Category.query({ client }).where({ id: categoryId, householdId }).forShare().first()
     : null
   if (!category) throw new ScheduledItemError('categoryId', 'This category does not exist')
   if (category.kind !== 'expense') {

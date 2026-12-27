@@ -15,6 +15,7 @@ import {
 } from '#services/transactions'
 import { readFilters, validateEntry, validateRemovals } from '#validators/transaction'
 import { errors as vineErrors } from '@vinejs/vine'
+import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'
 
 /** For forms: shows a business rule error next to its field */
@@ -30,10 +31,11 @@ async function asFieldError<T>(write: () => Promise<T>): Promise<T> {
 }
 
 export default class TransactionsController {
-  async index({ request, inertia }: HttpContext) {
+  async index(ctx: HttpContext) {
+    const { request, inertia } = ctx
     const filters = readFilters(request.qs())
     const { entries, pagination, totals, hasAnyEntry } = await listEntries(filters)
-    const options = await filterOptions()
+    const options = await filterOptions(memberOf(ctx))
 
     return inertia.render('transactions/index', {
       entries: TransactionTransformer.transform(entries),
@@ -55,7 +57,7 @@ export default class TransactionsController {
 
     await asFieldError(() =>
       saveWithAttachments(
-        (client) => createEntry(input, user, { client }),
+        (client) => createEntry(input, memberOf(ctx), { client }),
         { add: ctx.uploads ?? [], removeIds: [] },
         user
       )
@@ -75,7 +77,7 @@ export default class TransactionsController {
 
     const entry = await asFieldError(() =>
       saveWithAttachments(
-        (client) => updateEntry(before.id, input, { client }),
+        (client) => updateEntry(before.id, input, memberOf(ctx), { client }),
         changes,
         auth.getUserOrFail()
       )

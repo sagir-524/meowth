@@ -13,6 +13,7 @@ import {
 import { upcoming } from '#services/upcoming'
 import { scheduledItemValidator, scheduledPaymentValidator } from '#validators/scheduled_item'
 import { errors as vineErrors } from '@vinejs/vine'
+import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext, HttpRequest } from '@adonisjs/core/http'
 
 /** How far ahead the upcoming list looks */
@@ -54,19 +55,21 @@ export default class ScheduledController {
     })
   }
 
-  async store({ request, response, session, auth }: HttpContext) {
+  async store(ctx: HttpContext) {
+    const { request, response, session } = ctx
     const input = await readItem(request)
 
-    const item = await asFieldError(() => createScheduledItem(input, auth.getUserOrFail()))
+    const item = await asFieldError(() => createScheduledItem(input, memberOf(ctx)))
 
     session.flash('success', `Added "${item.name}"`)
     response.redirect().toRoute('scheduled.index')
   }
 
-  async update({ params, request, response, session }: HttpContext) {
+  async update(ctx: HttpContext) {
+    const { params, request, response, session } = ctx
     const input = await readItem(request)
 
-    const item = await asFieldError(() => updateScheduledItem(params.id, input))
+    const item = await asFieldError(() => updateScheduledItem(params.id, input, memberOf(ctx)))
 
     session.flash('success', `Saved "${item.name}"`)
     response.redirect().toRoute('scheduled.index')
@@ -85,12 +88,11 @@ export default class ScheduledController {
     response.redirect().toRoute('scheduled.index')
   }
 
-  async pay({ params, request, response, session, auth }: HttpContext) {
+  async pay(ctx: HttpContext) {
+    const { params, request, response, session } = ctx
     const input = await request.validateUsing(scheduledPaymentValidator)
 
-    const { alreadyPaid } = await asFieldError(() =>
-      markPaid(params.id, input, auth.getUserOrFail())
-    )
+    const { alreadyPaid } = await asFieldError(() => markPaid(params.id, input, memberOf(ctx)))
 
     session.flash(
       'success',

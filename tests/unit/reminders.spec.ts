@@ -16,6 +16,7 @@ import { markPaid } from '#services/scheduled_items'
 import { cardFields, createAccount, createPerson, waitForLocks } from '#tests/helpers/ledger'
 import { fakePushService } from '#tests/helpers/push'
 import { addItem, household, payment, removeAll, type Home } from '#tests/helpers/scheduled'
+import { memberFor } from '#tests/helpers/households'
 
 /** A moment in Bangladesh */
 const at = (day: string, time = '08:00:00') => new Date(`${day}T${time}+06:00`)
@@ -107,11 +108,19 @@ test.group('Reminders', (group) => {
 
   test('skip what is paid, also ahead of time', async ({ assert }) => {
     const item = await addItem(home, { nextDueOn: '2026-01-31' })
-    await markPaid(item.id, payment(home, '2026-01-31', { date: '2026-01-30' }), home.person)
+    await markPaid(
+      item.id,
+      payment(home, '2026-01-31', { date: '2026-01-30' }),
+      memberFor(home.person)
+    )
     assert.deepEqual(await remind('2026-01-31'), [])
 
     assert.deepEqual(await remind('2026-02-25'), ['Rent due in 3 days'])
-    await markPaid(item.id, payment(home, '2026-02-28', { date: '2026-02-26' }), home.person)
+    await markPaid(
+      item.id,
+      payment(home, '2026-02-28', { date: '2026-02-26' }),
+      memberFor(home.person)
+    )
     assert.deepEqual(await remind('2026-02-28'), [])
   })
 
@@ -176,7 +185,7 @@ test.group('Reminders', (group) => {
           fromAccountId: home.bank.id,
           toAccountId: visa.id,
         },
-        home.person
+        memberFor(home.person)
       )
 
     assert.deepEqual(await remind('2026-02-25'), ['Visa card payment due in 3 days'])
@@ -203,7 +212,7 @@ test.group('Reminders', (group) => {
         fromAccountId: visa.id,
         categoryId: home.housing.id,
       },
-      home.person
+      memberFor(home.person)
     )
     assert.deepEqual(await remind('2026-03-28'), [])
     assert.deepEqual(await remind('2026-03-31'), [])
@@ -325,7 +334,7 @@ test.group('Reminders, at the same time', (group) => {
     const item = await addItem(home, { nextDueOn: '2026-01-31' })
 
     const paying = await db.transaction()
-    await markPaid(item.id, payment(home, '2026-01-31'), home.person, { client: paying })
+    await markPaid(item.id, payment(home, '2026-01-31'), memberFor(home.person), { client: paying })
     const run = runReminders(at('2026-01-31'))
     await waitForLocks(1)
     await paying.commit()

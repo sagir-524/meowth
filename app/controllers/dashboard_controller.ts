@@ -6,6 +6,7 @@ import { recentEntries } from '#services/transactions'
 import { safeToSpend } from '#services/safe_to_spend'
 import { currentMonth, today } from '#services/dates'
 import { upcoming } from '#services/upcoming'
+import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'
 
 const RECENT_ENTRIES = 6
@@ -15,16 +16,18 @@ const COMING_DAYS = 7
 const COMING_ROWS = 5
 
 export default class DashboardController {
-  async index({ inertia }: HttpContext) {
+  async index(ctx: HttpContext) {
+    const { inertia } = ctx
+    const member = memberOf(ctx)
     // One moment for every figure
     const now = new Date()
     const month = currentMonth(now)
     const { accounts, totals } = await accountOverview()
-    const summary = await monthTotals(month)
-    const spending = await categoryTotals(month, 'expense')
+    const summary = await monthTotals(member, month)
+    const spending = await categoryTotals(member, month, 'expense')
     const entries = await recentEntries(RECENT_ENTRIES)
 
-    const safe = await safeToSpend(totals, { now })
+    const safe = await safeToSpend(member, totals, { now })
     const coming = await upcoming({ days: COMING_DAYS, now })
 
     return inertia.render('dashboard', {

@@ -1,6 +1,7 @@
 import { currentMonth, monthRange } from '#services/dates'
 import { savingsTarget } from '#services/budgets'
 import { unpaidOccurrences } from '#services/scheduled_items'
+import type { HouseholdRef } from '#services/households'
 
 /**
  * Safe to spend: the money in bank, wallets and cash, minus what is already
@@ -23,13 +24,14 @@ export type SafeToSpend = {
  * Card bills are not subtracted: "cardsOwed" has them.
  */
 export async function safeToSpend(
+  household: HouseholdRef,
   { money, cardsOwed }: { money: number; cardsOwed: number },
   { now }: { now?: Date } = {}
 ): Promise<SafeToSpend> {
   const month = currentMonth(now)
   const unpaid = await unpaidOccurrences({ to: monthRange(month).end })
   const scheduled = unpaid.reduce((sum, { item }) => sum + item.amount, 0)
-  const savings = (await savingsTarget(month)) ?? 0
+  const savings = (await savingsTarget(household, month)) ?? 0
 
   return { money, scheduled, cardsOwed, savings, result: money - scheduled - cardsOwed - savings }
 }

@@ -23,6 +23,15 @@ import {
   createPerson,
   loanColumns,
 } from '#tests/helpers/ledger'
+import { inDefaultHousehold, memberFor } from '#tests/helpers/households'
+import type { HouseholdRef } from '#services/households'
+
+/** The household that "createCategory" and "createPerson" use. Set before each test. */
+let ours: HouseholdRef
+
+async function inOurHousehold() {
+  ours = await inDefaultHousehold()
+}
 
 const MONTH = '2026-03'
 
@@ -107,32 +116,33 @@ const change = (current: number, previous: number) => ({
 
 /** Name and total of each top-level category */
 async function flat(month: string, kind: 'income' | 'expense' = 'expense') {
-  const { categories } = await categoryTotals(month, kind)
+  const { categories } = await categoryTotals(ours, month, kind)
 
   return categories.map(({ name, total }) => [name, total])
 }
 
 const expenseOf = async (month: string, options = {}) => {
-  const totals = await monthTotals(month, options)
+  const totals = await monthTotals(ours, month, options)
 
   return totals.expense
 }
 
 test.group('Report service', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
 
   test('rolls subcategories up into their parent', async ({ assert }) => {
     const { cash, food, person } = await household()
     const groceries = await createCategory({ name: 'Groceries', parentId: food.id })
     const eatingOut = await createCategory({ name: 'Eating out', parentId: food.id })
     const rent = await createCategory({ name: 'Rent' })
-    await createEntry(spend(cash, food, 1_000), person)
-    await createEntry(spend(cash, groceries, 2_500), person)
-    await createEntry(spend(cash, groceries, 500), person)
-    await createEntry(spend(cash, eatingOut, 4_000), person)
-    await createEntry(spend(cash, rent, 7_000), person)
+    await createEntry(spend(cash, food, 1_000), memberFor(person))
+    await createEntry(spend(cash, groceries, 2_500), memberFor(person))
+    await createEntry(spend(cash, groceries, 500), memberFor(person))
+    await createEntry(spend(cash, eatingOut, 4_000), memberFor(person))
+    await createEntry(spend(cash, rent, 7_000), memberFor(person))
 
-    assert.deepEqual(await categoryTotals(MONTH, 'expense'), {
+    assert.deepEqual(await categoryTotals(ours, MONTH, 'expense'), {
       month: MONTH,
       kind: 'expense',
       total: 15_000,
@@ -155,9 +165,9 @@ test.group('Report service', (group) => {
   test('includes a parent that only its subcategory has entries under', async ({ assert }) => {
     const { cash, food, person } = await household()
     const groceries = await createCategory({ name: 'Groceries', parentId: food.id })
-    await createEntry(spend(cash, groceries, 300), person)
+    await createEntry(spend(cash, groceries, 300), memberFor(person))
 
-    const { categories } = await categoryTotals(MONTH, 'expense')
+    const { categories } = await categoryTotals(ours, MONTH, 'expense')
 
     assert.deepEqual(categories, [
       {
@@ -173,33 +183,33 @@ test.group('Report service', (group) => {
     assert,
   }) => {
     const { cash, food, salary, person } = await household()
-    await createEntry(spend(cash, food, 1, '2026-02-28'), person)
-    await createEntry(spend(cash, food, 20, '2026-03-01'), person)
-    await createEntry(spend(cash, food, 300, '2026-03-31'), person)
-    await createEntry(spend(cash, food, 4_000, '2026-04-01'), person)
-    await createEntry(earn(cash, salary, 50_000, '2026-03-31'), person)
+    await createEntry(spend(cash, food, 1, '2026-02-28'), memberFor(person))
+    await createEntry(spend(cash, food, 20, '2026-03-01'), memberFor(person))
+    await createEntry(spend(cash, food, 300, '2026-03-31'), memberFor(person))
+    await createEntry(spend(cash, food, 4_000, '2026-04-01'), memberFor(person))
+    await createEntry(earn(cash, salary, 50_000, '2026-03-31'), memberFor(person))
 
-    assert.deepEqual(await monthTotals(MONTH), {
+    assert.deepEqual(await monthTotals(ours, MONTH), {
       month: MONTH,
       income: 50_000,
       expense: 320,
       net: 49_680,
     })
-    assert.deepInclude(await categoryTotals(MONTH, 'expense'), { total: 320 })
-    const comparison = await compareMonths(MONTH, 'expense')
+    assert.deepInclude(await categoryTotals(ours, MONTH, 'expense'), { total: 320 })
+    const comparison = await compareMonths(ours, MONTH, 'expense')
     assert.deepInclude(comparison, { previousMonth: '2026-02', ...change(320, 1) })
   })
 
   test('crosses the year boundary', async ({ assert }) => {
     const { cash, food, person } = await household()
-    await createEntry(spend(cash, food, 700, '2025-12-31'), person)
-    await createEntry(spend(cash, food, 900, '2026-01-01'), person)
+    await createEntry(spend(cash, food, 700, '2025-12-31'), memberFor(person))
+    await createEntry(spend(cash, food, 900, '2026-01-01'), memberFor(person))
 
-    assert.deepEqual(await monthSeries('2026-01', 2), [
+    assert.deepEqual(await monthSeries(ours, '2026-01', 2), [
       { month: '2025-12', income: 0, expense: 700, net: -700 },
       { month: '2026-01', income: 0, expense: 900, net: -900 },
     ])
-    assert.deepInclude(await compareMonths('2026-01', 'expense'), {
+    assert.deepInclude(await compareMonths(ours, '2026-01', 'expense'), {
       previousMonth: '2025-12',
       ...change(900, 700),
     })
@@ -208,15 +218,15 @@ test.group('Report service', (group) => {
   test('leaves every kind of transfer out and counts a card purchase once', async ({ assert }) => {
     const { bank, cash, otherCash, card, food, person } = await household()
     const charges = await Category.findByOrFail('systemKey', 'bank_charges')
-    await createEntry(spend(cash, food, 2_500), person) // buy with cash
-    await createEntry(move(bank, cash, 20_000), person) // ATM withdrawal
-    await createEntry(move(cash, otherCash, 4_000), person) // give cash to family
-    await createEntry(spend(card, food, 12_000), person) // buy with a card
-    await createEntry(move(bank, card, 12_000), person) // pay the card bill
-    await createEntry(move(card, cash, 3_000), person) // cash on the card
-    await createEntry(spend(card, charges, 600), person) // fees
+    await createEntry(spend(cash, food, 2_500), memberFor(person)) // buy with cash
+    await createEntry(move(bank, cash, 20_000), memberFor(person)) // ATM withdrawal
+    await createEntry(move(cash, otherCash, 4_000), memberFor(person)) // give cash to family
+    await createEntry(spend(card, food, 12_000), memberFor(person)) // buy with a card
+    await createEntry(move(bank, card, 12_000), memberFor(person)) // pay the card bill
+    await createEntry(move(card, cash, 3_000), memberFor(person)) // cash on the card
+    await createEntry(spend(card, charges, 600), memberFor(person)) // fees
 
-    assert.deepEqual(await monthTotals(MONTH), {
+    assert.deepEqual(await monthTotals(ours, MONTH), {
       month: MONTH,
       income: 0,
       expense: 15_100,
@@ -234,20 +244,30 @@ test.group('Report service', (group) => {
     await loan({ fromAccountId: cash.id }, person, 5_000)
     await loan({ toAccountId: cash.id }, person, 8_000)
 
-    assert.deepEqual(await monthTotals(MONTH), { month: MONTH, income: 0, expense: 0, net: 0 })
+    assert.deepEqual(await monthTotals(ours, MONTH), {
+      month: MONTH,
+      income: 0,
+      expense: 0,
+      net: 0,
+    })
     assert.deepEqual(await flat(MONTH), [])
     assert.deepEqual(await flat(MONTH, 'income'), [])
-    assert.deepInclude(await compareMonths(MONTH, 'expense'), change(0, 0))
+    assert.deepInclude(await compareMonths(ours, MONTH, 'expense'), change(0, 0))
   })
 
   test('counts what a cash count records', async ({ assert }) => {
     const { cash, person } = await household()
     const month = currentMonth()
 
-    await countCash({ accountId: cash.id, countedAmount: 99_000 }, person)
-    await countCash({ accountId: cash.id, countedAmount: 99_400 }, person)
+    await countCash({ accountId: cash.id, countedAmount: 99_000 }, memberFor(person))
+    await countCash({ accountId: cash.id, countedAmount: 99_400 }, memberFor(person))
 
-    assert.deepEqual(await monthTotals(month), { month, income: 400, expense: 1_000, net: -600 })
+    assert.deepEqual(await monthTotals(ours, month), {
+      month,
+      income: 400,
+      expense: 1_000,
+      net: -600,
+    })
     assert.deepEqual(await flat(month), [['Unrecorded cash', 1_000]])
     assert.deepEqual(await flat(month, 'income'), [['Unrecorded cash', 400]])
   })
@@ -256,12 +276,12 @@ test.group('Report service', (group) => {
     const { cash, food, person } = await household()
     const groceries = await createCategory({ name: 'Groceries', parentId: food.id })
     const old = await createCategory({ name: 'Old' })
-    await createEntry(spend(cash, groceries, 200), person)
-    await createEntry(spend(cash, old, 100), person)
+    await createEntry(spend(cash, groceries, 200), memberFor(person))
+    await createEntry(spend(cash, old, 100), memberFor(person))
     await archive(groceries)
     await archive(old)
 
-    const totals = await categoryTotals(MONTH, 'expense')
+    const totals = await categoryTotals(ours, MONTH, 'expense')
 
     assert.deepEqual(totals.categories, [
       {
@@ -275,7 +295,7 @@ test.group('Report service', (group) => {
     assert.equal(totals.total, await expenseOf(MONTH))
 
     await archive(food)
-    const { categories } = await categoryTotals(MONTH, 'expense')
+    const { categories } = await categoryTotals(ours, MONTH, 'expense')
     assert.isTrue(categories[0].archived)
   })
 
@@ -286,12 +306,12 @@ test.group('Report service', (group) => {
     const underHome = await createCategory({ name: 'Other', parentId: home.id })
     const gifts = await createCategory({ name: 'Gifts' })
     const giftsIncome = await createCategory({ name: 'Gifts', kind: 'income' })
-    await createEntry(spend(cash, underFood, 500), person)
-    await createEntry(spend(cash, underHome, 400), person)
-    await createEntry(spend(cash, gifts, 30), person)
-    await createEntry(earn(cash, giftsIncome, 70), person)
+    await createEntry(spend(cash, underFood, 500), memberFor(person))
+    await createEntry(spend(cash, underHome, 400), memberFor(person))
+    await createEntry(spend(cash, gifts, 30), memberFor(person))
+    await createEntry(earn(cash, giftsIncome, 70), memberFor(person))
 
-    const { categories } = await categoryTotals(MONTH, 'expense')
+    const { categories } = await categoryTotals(ours, MONTH, 'expense')
 
     assert.deepEqual(
       categories.map((category) => [
@@ -305,7 +325,7 @@ test.group('Report service', (group) => {
         [gifts.id, 30, []],
       ]
     )
-    const earned = await categoryTotals(MONTH, 'income')
+    const earned = await categoryTotals(ours, MONTH, 'income')
     assert.deepEqual(
       earned.categories.map((category) => [category.categoryId, category.total]),
       [[giftsIncome.id, 70]]
@@ -318,14 +338,14 @@ test.group('Report service', (group) => {
     const a = await createCategory({ name: 'Alpha' })
     // Two active categories cannot share a name, but an archived one can
     const first = await createCategory({ name: 'Same' })
-    await createEntry(spend(cash, first, 100), person)
+    await createEntry(spend(cash, first, 100), memberFor(person))
     await archive(first)
     const second = await createCategory({ name: 'Same' })
     for (const category of [second, b, a]) {
-      await createEntry(spend(cash, category, 100), person)
+      await createEntry(spend(cash, category, 100), memberFor(person))
     }
 
-    const { categories } = await categoryTotals(MONTH, 'expense')
+    const { categories } = await categoryTotals(ours, MONTH, 'expense')
 
     assert.deepEqual(
       categories.map((category) => category.categoryId),
@@ -335,24 +355,24 @@ test.group('Report service', (group) => {
 
   test('gives zeros for months without entries', async ({ assert }) => {
     const { cash, food, salary, person } = await household()
-    await createEntry(earn(cash, salary, 5_000, '2026-01-10'), person)
-    await createEntry(spend(cash, food, 800, '2026-04-10'), person)
+    await createEntry(earn(cash, salary, 5_000, '2026-01-10'), memberFor(person))
+    await createEntry(spend(cash, food, 800, '2026-04-10'), memberFor(person))
     // Outside the series
-    await createEntry(spend(cash, food, 9, '2025-12-31'), person)
+    await createEntry(spend(cash, food, 9, '2025-12-31'), memberFor(person))
 
-    assert.deepEqual(await monthSeries('2026-04', 4), [
+    assert.deepEqual(await monthSeries(ours, '2026-04', 4), [
       { month: '2026-01', income: 5_000, expense: 0, net: 5_000 },
       { month: '2026-02', income: 0, expense: 0, net: 0 },
       { month: '2026-03', income: 0, expense: 0, net: 0 },
       { month: '2026-04', income: 0, expense: 800, net: -800 },
     ])
-    assert.deepEqual(await categoryTotals('2026-02', 'expense'), {
+    assert.deepEqual(await categoryTotals(ours, '2026-02', 'expense'), {
       month: '2026-02',
       kind: 'expense',
       total: 0,
       categories: [],
     })
-    assert.deepEqual(await compareMonths('2026-03', 'expense'), {
+    assert.deepEqual(await compareMonths(ours, '2026-03', 'expense'), {
       month: '2026-03',
       previousMonth: '2026-02',
       kind: 'expense',
@@ -367,14 +387,14 @@ test.group('Report service', (group) => {
     const eatingOut = await createCategory({ name: 'Eating out', parentId: food.id })
     const rent = await createCategory({ name: 'Rent' })
     const travel = await createCategory({ name: 'Travel' })
-    await createEntry(spend(cash, food, 100, '2026-02-10'), person)
-    await createEntry(spend(cash, groceries, 900, '2026-02-10'), person)
-    await createEntry(spend(cash, travel, 5_000, '2026-02-10'), person)
-    await createEntry(spend(cash, groceries, 600), person)
-    await createEntry(spend(cash, eatingOut, 250), person)
-    await createEntry(spend(cash, rent, 2_000), person)
+    await createEntry(spend(cash, food, 100, '2026-02-10'), memberFor(person))
+    await createEntry(spend(cash, groceries, 900, '2026-02-10'), memberFor(person))
+    await createEntry(spend(cash, travel, 5_000, '2026-02-10'), memberFor(person))
+    await createEntry(spend(cash, groceries, 600), memberFor(person))
+    await createEntry(spend(cash, eatingOut, 250), memberFor(person))
+    await createEntry(spend(cash, rent, 2_000), memberFor(person))
 
-    assert.deepEqual(await compareMonths(MONTH, 'expense'), {
+    assert.deepEqual(await compareMonths(ours, MONTH, 'expense'), {
       month: MONTH,
       previousMonth: '2026-02',
       kind: 'expense',
@@ -413,12 +433,12 @@ test.group('Report service', (group) => {
   test('follows entries as they are changed, moved and deleted', async ({ assert }) => {
     const { cash, food, person } = await household()
     const rent = await createCategory({ name: 'Rent' })
-    const entry = await createEntry(spend(cash, food, 1_000), person)
+    const entry = await createEntry(spend(cash, food, 1_000), memberFor(person))
 
-    await updateEntry(entry.id, spend(cash, rent, 1_500))
+    await updateEntry(entry.id, spend(cash, rent, 1_500), memberFor(person))
     assert.deepEqual(await flat(MONTH), [['Rent', 1_500]])
 
-    await updateEntry(entry.id, spend(cash, rent, 1_500, '2026-04-02'))
+    await updateEntry(entry.id, spend(cash, rent, 1_500, '2026-04-02'), memberFor(person))
     assert.deepEqual(await flat(MONTH), [])
     assert.deepEqual(await flat('2026-04'), [['Rent', 1_500]])
 
@@ -431,21 +451,21 @@ test.group('Report service', (group) => {
     const { cash, food, person } = await household()
 
     await db.transaction(async (client) => {
-      await createEntry(spend(cash, food, 40), person, { client })
+      await createEntry(spend(cash, food, 40), memberFor(person), { client })
 
       assert.equal(await expenseOf(MONTH, { client }), 40)
-      assert.deepInclude(await categoryTotals(MONTH, 'expense', { client }), { total: 40 })
+      assert.deepInclude(await categoryTotals(ours, MONTH, 'expense', { client }), { total: 40 })
     })
   })
 
   test('refuses a bad month or number of months', async ({ assert }) => {
     for (const month of ['2026-13', '2026-3', 'all']) {
-      await assert.rejects(() => monthTotals(month), RangeError)
-      await assert.rejects(() => categoryTotals(month, 'expense'), RangeError)
-      await assert.rejects(() => compareMonths(month, 'expense'), RangeError)
+      await assert.rejects(() => monthTotals(ours, month), RangeError)
+      await assert.rejects(() => categoryTotals(ours, month, 'expense'), RangeError)
+      await assert.rejects(() => compareMonths(ours, month, 'expense'), RangeError)
     }
     for (const count of [0, 1.5]) {
-      await assert.rejects(() => monthSeries(MONTH, count), RangeError)
+      await assert.rejects(() => monthSeries(ours, MONTH, count), RangeError)
     }
   })
 })

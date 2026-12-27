@@ -3,6 +3,7 @@ import Household from '#models/household'
 import HouseholdMember from '#models/household_member'
 import db from '@adonisjs/lucid/services/db'
 import { createCashAccountFor } from '#services/accounts'
+import { addBuiltInCategories } from '#services/categories'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -18,6 +19,9 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * household data take it, so that they never do so without a household.
  */
 export type Member = { id: number; householdId: number }
+
+/** For services that need only the household, such as the worker's, which has no person */
+export type HouseholdRef = Pick<Member, 'householdId'>
 
 export type HouseholdField = 'household'
 
@@ -38,7 +42,7 @@ type Options = { client?: TransactionClientContract }
 
 const MAX_ID = 2_147_483_647
 
-/** Adds a household that belongs to this person, and opens it */
+/** Adds a household that belongs to this person, with its built-in categories, and opens it */
 export async function createHousehold(
   input: { name: string },
   user: UserRef,
@@ -50,6 +54,7 @@ export async function createHousehold(
       { name: input.name.trim(), ownerId: person.id },
       { client: trx }
     )
+    await addBuiltInCategories({ householdId: household.id }, trx)
     await enter(person, household, trx)
 
     return household

@@ -6,6 +6,7 @@ import db from '@adonisjs/lucid/services/db'
 import { currentMonth, isMonth } from '#services/dates'
 import { MAX_AMOUNT, isId } from '#services/ledger'
 import { categoryTotals, monthTotals } from '#services/reports'
+import type { HouseholdRef } from '#services/households'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -17,6 +18,10 @@ import type { QueryClientContract, TransactionClientContract } from '@adonisjs/l
  * months keep the limit they had. A removed default is a row without an amount.
  * An override replaces the default in one month, and can also be "no limit".
  * The savings target works like a default limit.
+ *
+ * Limits belong to the household of their category. Every function takes the
+ * household, and to it the categories of others do not exist. The savings
+ * target is still one for everyone.
  *
  * Locking: a write locks its category "for share", as entries do, so that the
  * category cannot be archived or deleted meanwhile. Two people saving the same
@@ -53,6 +58,7 @@ type DefaultOptions = WriteOptions & { now?: Date }
  * null
  */
 export async function setDefaultLimit(
+  household: HouseholdRef,
   categoryId: number,
   amount: number | null,
   { client, now }: DefaultOptions = {}
@@ -61,7 +67,7 @@ export async function setDefaultLimit(
   const fromMonth = currentMonth(now)
 
   await inTransaction(client, async (trx) => {
-    await lockCategory(categoryId, amount, trx)
+    await lockCategory(household, categoryId, amount, trx)
     await upsert('category_limits', { category_id: categoryId, from_month: fromMonth }, amount, trx)
   })
 }
@@ -71,6 +77,7 @@ export async function setDefaultLimit(
  * default is. Null means no limit that month.
  */
 export async function setMonthLimit(
+  household: HouseholdRef,
   categoryId: number,
   month: string,
   amount: number | null,
@@ -80,13 +87,14 @@ export async function setMonthLimit(
   checkAmount(amount, 'limit')
 
   await inTransaction(client, async (trx) => {
-    await lockCategory(categoryId, amount, trx)
+    await lockCategory(household, categoryId, amount, trx)
     await upsert('budgets', { category_id: categoryId, month }, amount, trx)
   })
 }
 
 /** Returns a month to the default limit. Does nothing if it has no override. */
 export async function clearMonthLimit(
+  household: HouseholdRef,
   categoryId: number,
   month: string,
   { client }: WriteOptions = {}
@@ -94,7 +102,7 @@ export async function clearMonthLimit(
   checkMonth(month)
 
   await inTransaction(client, async (trx) => {
-    await lockCategory(categoryId, null, trx)
+    await lockCategory(household, categoryId, null, trx)
     await Budget.query({ client: trx }).where({ categoryId, month }).delete()
   })
 }
@@ -104,6 +112,7 @@ export async function clearMonthLimit(
  * or removes it with null
  */
 export async function setSavingsTarget(
+  _household: HouseholdRef,
   amount: number | null,
   { client, now }: DefaultOptions = {}
 ): Promise<void> {
@@ -117,6 +126,7 @@ export async function setSavingsTarget(
 
 /** The savings target that applies to a month, or null */
 export async function savingsTarget(
+  _household: HouseholdRef,
   month: string,
   { client }: ReadOptions = {}
 ): Promise<number | null> {
@@ -192,6 +202,7 @@ export type BudgetOverview = {
 
 /** Every limit of a month beside what was spent */
 export async function budgetOverview(
+  household: HouseholdRef,
   month: string,
   options: ReadOptions = {}
 ): Promise<BudgetOverview> {
@@ -199,10 +210,10 @@ export async function budgetOverview(
 
   // Spending first: a category with entries cannot be deleted, so all of these
   // are among the categories read after it
-  const spending = await spendingByCategory(month, options)
-  const rows = await categoriesWithLimits(month, options)
-  const { net } = await monthTotals(month, options)
-  const target = await savingsTarget(month, options)
+  const spending = await spendingByCategory(household, month, options)
+  const rows = await categoriesWithLimits(household, month, options)
+  const { net } = await monthTotals(household, month, options)
+  const target = await savingsTarget(household, month, options)
 
   const shown = rows.filter((row) => !row.archivedAt || spending.byId.has(row.id))
   const categories = shown
@@ -243,6 +254,7 @@ export type LimitStatus = {
  * so other people's commits can still land between two calls.
  */
 export async function limitStatuses(
+  household: HouseholdRef,
   categoryId: number,
   month: string,
   options: ReadOptions = {}
@@ -250,10 +262,10 @@ export async function limitStatuses(
   checkMonth(month)
   if (!isId(categoryId)) return []
 
-  const rows = await categoriesWithLimits(month, { ...options, categoryId })
+  const rows = await categoriesWithLimits(household, month, { ...options, categoryId })
   if (rows.every((row) => limitOf(row).limit === null)) return []
 
-  const { byId } = await spendingByCategory(month, options)
+  const { byId } = await spendingByCategory(household, month, options)
 
   return rows
     .sort((a, b) => Number(b.id === categoryId) - Number(a.id === categoryId))
@@ -265,8 +277,8 @@ export async function limitStatuses(
 }
 
 /** What each category with entries spent, subcategories included */
-async function spendingByCategory(month: string, options: ReadOptions) {
-  const { categories, total } = await categoryTotals(month, 'expense', options)
+async function spendingByCategory(household: HouseholdRef, month: string, options: ReadOptions) {
+  const { categories, total } = await categoryTotals(household, month, 'expense', options)
   const byId = new Map(
     categories
       .flatMap((category) => [category, ...category.subcategories])
@@ -281,6 +293,7 @@ async function spendingByCategory(month: string, options: ReadOptions) {
  * one category and its parent when "categoryId" is given.
  */
 function categoriesWithLimits(
+  { householdId }: HouseholdRef,
   month: string,
   { client, categoryId }: ReadOptions & { categoryId?: number }
 ): Promise<Category[]> {
@@ -304,6 +317,7 @@ function categoriesWithLimits(
       ) as defaults on true`,
       [month]
     )
+    .where('categories.household_id', householdId)
     .where('categories.kind', 'expense')
     .if(categoryId, (only) =>
       only.whereRaw(
@@ -373,9 +387,14 @@ function checkAmount(amount: number | null, what: 'limit' | 'target') {
  * Locks the category of a limit and checks that it can have this one. Taking a
  * limit away from an archived category is fine.
  */
-async function lockCategory(id: number, amount: number | null, client: TransactionClientContract) {
+async function lockCategory(
+  { householdId }: HouseholdRef,
+  id: number,
+  amount: number | null,
+  client: TransactionClientContract
+) {
   const category = isId(id)
-    ? await Category.query({ client }).where('id', id).forShare().first()
+    ? await Category.query({ client }).where({ id, householdId }).forShare().first()
     : null
   if (!category) {
     throw new BudgetError('categoryId', 'This category does not exist')

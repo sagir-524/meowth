@@ -7,6 +7,7 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import { cardBills, statementBefore } from '#services/card_bills'
 import { createEntry } from '#services/ledger'
 import { cardFields, createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+import { memberFor } from '#tests/helpers/households'
 
 test.group('Card bills', (group) => {
   let person: User
@@ -39,7 +40,7 @@ test.group('Card bills', (group) => {
         fromAccountId: visa.id,
         categoryId: food.id,
       },
-      person
+      memberFor(person)
     )
   const pay = (amount: number, date: string) =>
     createEntry(
@@ -51,7 +52,7 @@ test.group('Card bills', (group) => {
         fromAccountId: bank.id,
         toAccountId: visa.id,
       },
-      person
+      memberFor(person)
     )
   const march = async () => {
     const [bill, ...others] = await cardBills({ from: '2026-03-20', to: '2026-03-20' })

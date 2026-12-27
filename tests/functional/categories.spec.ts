@@ -4,6 +4,15 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import { archiveCategory } from '#services/categories'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createCategory, createPerson } from '#tests/helpers/ledger'
+import { inDefaultHousehold } from '#tests/helpers/households'
+import type { HouseholdRef } from '#services/households'
+
+/** The household that "createCategory" and "createPerson" use. Set before each test. */
+let ours: HouseholdRef
+
+async function inOurHousehold() {
+  ours = await inDefaultHousehold()
+}
 
 type Row = {
   id: number
@@ -50,6 +59,7 @@ async function errorsAfter(visit: Browser) {
 
 test.group('Categories, signed out', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
 
   test('sends {method} {path} to the login page and changes nothing')
     .with([
@@ -82,6 +92,7 @@ test.group('Categories, signed out', (group) => {
 
 test.group('Categories', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
 
   test('lists the categories with built-in and parent details', async ({ assert }) => {
     const { visit } = await signedIn()
@@ -235,7 +246,7 @@ test.group('Categories', (group) => {
   test('archive keeps an archived category out of the active list', async ({ assert }) => {
     const { visit } = await signedIn()
     const spare = await createCategory({ name: 'Spare' })
-    await archiveCategory(spare.id)
+    await archiveCategory(ours, spare.id)
 
     const { categories } = await categoriesPage(visit)
 

@@ -8,6 +8,15 @@ import { currentMonth, nextMonth, previousMonth } from '#services/dates'
 import { createEntry, MAX_AMOUNT } from '#services/ledger'
 import { baseUrl, browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+import { inDefaultHousehold, memberFor } from '#tests/helpers/households'
+import type { HouseholdRef } from '#services/households'
+
+/** The household that "createCategory" and "createPerson" use. Set before each test. */
+let ours: HouseholdRef
+
+async function inOurHousehold() {
+  ours = await inDefaultHousehold()
+}
 
 const MONTH = currentMonth()
 const PREVIOUS = previousMonth(MONTH)
@@ -104,7 +113,7 @@ async function household() {
       date,
       note: null,
     },
-    person
+    memberFor(person)
   )
   for (const [category, amount] of [
     [groceries, 320_050],
@@ -120,16 +129,17 @@ async function household() {
         date,
         note: null,
       },
-      person
+      memberFor(person)
     )
   }
-  await setDefaultLimit(food.id, 500_000)
+  await setDefaultLimit(ours, food.id, 500_000)
 
   return { visit, person, food, groceries, transport, entertainment, salary }
 }
 
 test.group('Budgets, signed out', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
 
   test('sends {method} {path} to the login page and changes nothing')
     .with([
@@ -149,6 +159,7 @@ test.group('Budgets, signed out', (group) => {
 
 test.group('Budgets', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
 
   test('shows totals and categories worked out by hand', async ({ assert }) => {
     const { visit, food, transport } = await household()
@@ -218,7 +229,7 @@ test.group('Budgets', (group) => {
   }) => {
     const { visit } = await household()
     await SavingsTarget.create({ fromMonth: PREVIOUS, amount: 1_000_000 })
-    await setSavingsTarget(2_000_000)
+    await setSavingsTarget(ours, 2_000_000)
 
     const past = await budgetsPage(visit, `?month=${PREVIOUS}`)
     assert.equal(past.overview.savings.target, 1_000_000)
@@ -379,7 +390,7 @@ test.group('Budgets', (group) => {
 
   test('refuses a limit with an unknown or archived category', async ({ assert }) => {
     const { visit, transport, salary } = await household()
-    await archiveCategory(transport.id)
+    await archiveCategory(ours, transport.id)
 
     await visit(
       `/budgets/categories/${transport.id}/limit`,

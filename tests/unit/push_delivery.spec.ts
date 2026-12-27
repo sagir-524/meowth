@@ -17,6 +17,7 @@ import { pushesSettled, startPushes, sweepPushes } from '#services/push_delivery
 import { resetPassword } from '#services/user_accounts'
 import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
 import { fakePushService } from '#tests/helpers/push'
+import { memberFor } from '#tests/helpers/households'
 
 async function subscriptionIds() {
   const rows = await PushSubscription.all()
@@ -38,7 +39,9 @@ test.group('Web push delivery', (group) => {
     const cash = await createAccount({ type: 'cash' })
     cashId = cash.id
     bus = await createCategory({ name: 'Bus' })
-    await setDefaultLimit(bus.id, 200_00, { now: new Date('2026-01-15T06:00:00Z') })
+    await setDefaultLimit(memberFor(person), bus.id, 200_00, {
+      now: new Date('2026-01-15T06:00:00Z'),
+    })
   })
 
   /** Saves an expense at the limit. Its check is yet to run. */
@@ -52,7 +55,7 @@ test.group('Web push delivery', (group) => {
         fromAccountId: cashId,
         categoryId: bus.id,
       },
-      person
+      memberFor(person)
     )
     return LimitCheck.query().whereNull('doneAt').firstOrFail()
   }

@@ -1,12 +1,15 @@
 import db from '@adonisjs/lucid/services/db'
 import { monthRange, previousMonth } from '#services/dates'
 import type { CategoryKind } from '#services/categories'
+import type { HouseholdRef } from '#services/households'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * Figures for the dashboard and the reports page. Only income and expense
  * entries count: transfers (card bill payments and cash withdrawals included)
  * and loans never do. Amounts are whole paisa, months are "YYYY-MM" text.
+ *
+ * A household's figures are those of the entries in its categories.
  */
 
 export type MonthTotals = {
@@ -74,8 +77,12 @@ export type MonthComparison = Change & {
 
 type ReadOptions = { client?: QueryClientContract }
 
-export async function monthTotals(month: string, options: ReadOptions = {}): Promise<MonthTotals> {
-  const [totals] = await monthSeries(month, 1, options)
+export async function monthTotals(
+  household: HouseholdRef,
+  month: string,
+  options: ReadOptions = {}
+): Promise<MonthTotals> {
+  const [totals] = await monthSeries(household, month, 1, options)
 
   return totals
 }
@@ -94,6 +101,7 @@ export function compareTotals(current: MonthTotals, previous: MonthTotals): Tota
  * A month without entries has zeros.
  */
 export async function monthSeries(
+  { householdId }: HouseholdRef,
   month: string,
   count: number,
   options: ReadOptions = {}
@@ -110,6 +118,8 @@ export async function monthSeries(
   const rows: { month: string; income: number; expense: number }[] = await client
     .query()
     .from('transactions')
+    .join('categories', 'categories.id', 'transactions.category_id')
+    .where('categories.household_id', householdId)
     .select(
       client.raw(`to_char(date, 'YYYY-MM') as month`),
       client.raw(`coalesce(sum(amount) filter (where type = 'income'), 0) as income`),
@@ -128,11 +138,12 @@ export async function monthSeries(
 
 /** What was spent or earned in a month, by category, rolled up to parents */
 export async function categoryTotals(
+  household: HouseholdRef,
   month: string,
   kind: CategoryKind,
   options: ReadOptions = {}
 ): Promise<CategoryTotals> {
-  const comparison = await compareMonths(month, kind, options)
+  const comparison = await compareMonths(household, month, kind, options)
   // Amounts are above zero, so zero means no entries
   const categories = comparison.categories
     .filter((category) => category.current > 0)
@@ -168,6 +179,7 @@ type CategorySums = {
 
 /** A month beside the one before it, by category, rolled up to parents */
 export async function compareMonths(
+  { householdId }: HouseholdRef,
   month: string,
   kind: CategoryKind,
   options: ReadOptions = {}
@@ -191,6 +203,7 @@ export async function compareMonths(
       client.raw('coalesce(sum(amount) filter (where date >= ?), 0) as current', [start]),
       client.raw('coalesce(sum(amount) filter (where date < ?), 0) as previous', [start])
     )
+    .where('categories.household_id', householdId)
     .where('transactions.type', kind)
     .whereBetween('date', [monthRange(before).start, end])
     .groupBy('categories.id', 'parent.id')

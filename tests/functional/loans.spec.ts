@@ -12,6 +12,15 @@ import { browser, inertiaPage } from '#tests/helpers/browser'
 import { createAccount, createPerson } from '#tests/helpers/ledger'
 import { fakes } from '#tests/helpers/files'
 import { readdir, rm } from 'node:fs/promises'
+import { inDefaultHousehold } from '#tests/helpers/households'
+import type { HouseholdRef } from '#services/households'
+
+/** The household that "createCategory" and "createPerson" use. Set before each test. */
+let ours: HouseholdRef
+
+async function inOurHousehold() {
+  ours = await inDefaultHousehold()
+}
 
 /** The pages use the real date, so entries are dated today */
 const TODAY = today()
@@ -124,6 +133,7 @@ async function setup() {
 
 test.group('Loans, signed out', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
 
   test('sends {method} {path} to the login page and changes nothing')
     .with([
@@ -154,6 +164,7 @@ test.group('Loans, signed out', (group) => {
 
 test.group('Loans', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
   group.each.setup(() => () => rm(attachmentsPath(), { recursive: true, force: true }))
 
   test('lists loans with totals, and shows one with its entries', async ({ assert }) => {
@@ -450,9 +461,9 @@ test.group('Loans', (group) => {
     const figures = async () => {
       const { props } = await home.page('/dashboard')
       return {
-        totals: await monthTotals(month),
-        spending: await categoryTotals(month, 'expense'),
-        income: await categoryTotals(month, 'income'),
+        totals: await monthTotals(ours, month),
+        spending: await categoryTotals(ours, month, 'expense'),
+        income: await categoryTotals(ours, month, 'income'),
         dashboard: props.summary,
       }
     }

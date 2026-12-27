@@ -64,7 +64,7 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
       entryForm: signedIn
         ? async () => {
             const found = await open(signedIn)
-            return found && entryFormOptions(found.id)
+            return found && entryFormOptions(found)
           }
         : undefined,
       // The badge on the bell

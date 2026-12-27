@@ -52,10 +52,11 @@ The logic is in `app/services/user_accounts.ts`. Emails are stored in lower case
 
 ## Households
 
-A person can belong to several households and has one open (`users.current_household_id`), on all their devices. PostgreSQL makes sure that it is one of theirs. **Categories, entries, loans and the rest are not separated by household yet** (tasks 1.3 to 1.7 in `docs/TASKS.md`): everyone still sees everything.
+A person can belong to several households and has one open (`users.current_household_id`), on all their devices. PostgreSQL makes sure that it is one of theirs. Categories, and the limits on them, belong to a household. **Entries, accounts, loans, scheduled costs, the savings target and alerts are not separated by household yet** (tasks 1.4 to 1.7 in `docs/TASKS.md`): everyone still sees all of those.
 
-- `app/services/households.ts` is the only place that creates, joins and opens households; it throws `HouseholdError` with a `field`. Creating or joining opens the household, and a person's first one gives them their cash account. Both take `{ client }` and lock the person's row first.
-- Services about household data take a `Member` (`{ id, householdId }`). In a controller it is `memberOf(ctx)`, set by `middleware.household()`.
+- `app/services/households.ts` is the only place that creates, joins and opens households; it throws `HouseholdError` with a `field`. Creating or joining opens the household, a new one gets its built-in categories, and a person's first one gives them their cash account. Both take `{ client }` and lock the person's row first.
+- Services about household data take a `Member` (`{ id, householdId }`), or only a `HouseholdRef` (`{ householdId }`) if no person matters. In a controller it is `memberOf(ctx)`, set by `middleware.household()`. To them, an id from another household does not exist: the same 404 or message as for a missing one.
+- In tests, `createCategory` and `createPerson` use one default household; `createOtherHousehold` makes another. Both come with the built-in categories.
 - Routes with household data go in the group with that middleware in `start/routes.ts`. What must work for someone without a household (logout, notifications, push, live, creating and opening one) stays outside, and a test lists those routes. On such pages the shared props `householdId` and `entryForm` are null, and the layout shows no menu and no "Add".
 - **A page belongs to the household it was opened in** (`householdId`). `inertia/lib/household.ts` sends that as `X-Household-Id` with every Inertia request, and the middleware refuses a change when it is missing or not the open one. A plain `fetch` that changes household data must send it too.
 - After such a refusal, any other form error, or a partial reload, the page stays in its own household (`openMember`), so a second try is refused as well. So never make `householdId` an `always` prop.
@@ -74,9 +75,9 @@ A person can belong to several households and has one open (`users.current_house
 - `transfer`: two different accounts, no category
 - `loan`: exactly one account, whose side gives the direction, no category, and a `loan_id` and `loan_part` (other types have neither)
 
-A card's debt is a negative balance, and a positive one is overpaid: extra credit that raises what is available, but not the money totals or Safe to spend. Accounts, categories and users with entries cannot be deleted, so set `archived_at` on accounts and categories. Find built-in categories by `system_key`, not by name. The database does not limit categories to two levels, so services must. Archived rows are left out of the unique name checks, so restoring one can fail.
+A card's debt is a negative balance, and a positive one is overpaid: extra credit that raises what is available, but not the money totals or Safe to spend. Accounts, categories and users with entries cannot be deleted, so set `archived_at` on accounts and categories. Find built-in categories by household and `system_key`, not by name: each household has its own three (`addBuiltInCategories`). The database does not limit categories to two levels, so services must. Archived rows are left out of the unique name checks, so restoring one can fail.
 
-**Categories** (`app/services/categories.ts`) have two levels only: a subcategory has a parent of the same kind, and a parent has no parent. Every write locks the rows it touches `for update` in id order before checking the rules, so creating, moving or restoring a child always locks its parent. Archiving a parent archives its active children in the same transaction, and built-in categories can never be changed, archived or deleted. The starter set (`addStarterCategories`) runs under a PostgreSQL advisory lock and is refused once any custom category exists.
+**Categories** (`app/services/categories.ts`) belong to a household, and names are unique within it. Every function takes the household first, and PostgreSQL refuses a parent from another one. They have two levels only: a subcategory has a parent of the same kind, and a parent has no parent. Every write locks the rows it touches `for update` in id order before checking the rules, so creating, moving or restoring a child always locks its parent. Archiving a parent archives its active children in the same transaction, and built-in categories can never be changed, archived or deleted. The starter set (`addStarterCategories`) runs under a PostgreSQL advisory lock per household and is refused once that household has any custom category.
 
 Write entries only through `app/services/ledger.ts` (`createEntry`, `updateEntry`, `deleteEntry`, `countCash`), loan entries only through `app/services/loans.ts`, and read balances from `app/services/balances.ts`. Bad input throws `LedgerError` with a `field` and a message for people. Pass `{ client }` to join a larger transaction. Any new code that writes `transactions` rows must first lock the entry it changes, then the scheduled item it paid or the loan it belongs to (if any), then the affected accounts `for share` in id order, or a cash count can miss it. Amounts, including opening balances and limits, should not exceed `MAX_AMOUNT`. Do not allow archiving built-in categories.
 
@@ -113,7 +114,7 @@ The theme preference (`light`, `dark` or `system`, the default) is in the `app_t
 ## Entries: the form and the list
 
 - The add and edit form is `inertia/components/transactions/entry_form.vue`, hosted once by the app layout. Open it with `openNewEntry()` or `openEditEntry(entry)` from `inertia/lib/entry_form.ts`.
-- Its choices come from the shared prop `entryForm` (`entryFormOptions` in `app/services/transactions.ts`), sent with every signed-in page: active accounts and categories, own cash account, today. Keep it to two light queries.
+- Its choices come from the shared prop `entryForm` (`entryFormOptions` in `app/services/transactions.ts`), sent with every signed-in page: active accounts and the household's categories, own cash account, today. Keep it to two light queries.
 - Saving redirects back with the query string (`response.redirect().withQs().back()`); plain `back()` drops the list's filters.
 - The list's filters are in the URL and read by `readFilters`, which ignores bad values.
 - Flash `warning` is a second toast that does not replace `success`.
@@ -133,20 +134,21 @@ Files of an entry (any `transactions` row, loan repayments included) are handled
 
 ## Reports
 
-Read month and category figures only from `app/services/reports.ts` (`monthTotals`, `monthSeries`, `categoryTotals`, `compareMonths`), so every screen agrees. Only income and expense count. Categories roll up to their current parent, and archived ones stay in, flagged. Percentages are left to the screen; `previous` can be 0.
+Read month and category figures only from `app/services/reports.ts` (`monthTotals`, `monthSeries`, `categoryTotals`, `compareMonths`), so every screen agrees. They take the household first, and count the entries in its categories. Only income and expense count. Categories roll up to their current parent, and archived ones stay in, flagged. Percentages are left to the screen; `previous` can be 0.
 
 ## Limits and savings
 
 `app/services/budgets.ts` is the only place that reads or writes limits and the savings target; it throws `BudgetError` with a `field`. Spending comes from the report service.
 
+- `category_limits` and `budgets` have no `household_id`: theirs is the category's. Every function takes the household first; the worker, which has no person, takes it from the expense's category. The savings target is still one for everyone.
 - `category_limits` and `savings_targets` hold a row for each month in which the default changed (`from_month`), valid until the next row. So never update an older row, and record a removed default as a row with a null `amount`. `budgets` holds the overrides of single months; null there is "no limit this month".
 - `setDefaultLimit` and `setSavingsTarget` always start in the current month. Only `setMonthLimit` can change another month.
 - Totals count a parent's limit instead of its subcategories' limits, so do not add up the rows of `budgetOverview` on a screen.
-- `limitStatuses(categoryId, month, { client })` gives what an expense counts toward: the category, then its parent, only those with a limit.
+- `limitStatuses(household, categoryId, month, { client })` gives what an expense counts toward: the category, then its parent, only those with a limit.
 
 ## Budgets
 
-- `app/services/budgets.ts` owns limits and the savings target; `/budgets` reads `budgetOverview(month)` only. The screen's month is `readBudgetMonth` (up to 12 months ahead, else this month).
+- `app/services/budgets.ts` owns limits and the savings target; `/budgets` reads `budgetOverview(household, month)` only. The screen's month is `readBudgetMonth` (up to 12 months ahead, else this month).
 - A usual limit always starts this month, so past months get only their own limit (`limit_form.vue` offers no usual-limit change there). The form prefills the usual limit from this month's overview, not the viewed month's.
 - `router.delete(url, options)` takes its options second, unlike `post` and `put`; with `{}` there, `onSuccess` never runs.
 - After changing routes, start `npm run dev` once: only the dev server rewrites the client's route list (`.adonisjs/client/registry`), not `build` or the tests.

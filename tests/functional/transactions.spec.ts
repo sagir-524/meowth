@@ -13,6 +13,7 @@ import {
   createCategory as category,
   createPerson,
 } from '#tests/helpers/ledger'
+import { memberFor } from '#tests/helpers/households'
 
 type Named = { id: number; name: string; archived: boolean }
 type Entry = {
@@ -91,7 +92,7 @@ const spend = (home: Household, person: User, fields: Partial<EntryInput> = {}) 
       categoryId: home.food.id,
       ...fields,
     } as EntryInput,
-    person
+    memberFor(person)
   )
 
 const archive = (item: Account) => item.merge({ archivedAt: DateTime.now() }).save()
@@ -439,7 +440,7 @@ test.group('Transactions, changing and deleting', (group) => {
         fromAccountId: home.bank.id,
         toAccountId: card.id,
       },
-      person
+      memberFor(person)
     )
     await createEntry(
       {
@@ -450,7 +451,7 @@ test.group('Transactions, changing and deleting', (group) => {
         fromAccountId: card.id,
         categoryId: home.food.id,
       },
-      person
+      memberFor(person)
     )
     await archive(old)
     await archive(card)
@@ -502,7 +503,7 @@ test.group('Transactions, the list', (group) => {
         toAccountId: home.bank.id,
         categoryId: home.salary.id,
       },
-      person
+      memberFor(person)
     )
     await createEntry(
       {
@@ -513,7 +514,7 @@ test.group('Transactions, the list', (group) => {
         fromAccountId: home.bank.id,
         toAccountId: home.cash.id,
       },
-      person
+      memberFor(person)
     )
     await spend(home, person, { note: 'old', amount: 800, date: lastMonth })
 

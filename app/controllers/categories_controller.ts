@@ -12,6 +12,7 @@ import {
 } from '#services/categories'
 import { validateCategory } from '#validators/category'
 import { errors as vineErrors } from '@vinejs/vine'
+import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'
 
 function fieldError(field: string, message: string) {
@@ -29,28 +30,32 @@ async function asFieldError<T>(write: () => Promise<T>): Promise<T> {
 }
 
 export default class CategoriesController {
-  async index({ inertia }: HttpContext) {
-    const rows = await categoryOverview()
+  async index(ctx: HttpContext) {
+    const { inertia } = ctx
+    const rows = await categoryOverview(memberOf(ctx))
 
     return inertia.render('categories/index', {
       categories: CategoryTransformer.transform(rows),
     })
   }
 
-  async store({ request, response, session }: HttpContext) {
+  async store(ctx: HttpContext) {
+    const { request, response, session } = ctx
     const input = await validateCategory(request, 'create')
 
-    const category = await asFieldError(() => createCategory(input))
+    const category = await asFieldError(() => createCategory(memberOf(ctx), input))
 
     session.flash('success', `Added "${category.name}"`)
     response.redirect().toRoute('categories.index')
   }
 
-  async update({ params, request, response, session }: HttpContext) {
-    await findCategoryOrFail(params.id)
+  async update(ctx: HttpContext) {
+    const { params, request, response, session } = ctx
+    const member = memberOf(ctx)
+    await findCategoryOrFail(member, params.id)
     const input = await validateCategory(request, 'update')
 
-    const category = await asFieldError(() => updateCategory(params.id, input))
+    const category = await asFieldError(() => updateCategory(member, params.id, input))
 
     session.flash('success', `Saved "${category.name}"`)
     response.redirect().toRoute('categories.index')
@@ -69,9 +74,11 @@ export default class CategoriesController {
   }
 
   /** Adds the starter set. Only when no custom category exists yet. */
-  async starter({ response, session }: HttpContext) {
+  async starter(ctx: HttpContext) {
+    const { response, session } = ctx
+
     try {
-      const count = await addStarterCategories()
+      const count = await addStarterCategories(memberOf(ctx))
       session.flash('success', `Added ${count} starter categories`)
     } catch (error) {
       if (!(error instanceof CategoryError)) throw error
@@ -82,14 +89,12 @@ export default class CategoriesController {
   }
 
   /** A button without a form, so a refusal is shown as a toast */
-  async #act(
-    { params, response, session }: HttpContext,
-    action: typeof archiveCategory,
-    done: (name: string) => string
-  ) {
-    await findCategoryOrFail(params.id)
+  async #act(ctx: HttpContext, action: typeof archiveCategory, done: (name: string) => string) {
+    const { params, response, session } = ctx
+    const member = memberOf(ctx)
+    await findCategoryOrFail(member, params.id)
     try {
-      const category = await action(params.id)
+      const category = await action(member, params.id)
       session.flash('success', done(category.name))
     } catch (error) {
       if (!(error instanceof CategoryError)) throw error

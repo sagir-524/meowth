@@ -77,12 +77,14 @@ export class BudgetSchema extends BaseModel {
 }
 
 export class CategorySchema extends BaseModel {
-  static $columns = ['archivedAt', 'createdAt', 'id', 'kind', 'name', 'parentId', 'systemKey', 'updatedAt'] as const
+  static $columns = ['archivedAt', 'createdAt', 'householdId', 'id', 'kind', 'name', 'parentId', 'systemKey', 'updatedAt'] as const
   $columns = CategorySchema.$columns
   @column.dateTime()
   declare archivedAt: DateTime | null
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
+  @column()
+  declare householdId: number
   @column({ isPrimary: true })
   declare id: number
   @column()

@@ -16,6 +16,7 @@ import {
   savingsValidator,
 } from '#validators/budget'
 import { errors as vineErrors } from '@vinejs/vine'
+import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'
 
 function fieldError(field: string, message: string) {
@@ -42,14 +43,16 @@ function usualLimits(overview: BudgetOverview) {
 }
 
 export default class BudgetsController {
-  async index({ request, inertia }: HttpContext) {
+  async index(ctx: HttpContext) {
+    const { request, inertia } = ctx
+    const member = memberOf(ctx)
     const now = currentMonth()
     const month = readBudgetMonth(request.qs(), now)
 
-    const overview = await budgetOverview(month)
+    const overview = await budgetOverview(member, month)
     // A usual limit and a savings target always start this month, so the forms use its values
-    const current = month === now ? overview : await budgetOverview(now)
-    const categories = await categoryOverview()
+    const current = month === now ? overview : await budgetOverview(member, now)
+    const categories = await categoryOverview(member)
     const hasCustom = categories.some(
       ({ category }) =>
         category.systemKey === null && category.kind === 'expense' && category.archivedAt === null
@@ -68,13 +71,15 @@ export default class BudgetsController {
   }
 
   /** The limit form: a usual limit from this month on, or one month only */
-  async updateLimit({ params, request, response, session }: HttpContext) {
+  async updateLimit(ctx: HttpContext) {
+    const { params, request, response, session } = ctx
+    const member = memberOf(ctx)
     const { scope, month, amount } = await request.validateUsing(limitValidator)
 
     await asFieldError(() =>
       scope === 'every'
-        ? setDefaultLimit(params.id, amount)
-        : setMonthLimit(params.id, month, amount)
+        ? setDefaultLimit(member, params.id, amount)
+        : setMonthLimit(member, params.id, month, amount)
     )
 
     session.flash('success', 'Limit saved')
@@ -84,31 +89,35 @@ export default class BudgetsController {
   /** Removes the usual limit from this month on. Earlier months keep theirs. */
   async removeUsualLimit(ctx: HttpContext) {
     await this.#act(ctx, 'Usual limit removed from the current month on', (id) =>
-      setDefaultLimit(id, null)
+      setDefaultLimit(memberOf(ctx), id, null)
     )
   }
 
   async noLimitThisMonth(ctx: HttpContext) {
-    await this.#act(ctx, 'No limit for that month', (id, month) => setMonthLimit(id, month, null))
+    await this.#act(ctx, 'No limit for that month', (id, month) =>
+      setMonthLimit(memberOf(ctx), id, month, null)
+    )
   }
 
   async useUsualLimit(ctx: HttpContext) {
     await this.#act(ctx, 'That month uses the usual limit', (id, month) =>
-      clearMonthLimit(id, month)
+      clearMonthLimit(memberOf(ctx), id, month)
     )
   }
 
-  async updateSavings({ request, response, session }: HttpContext) {
+  async updateSavings(ctx: HttpContext) {
+    const { request, response, session } = ctx
     const { amount } = await request.validateUsing(savingsValidator)
 
-    await asFieldError(() => setSavingsTarget(amount))
+    await asFieldError(() => setSavingsTarget(memberOf(ctx), amount))
 
     session.flash('success', 'Savings target saved')
     response.redirect().withQs().back()
   }
 
-  async removeSavings({ response, session }: HttpContext) {
-    await setSavingsTarget(null)
+  async removeSavings(ctx: HttpContext) {
+    const { response, session } = ctx
+    await setSavingsTarget(memberOf(ctx), null)
 
     session.flash('success', 'Savings target removed')
     response.redirect().withQs().back()

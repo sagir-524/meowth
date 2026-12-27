@@ -1,6 +1,8 @@
 import User from '#models/user'
 import Household from '#models/household'
 import HouseholdMember from '#models/household_member'
+import db from '@adonisjs/lucid/services/db'
+import { addBuiltInCategories } from '#services/categories'
 import type { Member } from '#services/households'
 
 let numbers = 0
@@ -25,10 +27,34 @@ export async function createPerson({ household, ...fields }: PersonFields = {}) 
 
   return enter(
     person,
-    household ??
-      (await Household.query().orderBy('id').first()) ??
-      (await Household.create({ name: 'Home', ownerId: person.id }))
+    household ?? (await Household.query().orderBy('id').first()) ?? (await addHousehold(person))
   )
+}
+
+/** The household that people share by default, created with its owner if needed */
+export async function defaultHousehold(): Promise<Household> {
+  const found = await Household.query().orderBy('id').first()
+  if (found) return found
+
+  const person = await createPerson()
+  return Household.findOrFail(person.currentHouseholdId!)
+}
+
+/** The default household, for services that need no person */
+export async function inDefaultHousehold() {
+  const { id } = await defaultHousehold()
+
+  return { householdId: id }
+}
+
+/** A household with its built-in categories, as the app creates them, but nobody in it */
+async function addHousehold(owner: User, name = 'Home') {
+  // Not in a transaction of its own: inside a test's global one, it would wait
+  // for any savepoint the test has open
+  const household = await Household.create({ name, ownerId: owner.id })
+  await addBuiltInCategories({ householdId: household.id }, db.connection())
+
+  return household
 }
 
 /**
@@ -38,7 +64,7 @@ export async function createPerson({ household, ...fields }: PersonFields = {}) 
  */
 export async function createOtherHousehold(name = 'Other') {
   const owner = await createPerson({ household: null })
-  const household = await Household.create({ name, ownerId: owner.id })
+  const household = await addHousehold(owner, name)
 
   return { household, owner: await enter(owner, household) }
 }

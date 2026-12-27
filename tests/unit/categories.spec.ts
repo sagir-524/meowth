@@ -20,6 +20,15 @@ import {
   type CategoryField,
 } from '#services/categories'
 import { createAccount, createCategory as category, createPerson } from '#tests/helpers/ledger'
+import { inDefaultHousehold, memberFor, removePeople } from '#tests/helpers/households'
+import type { HouseholdRef } from '#services/households'
+
+/** The household that "createCategory" and "createPerson" use. Set before each test. */
+let ours: HouseholdRef
+
+async function inOurHousehold() {
+  ours = await inDefaultHousehold()
+}
 
 async function assertRefused(
   assert: Assert,
@@ -58,10 +67,11 @@ async function deepest() {
 
 test.group('Category service', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
 
   test('creates a main category and a subcategory of the same kind', async ({ assert }) => {
-    const food = await createCategory({ name: '  Food  ', kind: 'expense' })
-    const groceries = await createCategory({
+    const food = await createCategory(ours, { name: '  Food  ', kind: 'expense' })
+    const groceries = await createCategory(ours, {
       name: 'Groceries',
       kind: 'expense',
       parentId: food.id,
@@ -76,23 +86,23 @@ test.group('Category service', (group) => {
     const salary = await category({ name: 'Salary', kind: 'income' })
 
     await assertRefused(assert, 'parentId', /same kind/, () =>
-      createCategory({ name: 'Bonus', kind: 'expense', parentId: salary.id })
+      createCategory(ours, { name: 'Bonus', kind: 'expense', parentId: salary.id })
     )
   })
 
   test('refuses an archived, built-in or missing parent', async ({ assert }) => {
     const old = await category({ name: 'Old', archivedAt: null })
-    await archiveCategory(old.id)
+    await archiveCategory(ours, old.id)
     const builtIn = await Category.findByOrFail('systemKey', 'bank_charges')
 
     await assertRefused(assert, 'parentId', /is archived/, () =>
-      createCategory({ name: 'Sub', kind: 'expense', parentId: old.id })
+      createCategory(ours, { name: 'Sub', kind: 'expense', parentId: old.id })
     )
     await assertRefused(assert, 'parentId', /Built-in/, () =>
-      createCategory({ name: 'Sub', kind: 'expense', parentId: builtIn.id })
+      createCategory(ours, { name: 'Sub', kind: 'expense', parentId: builtIn.id })
     )
     await assertRefused(assert, 'parentId', /does not exist/, () =>
-      createCategory({ name: 'Sub', kind: 'expense', parentId: 2_000_000_000 })
+      createCategory(ours, { name: 'Sub', kind: 'expense', parentId: 2_000_000_000 })
     )
   })
 
@@ -101,7 +111,7 @@ test.group('Category service', (group) => {
     const groceries = await category({ name: 'Groceries', parentId: food.id })
 
     await assertRefused(assert, 'parentId', /Only top-level/, () =>
-      createCategory({ name: 'Veg', kind: 'expense', parentId: groceries.id })
+      createCategory(ours, { name: 'Veg', kind: 'expense', parentId: groceries.id })
     )
   })
 
@@ -109,16 +119,16 @@ test.group('Category service', (group) => {
     await category({ name: 'Food' })
 
     await assertRefused(assert, 'name', /already has the name "food"/, () =>
-      createCategory({ name: 'food', kind: 'expense' })
+      createCategory(ours, { name: 'food', kind: 'expense' })
     )
   })
 
   test('refuses an empty name and an unknown kind', async ({ assert }) => {
     await assertRefused(assert, 'name', /Enter the name/, () =>
-      createCategory({ name: '   ', kind: 'expense' })
+      createCategory(ours, { name: '   ', kind: 'expense' })
     )
     await assertRefused(assert, 'kind', /income or expense/, () =>
-      createCategory({ name: 'X', kind: 'loan' as 'income' })
+      createCategory(ours, { name: 'X', kind: 'loan' as 'income' })
     )
   })
 
@@ -128,7 +138,7 @@ test.group('Category service', (group) => {
     await category({ name: 'Groceries', parentId: food.id })
 
     await assertRefused(assert, 'parentId', /has subcategories/, () =>
-      updateCategory(food.id, { name: 'Food', parentId: housing.id })
+      updateCategory(ours, food.id, { name: 'Food', parentId: housing.id })
     )
   })
 
@@ -136,7 +146,7 @@ test.group('Category service', (group) => {
     const food = await category({ name: 'Food' })
 
     await assertRefused(assert, 'parentId', /own parent/, () =>
-      updateCategory(food.id, { name: 'Food', parentId: food.id })
+      updateCategory(ours, food.id, { name: 'Food', parentId: food.id })
     )
   })
 
@@ -146,7 +156,7 @@ test.group('Category service', (group) => {
     const housing = await category({ name: 'Housing' })
 
     await assertRefused(assert, 'parentId', /Only top-level/, () =>
-      updateCategory(housing.id, { name: 'Housing', parentId: groceries.id })
+      updateCategory(ours, housing.id, { name: 'Housing', parentId: groceries.id })
     )
   })
 
@@ -156,7 +166,7 @@ test.group('Category service', (group) => {
     const food = await category({ name: 'Food' })
     const groceries = await category({ name: 'Groceries', parentId: food.id })
 
-    const moved = await updateCategory(groceries.id, { name: 'Shop', parentId: null })
+    const moved = await updateCategory(ours, groceries.id, { name: 'Shop', parentId: null })
 
     assert.equal(moved.name, 'Shop')
     assert.isNull(moved.parentId)
@@ -165,14 +175,14 @@ test.group('Category service', (group) => {
 
   test('refuses to change an archived or built-in category', async ({ assert }) => {
     const food = await category({ name: 'Food' })
-    await archiveCategory(food.id)
+    await archiveCategory(ours, food.id)
     const builtIn = await Category.findByOrFail('systemKey', 'unrecorded_cash_income')
 
     await assertRefused(assert, 'category', /Restore this category/, () =>
-      updateCategory(food.id, { name: 'Food 2', parentId: null })
+      updateCategory(ours, food.id, { name: 'Food 2', parentId: null })
     )
     await assertRefused(assert, 'category', /Built-in/, () =>
-      updateCategory(builtIn.id, { name: 'Other', parentId: null })
+      updateCategory(ours, builtIn.id, { name: 'Other', parentId: null })
     )
   })
 
@@ -185,7 +195,7 @@ test.group('Category service', (group) => {
     const earlier = new Date('2020-01-01T00:00:00Z')
     await Category.query().where('id', eating.id).update({ archived_at: earlier })
 
-    await archiveCategory(food.id)
+    await archiveCategory(ours, food.id)
 
     assert.isNotNull(await archivedAt(food.id))
     assert.isNotNull(await archivedAt(groceries.id))
@@ -198,7 +208,7 @@ test.group('Category service', (group) => {
     await category({ name: 'Groceries', parentId: food.id })
     await category({ name: 'Eating out', parentId: food.id })
 
-    const rows = await categoryOverview()
+    const rows = await categoryOverview(ours)
     const row = rows.find((item) => item.category.id === food.id)!
 
     assert.equal(row.activeChildren, 2)
@@ -209,16 +219,18 @@ test.group('Category service', (group) => {
   test('refuses to archive a built-in category', async ({ assert }) => {
     const builtIn = await Category.findByOrFail('systemKey', 'bank_charges')
 
-    await assertRefused(assert, 'category', /cannot be archived/, () => archiveCategory(builtIn.id))
+    await assertRefused(assert, 'category', /cannot be archived/, () =>
+      archiveCategory(ours, builtIn.id)
+    )
   })
 
   test('refuses to restore a subcategory while its parent is archived', async ({ assert }) => {
     const food = await category({ name: 'Food' })
     const groceries = await category({ name: 'Groceries', parentId: food.id })
-    await archiveCategory(food.id)
+    await archiveCategory(ours, food.id)
 
     await assertRefused(assert, 'category', /Restore "Food" first/, () =>
-      restoreCategory(groceries.id)
+      restoreCategory(ours, groceries.id)
     )
     assert.isNotNull(await archivedAt(groceries.id))
   })
@@ -226,9 +238,9 @@ test.group('Category service', (group) => {
   test('restoring a parent restores only the parent', async ({ assert }) => {
     const food = await category({ name: 'Food' })
     const groceries = await category({ name: 'Groceries', parentId: food.id })
-    await archiveCategory(food.id)
+    await archiveCategory(ours, food.id)
 
-    await restoreCategory(food.id)
+    await restoreCategory(ours, food.id)
 
     assert.isNull(await archivedAt(food.id))
     assert.isNotNull(await archivedAt(groceries.id))
@@ -237,25 +249,27 @@ test.group('Category service', (group) => {
   test('restoring a subcategory whose parent is active', async ({ assert }) => {
     const food = await category({ name: 'Food' })
     const groceries = await category({ name: 'Groceries', parentId: food.id })
-    await archiveCategory(groceries.id)
+    await archiveCategory(ours, groceries.id)
 
-    await restoreCategory(groceries.id)
+    await restoreCategory(ours, groceries.id)
 
     assert.isNull(await archivedAt(groceries.id))
   })
 
   test('refuses a restore that would reuse an active name', async ({ assert }) => {
     const old = await category({ name: 'Fuel' })
-    await archiveCategory(old.id)
+    await archiveCategory(ours, old.id)
     await category({ name: 'Fuel' })
 
-    await assertRefused(assert, 'category', /Rename that one first/, () => restoreCategory(old.id))
+    await assertRefused(assert, 'category', /Rename that one first/, () =>
+      restoreCategory(ours, old.id)
+    )
   })
 
   test('deletes an unused category without children', async ({ assert }) => {
     const spare = await category({ name: 'Spare' })
 
-    await deleteCategory(spare.id)
+    await deleteCategory(ours, spare.id)
 
     assert.isNull(await Category.find(spare.id))
   })
@@ -273,27 +287,29 @@ test.group('Category service', (group) => {
         fromAccountId: account.id,
         categoryId: used.id,
       },
-      person
+      memberFor(person)
     )
 
-    await assertRefused(assert, 'category', /only be archived/, () => deleteCategory(used.id))
+    await assertRefused(assert, 'category', /only be archived/, () => deleteCategory(ours, used.id))
     assert.lengthOf(await Transaction.all(), 1)
   })
 
   test('refuses to delete a category with archived children', async ({ assert }) => {
     const food = await category({ name: 'Food' })
     const groceries = await category({ name: 'Groceries', parentId: food.id })
-    await archiveCategory(groceries.id)
+    await archiveCategory(ours, groceries.id)
 
     await assertRefused(assert, 'category', /Delete its subcategories first/, () =>
-      deleteCategory(food.id)
+      deleteCategory(ours, food.id)
     )
   })
 
   test('refuses to delete a built-in category', async ({ assert }) => {
     const builtIn = await Category.findByOrFail('systemKey', 'bank_charges')
 
-    await assertRefused(assert, 'category', /cannot be deleted/, () => deleteCategory(builtIn.id))
+    await assertRefused(assert, 'category', /cannot be deleted/, () =>
+      deleteCategory(ours, builtIn.id)
+    )
   })
 
   test('the overview flags entries and children and names the parent', async ({ assert }) => {
@@ -310,10 +326,10 @@ test.group('Category service', (group) => {
         fromAccountId: account.id,
         categoryId: groceries.id,
       },
-      person
+      memberFor(person)
     )
 
-    const rows = await categoryOverview()
+    const rows = await categoryOverview(ours)
     const find = (id: number) => rows.find((row) => row.category.id === id)!
 
     assert.deepInclude(find(food.id), { parentName: null, hasEntries: false, hasChildren: true })
@@ -325,7 +341,7 @@ test.group('Category service', (group) => {
   })
 
   test('the starter set adds the common categories once', async ({ assert }) => {
-    const added = await addStarterCategories()
+    const added = await addStarterCategories(ours)
 
     const expected = STARTER_EXPENSE.reduce(
       (sum, parent) => sum + 1 + (parent.children?.length ?? 0),
@@ -337,13 +353,13 @@ test.group('Category service', (group) => {
     assert.equal(food.kind, 'expense')
     assert.isNull(food.parentId)
 
-    await assertRefused(assert, 'category', /already exist/, () => addStarterCategories())
+    await assertRefused(assert, 'category', /already exist/, () => addStarterCategories(ours))
   })
 
   test('the starter set is refused when a custom category exists', async ({ assert }) => {
     await category({ name: 'My own' })
 
-    await assertRefused(assert, 'category', /already exist/, () => addStarterCategories())
+    await assertRefused(assert, 'category', /already exist/, () => addStarterCategories(ours))
     assert.lengthOf(await Category.query().whereNull('system_key'), 1)
   })
 })
@@ -355,24 +371,30 @@ test.group('Category service', (group) => {
 test.group('Category service, concurrent writes', (group) => {
   let made: number[] = []
 
-  group.teardown(async () => {
-    // Children first, because a parent cannot be removed while a child exists
-    await Category.query().whereIn('id', made).whereNotNull('parent_id').delete()
-    await Category.query().whereIn('id', made).delete()
+  group.setup(async () => {
+    const person = await createPerson()
+    ours = memberFor(person)
+
+    return async () => {
+      // Children first, because a parent cannot be removed while a child exists
+      await Category.query().whereIn('id', made).whereNotNull('parent_id').delete()
+      await Category.query().whereIn('id', made).delete()
+      await removePeople(person.id)
+    }
   })
 
   test('moving A under B while B moves under C never makes three levels', async ({ assert }) => {
     for (let round = 0; round < 6; round++) {
       const [a, b, c] = [
-        await createCategory({ name: `A ${round}-${Date.now()}`, kind: 'expense' }),
-        await createCategory({ name: `B ${round}-${Date.now()}`, kind: 'expense' }),
-        await createCategory({ name: `C ${round}-${Date.now()}`, kind: 'expense' }),
+        await createCategory(ours, { name: `A ${round}-${Date.now()}`, kind: 'expense' }),
+        await createCategory(ours, { name: `B ${round}-${Date.now()}`, kind: 'expense' }),
+        await createCategory(ours, { name: `C ${round}-${Date.now()}`, kind: 'expense' }),
       ]
       made.push(a.id, b.id, c.id)
 
       const results = await Promise.allSettled([
-        updateCategory(a.id, { name: a.name, parentId: b.id }),
-        updateCategory(b.id, { name: b.name, parentId: c.id }),
+        updateCategory(ours, a.id, { name: a.name, parentId: b.id }),
+        updateCategory(ours, b.id, { name: b.name, parentId: c.id }),
       ])
 
       // Whichever runs second sees the first one's commit and is refused
@@ -386,19 +408,19 @@ test.group('Category service, concurrent writes', (group) => {
   test('archiving waits for a subcategory being added, and then archives it too', async ({
     assert,
   }) => {
-    const parent = await createCategory({ name: `P ${Date.now()}`, kind: 'expense' })
+    const parent = await createCategory(ours, { name: `P ${Date.now()}`, kind: 'expense' })
     made.push(parent.id)
 
     // What "createCategory" does under a parent, held open before its commit
     const client = await db.transaction()
     await Category.query({ client }).where('id', parent.id).forUpdate().firstOrFail()
     const child = await Category.create(
-      { name: 'Late', kind: 'expense', parentId: parent.id },
+      { householdId: ours.householdId, name: 'Late', kind: 'expense', parentId: parent.id },
       { client }
     )
     made.push(child.id)
 
-    const archiving = archiveCategory(parent.id)
+    const archiving = archiveCategory(ours, parent.id)
     let waiting = false
     for (let i = 0; i < 200 && !waiting; i++) {
       const { rows } = await db.rawQuery(

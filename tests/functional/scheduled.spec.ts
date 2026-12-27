@@ -9,6 +9,7 @@ import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createAccount, createPerson, waitForLocks } from '#tests/helpers/ledger'
 import { household, itemInput, removeAll, type Home } from '#tests/helpers/scheduled'
 import { createScheduledItem, type ScheduledItemInput } from '#services/scheduled_items'
+import { memberFor } from '#tests/helpers/households'
 
 /** The pages use the real date, so due dates here are counted from it */
 const TODAY = today()
@@ -49,7 +50,7 @@ async function scheduledPage(visit: Browser) {
 }
 
 const add = (home: Home, fields: Partial<ScheduledItemInput> = {}) =>
-  createScheduledItem(itemInput(home, { nextDueOn: TODAY, ...fields }), home.person)
+  createScheduledItem(itemInput(home, { nextDueOn: TODAY, ...fields }), memberFor(home.person))
 
 const form = (home: Home, fields: Record<string, string> = {}) => ({
   name: 'Internet',

@@ -6,6 +6,7 @@ import { findBalance } from '#services/balances'
 import { isDate, today } from '#services/dates'
 import { queueLimitCheck, spendingOf } from '#services/limit_check_queue'
 import { reopenPaymentOf } from '#services/scheduled_payments'
+import type { Member } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -80,19 +81,17 @@ export type EntryInput = EntryDetails &
  */
 type WriteOptions = { client?: TransactionClientContract }
 
-type UserRef = { id: number }
-
 export async function createEntry(
   input: EntryInput,
-  user: UserRef,
+  member: Member,
   options: WriteOptions = {}
 ): Promise<Transaction> {
   const row = toRow(input)
 
   return inTransaction(options, async (client) => {
-    await checkReferences(row, null, client)
+    await checkReferences(member, row, null, client)
 
-    const entry = await Transaction.create({ ...row, createdBy: user.id }, { client })
+    const entry = await Transaction.create({ ...row, createdBy: member.id }, { client })
     await queueLimitCheck(entry, null, client)
 
     return entry
@@ -105,13 +104,14 @@ export async function createEntry(
 export async function updateEntry(
   id: number,
   input: EntryInput,
+  member: Member,
   options: WriteOptions = {}
 ): Promise<Transaction> {
   const row = toRow(input)
 
   return inTransaction(options, async (client) => {
     const entry = await lockEntry(id, client)
-    await checkReferences(row, entry, client)
+    await checkReferences(member, row, entry, client)
 
     const before = spendingOf(entry)
     await entry.merge(row).save()
@@ -154,7 +154,7 @@ export type CashCount = {
  */
 export async function countCash(
   input: { accountId: number; countedAmount: number },
-  user: UserRef,
+  member: Member,
   options: WriteOptions = {}
 ): Promise<CashCount> {
   const { accountId, countedAmount } = input
@@ -172,7 +172,7 @@ export async function countCash(
     if (!account) {
       throw new LedgerError('accountId', 'This account does not exist')
     }
-    if (account.userId !== user.id) {
+    if (account.userId !== member.id) {
       throw new LedgerError('accountId', `Only its owner can count "${account.name}"`)
     }
     if (account.type !== 'cash') {
@@ -190,11 +190,12 @@ export async function countCash(
     }
 
     const short = difference < 0
-    const category = await Category.findByOrFail(
-      'systemKey',
-      short ? 'unrecorded_cash_expense' : 'unrecorded_cash_income',
-      { client }
-    )
+    const category = await Category.query({ client })
+      .where({
+        householdId: member.householdId,
+        systemKey: short ? 'unrecorded_cash_expense' : 'unrecorded_cash_income',
+      })
+      .firstOrFail()
     const entry = await Transaction.create(
       {
         type: short ? 'expense' : 'income',
@@ -204,7 +205,7 @@ export async function countCash(
         toAccountId: short ? null : accountId,
         categoryId: category.id,
         note: null,
-        createdBy: user.id,
+        createdBy: member.id,
       },
       { client }
     )
@@ -269,9 +270,11 @@ function toRow(input: EntryInput): EntryRow {
 
 /**
  * Locks and checks the accounts and category of a new or changed entry. An
- * entry can keep an archived account or category it already has.
+ * entry can keep an archived account or category it already has. The category
+ * has to be one of the member's household.
  */
 async function checkReferences(
+  { householdId }: Member,
   row: EntryRow,
   current: Transaction | null,
   client: TransactionClientContract
@@ -283,7 +286,7 @@ async function checkReferences(
   }
 
   const category = isId(row.categoryId)
-    ? await Category.query({ client }).where('id', row.categoryId).forShare().first()
+    ? await Category.query({ client }).where({ id: row.categoryId, householdId }).forShare().first()
     : null
   if (!category) {
     throw new LedgerError('categoryId', 'This category does not exist')

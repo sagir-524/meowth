@@ -5,6 +5,7 @@ import { createEntry } from '#services/ledger'
 import { upcoming } from '#services/upcoming'
 import { cardFields, createAccount } from '#tests/helpers/ledger'
 import { addItem, household, type Home } from '#tests/helpers/scheduled'
+import { memberFor } from '#tests/helpers/households'
 
 const createdAt = DateTime.fromISO('2026-01-01T00:00:00Z')
 
@@ -29,7 +30,7 @@ const buy = (home: Home, cardId: number, amount: number, date: string) =>
       fromAccountId: cardId,
       categoryId: home.housing.id,
     },
-    home.person
+    memberFor(home.person)
   )
 
 const at = (date: string, days = 30) => upcoming({ days, now: new Date(`${date}T06:00:00Z`) })
@@ -99,7 +100,7 @@ test.group('Upcoming', (group) => {
         fromAccountId: bank.id,
         toAccountId: card.id,
       },
-      home.person
+      memberFor(home.person)
     )
     assert.deepEqual(await at('2026-03-26'), [])
   })

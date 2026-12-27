@@ -7,6 +7,7 @@ import { createEntry } from '#services/ledger'
 import { archivedBalanceWarnings, entryFormOptions, listEntries } from '#services/transactions'
 import { readFilters } from '#validators/transaction'
 import { createAccount, createCategory, createPerson, loanColumns } from '#tests/helpers/ledger'
+import { memberFor } from '#tests/helpers/households'
 
 const all = readFilters({ month: 'all' })
 
@@ -21,11 +22,11 @@ test.group('Transaction list service', (group) => {
     const details = { date: today(), note: null }
     await createEntry(
       { ...details, type: 'expense', amount: 100, fromAccountId: cash.id, categoryId: food.id },
-      person
+      memberFor(person)
     )
     await createEntry(
       { ...details, type: 'transfer', amount: 900, fromAccountId: bank.id, toAccountId: cash.id },
-      person
+      memberFor(person)
     )
     const { loanId, loanPart } = await loanColumns(person)
     await db.table('transactions').insert({
@@ -61,7 +62,7 @@ test.group('Transaction list service', (group) => {
           fromAccountId: cash.id,
           categoryId: child.id,
         },
-        person
+        memberFor(person)
       )
     const count = async () => {
       let queries = 0
@@ -86,7 +87,7 @@ test.group('Transaction list service', (group) => {
     const cash = await createAccount({ type: 'cash', name: 'Z', userId: person.id })
     await createAccount({ type: 'cash', name: 'A', userId: person.id })
 
-    const options = await entryFormOptions(person.id)
+    const options = await entryFormOptions(memberFor(person))
 
     assert.equal(options.ownCashAccountId, cash.id)
     assert.deepEqual(Object.keys(options.accounts[0]), ['id', 'name', 'type'])

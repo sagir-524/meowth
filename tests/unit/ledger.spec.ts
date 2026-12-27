@@ -28,7 +28,7 @@ import {
   type EntryInput,
   type LedgerField,
 } from '#services/ledger'
-import { removePeople } from '#tests/helpers/households'
+import { removePeople, memberFor } from '#tests/helpers/households'
 
 const DATE = '2026-01-31'
 
@@ -135,7 +135,7 @@ test.group('Ledger | cash and card table', (group) => {
 
   test('buy with cash', async ({ assert }) => {
     const home = await household()
-    await createEntry(expense(home.cash, home.food, 2_500), home.person)
+    await createEntry(expense(home.cash, home.food, 2_500), memberFor(home.person))
 
     await assertBalances(assert, home, { cash: 7_500 })
     assert.deepEqual(await totals(), { income: 0, expense: 2_500 })
@@ -143,7 +143,7 @@ test.group('Ledger | cash and card table', (group) => {
 
   test('withdraw from an ATM with a debit card', async ({ assert }) => {
     const home = await household()
-    await createEntry(transfer(home.bank, home.cash, 20_000), home.person)
+    await createEntry(transfer(home.bank, home.cash, 20_000), memberFor(home.person))
 
     await assertBalances(assert, home, { bank: 80_000, cash: 30_000 })
     assert.deepEqual(await totals(), { income: 0, expense: 0 })
@@ -151,7 +151,7 @@ test.group('Ledger | cash and card table', (group) => {
 
   test('give cash to a family member', async ({ assert }) => {
     const home = await household()
-    await createEntry(transfer(home.cash, home.otherCash, 4_000), home.person)
+    await createEntry(transfer(home.cash, home.otherCash, 4_000), memberFor(home.person))
 
     await assertBalances(assert, home, { cash: 6_000, otherCash: 4_000 })
     assert.deepEqual(await totals(), { income: 0, expense: 0 })
@@ -159,7 +159,7 @@ test.group('Ledger | cash and card table', (group) => {
 
   test('buy with a credit card', async ({ assert }) => {
     const home = await household()
-    await createEntry(expense(home.card, home.food, 12_000), home.person)
+    await createEntry(expense(home.card, home.food, 12_000), memberFor(home.person))
 
     await assertBalances(assert, home, { card: -12_000 })
     assert.deepEqual(await cardOf(home.card), { owed: 12_000, overpaid: 0, available: 38_000 })
@@ -168,17 +168,17 @@ test.group('Ledger | cash and card table', (group) => {
 
   test('pay the card bill in part, then in full, then too much', async ({ assert }) => {
     const home = await household()
-    await createEntry(expense(home.card, home.food, 12_000), home.person)
+    await createEntry(expense(home.card, home.food, 12_000), memberFor(home.person))
 
-    await createEntry(transfer(home.bank, home.card, 5_000), home.person)
+    await createEntry(transfer(home.bank, home.card, 5_000), memberFor(home.person))
     await assertBalances(assert, home, { bank: 95_000, card: -7_000 })
     assert.deepEqual(await cardOf(home.card), { owed: 7_000, overpaid: 0, available: 43_000 })
 
-    await createEntry(transfer(home.bank, home.card, 7_000), home.person)
+    await createEntry(transfer(home.bank, home.card, 7_000), memberFor(home.person))
     await assertBalances(assert, home, { bank: 88_000, card: 0 })
     assert.deepEqual(await cardOf(home.card), { owed: 0, overpaid: 0, available: 50_000 })
 
-    await createEntry(transfer(home.bank, home.card, 1_000), home.person)
+    await createEntry(transfer(home.bank, home.card, 1_000), memberFor(home.person))
     await assertBalances(assert, home, { bank: 87_000, card: 1_000 })
     assert.deepEqual(await cardOf(home.card), { owed: 0, overpaid: 1_000, available: 51_000 })
 
@@ -188,7 +188,7 @@ test.group('Ledger | cash and card table', (group) => {
 
   test('withdraw cash on a credit card', async ({ assert }) => {
     const home = await household()
-    await createEntry(transfer(home.card, home.cash, 3_000), home.person)
+    await createEntry(transfer(home.card, home.cash, 3_000), memberFor(home.person))
 
     await assertBalances(assert, home, { card: -3_000, cash: 13_000 })
     assert.deepEqual(await totals(), { income: 0, expense: 0 })
@@ -197,8 +197,8 @@ test.group('Ledger | cash and card table', (group) => {
   test('pay fees or interest under Bank charges', async ({ assert }) => {
     const home = await household()
     const charges = await Category.findByOrFail('systemKey', 'bank_charges')
-    await createEntry(expense(home.bank, charges, 150), home.person)
-    await createEntry(expense(home.card, charges, 600), home.person)
+    await createEntry(expense(home.bank, charges, 150), memberFor(home.person))
+    await createEntry(expense(home.card, charges, 600), memberFor(home.person))
 
     await assertBalances(assert, home, { bank: 99_850, card: -600 })
     assert.deepEqual(await totals(), { income: 0, expense: 750 })
@@ -206,7 +206,7 @@ test.group('Ledger | cash and card table', (group) => {
 
   test('receive income', async ({ assert }) => {
     const home = await household()
-    await createEntry(income(home.bank, home.salary, 60_000), home.person)
+    await createEntry(income(home.bank, home.salary, 60_000), memberFor(home.person))
 
     await assertBalances(assert, home, { bank: 160_000 })
     assert.deepEqual(await totals(), { income: 60_000, expense: 0 })
@@ -225,7 +225,7 @@ test.group('Ledger | balances', (group) => {
     })
     assert.deepEqual(await cardOf(card), { owed: 45_000, overpaid: 0, available: 5_000 })
 
-    await createEntry(expense(card, home.food, 8_000), home.person)
+    await createEntry(expense(card, home.food, 8_000), memberFor(home.person))
     assert.equal(await balanceOf(card), -53_000)
     assert.deepEqual(await cardOf(card), { owed: 53_000, overpaid: 0, available: -3_000 })
   })
@@ -237,8 +237,8 @@ test.group('Ledger | balances', (group) => {
 
   test('lists all accounts in one query, archived ones by option', async ({ assert }) => {
     const { bank, cash, otherCash, card, food, person } = await household()
-    await createEntry(transfer(bank, cash, 1_000), person)
-    await createEntry(expense(cash, food, 300), person)
+    await createEntry(transfer(bank, cash, 1_000), memberFor(person))
+    await createEntry(expense(cash, food, 300), memberFor(person))
     // Loans move money as well
     await loan(bank, person)
     await archive(bank)
@@ -279,19 +279,20 @@ test.group('Ledger | entries', (group) => {
 
     for (const amount of [0, -1, 10.5, Number.NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
       await assertRefused(assert, 'amount', /greater than zero/, () =>
-        createEntry(expense(cash, food, amount), person)
+        createEntry(expense(cash, food, amount), memberFor(person))
       )
     }
     await assertRefused(assert, 'amount', /too large/, () =>
-      createEntry(expense(cash, food, MAX_AMOUNT + 1), person)
+      createEntry(expense(cash, food, MAX_AMOUNT + 1), memberFor(person))
     )
-    await createEntry(expense(cash, food, MAX_AMOUNT), person)
+    await createEntry(expense(cash, food, MAX_AMOUNT), memberFor(person))
     assert.equal(await balanceOf(cash), 10_000 - MAX_AMOUNT)
   })
 
   test('refuses an invalid date, and one after today in Bangladesh', async ({ assert }) => {
     const { cash, food, person } = await household()
-    const on = (date: string) => createEntry({ ...expense(cash, food, 100), date }, person)
+    const on = (date: string) =>
+      createEntry({ ...expense(cash, food, 100), date }, memberFor(person))
 
     for (const date of ['', '2026-02-30', '31-01-2026', '2026-01-31T00:00:00Z']) {
       await assertRefused(assert, 'date', /valid date/, () => on(date))
@@ -308,7 +309,7 @@ test.group('Ledger | entries', (group) => {
 
     for (const id of [0, -1, 1.5, 2_147_483_647, 2_147_483_648, undefined as any]) {
       const refused = (field: LedgerField, input: EntryInput) =>
-        assertRefused(assert, field, /does not exist/, () => createEntry(input, person))
+        assertRefused(assert, field, /does not exist/, () => createEntry(input, memberFor(person)))
 
       await refused('fromAccountId', {
         ...expense(cash, food, 1),
@@ -318,7 +319,7 @@ test.group('Ledger | entries', (group) => {
       await refused('categoryId', { ...expense(cash, food, 1), categoryId: id } as EntryInput)
     }
     await assertRefused(assert, 'type', /income, expense or transfer/, () =>
-      createEntry({ ...expense(cash, food, 1), type: 'loan' } as any, person)
+      createEntry({ ...expense(cash, food, 1), type: 'loan' } as any, memberFor(person))
     )
   })
 
@@ -326,10 +327,10 @@ test.group('Ledger | entries', (group) => {
     const { cash, food, salary, person } = await household()
 
     await assertRefused(assert, 'categoryId', /not an expense category/, () =>
-      createEntry(expense(cash, salary, 1), person)
+      createEntry(expense(cash, salary, 1), memberFor(person))
     )
     await assertRefused(assert, 'categoryId', /not an income category/, () =>
-      createEntry(income(cash, food, 1), person)
+      createEntry(income(cash, food, 1), memberFor(person))
     )
   })
 
@@ -337,7 +338,7 @@ test.group('Ledger | entries', (group) => {
     const { bank, person } = await household()
 
     await assertRefused(assert, 'toAccountId', /two different accounts/, () =>
-      createEntry(transfer(bank, bank, 1), person)
+      createEntry(transfer(bank, bank, 1), memberFor(person))
     )
   })
 
@@ -348,7 +349,7 @@ test.group('Ledger | entries', (group) => {
     await archive(oldFood)
 
     const refused = (field: LedgerField, input: EntryInput) =>
-      assertRefused(assert, field, /is archived/, () => createEntry(input, person))
+      assertRefused(assert, field, /is archived/, () => createEntry(input, memberFor(person)))
     await refused('fromAccountId', expense(bank, food, 1))
     await refused('fromAccountId', transfer(bank, cash, 1))
     await refused('toAccountId', transfer(cash, bank, 1))
@@ -360,36 +361,36 @@ test.group('Ledger | entries', (group) => {
     const { bank, cash, food, person } = await household()
     const oldFood = await createCategory()
     const oldBank = await createAccount()
-    const entry = await createEntry(expense(bank, food, 1_000), person)
+    const entry = await createEntry(expense(bank, food, 1_000), memberFor(person))
     await archive(bank)
     await archive(food)
     await archive(oldFood)
     await archive(oldBank)
 
-    await updateEntry(entry.id, expense(bank, food, 1_500))
+    await updateEntry(entry.id, expense(bank, food, 1_500), memberFor(person))
     assert.equal(await balanceOf(bank), 98_500)
 
     await assertRefused(assert, 'fromAccountId', /is archived/, () =>
-      updateEntry(entry.id, expense(oldBank, food, 1_500))
+      updateEntry(entry.id, expense(oldBank, food, 1_500), memberFor(person))
     )
     await assertRefused(assert, 'categoryId', /is archived/, () =>
-      updateEntry(entry.id, expense(bank, oldFood, 1_500))
+      updateEntry(entry.id, expense(bank, oldFood, 1_500), memberFor(person))
     )
 
     // Once moved away, there is no way back
     const open = await createCategory()
-    await updateEntry(entry.id, expense(cash, open, 1_500))
+    await updateEntry(entry.id, expense(cash, open, 1_500), memberFor(person))
     await assertRefused(assert, 'fromAccountId', /is archived/, () =>
-      updateEntry(entry.id, expense(bank, open, 1_500))
+      updateEntry(entry.id, expense(bank, open, 1_500), memberFor(person))
     )
     await assertRefused(assert, 'categoryId', /is archived/, () =>
-      updateEntry(entry.id, expense(cash, food, 1_500))
+      updateEntry(entry.id, expense(cash, food, 1_500), memberFor(person))
     )
   })
 
   test('an entry on an archived account can be deleted', async ({ assert }) => {
     const { bank, food, person } = await household()
-    const entry = await createEntry(expense(bank, food, 1_000), person)
+    const entry = await createEntry(expense(bank, food, 1_000), memberFor(person))
     await archive(bank)
 
     await deleteEntry(entry.id)
@@ -398,17 +399,19 @@ test.group('Ledger | entries', (group) => {
 
   test('edits check the same rules and leave the entry alone', async ({ assert }) => {
     const { cash, food, salary, person } = await household()
-    const { id } = await createEntry(expense(cash, food, 1_000), person)
+    const { id } = await createEntry(expense(cash, food, 1_000), memberFor(person))
 
-    await assertRefused(assert, 'amount', /greater/, () => updateEntry(id, expense(cash, food, 0)))
+    await assertRefused(assert, 'amount', /greater/, () =>
+      updateEntry(id, expense(cash, food, 0), memberFor(person))
+    )
     await assertRefused(assert, 'date', /valid date/, () =>
-      updateEntry(id, { ...expense(cash, food, 1), date: 'soon' })
+      updateEntry(id, { ...expense(cash, food, 1), date: 'soon' }, memberFor(person))
     )
     await assertRefused(assert, 'categoryId', /not an expense/, () =>
-      updateEntry(id, expense(cash, salary, 1))
+      updateEntry(id, expense(cash, salary, 1), memberFor(person))
     )
     await assertRefused(assert, 'toAccountId', /two different/, () =>
-      updateEntry(id, transfer(cash, cash, 1))
+      updateEntry(id, transfer(cash, cash, 1), memberFor(person))
     )
     assert.equal(await balanceOf(cash), 9_000)
   })
@@ -416,23 +419,23 @@ test.group('Ledger | entries', (group) => {
   test('changes the type and clears what it no longer uses', async ({ assert }) => {
     const home = await household()
     const { bank, cash, food, salary, person } = home
-    const { id } = await createEntry(expense(cash, food, 1_000), person)
+    const { id } = await createEntry(expense(cash, food, 1_000), memberFor(person))
     const columns = async () => {
       const row = await Transaction.findOrFail(id)
       return [row.type, row.fromAccountId, row.toAccountId, row.categoryId]
     }
 
-    await updateEntry(id, transfer(bank, cash, 2_000))
+    await updateEntry(id, transfer(bank, cash, 2_000), memberFor(home.person))
     assert.deepEqual(await columns(), ['transfer', bank.id, cash.id, null])
     await assertBalances(assert, home, { bank: 98_000, cash: 12_000 })
     assert.deepEqual(await totals(), { income: 0, expense: 0 })
 
-    await updateEntry(id, income(cash, salary, 3_000))
+    await updateEntry(id, income(cash, salary, 3_000), memberFor(home.person))
     assert.deepEqual(await columns(), ['income', null, cash.id, salary.id])
     await assertBalances(assert, home, { cash: 13_000 })
     assert.deepEqual(await totals(), { income: 3_000, expense: 0 })
 
-    await updateEntry(id, expense(bank, food, 4_000))
+    await updateEntry(id, expense(bank, food, 4_000), memberFor(home.person))
     assert.deepEqual(await columns(), ['expense', bank.id, null, food.id])
     await assertBalances(assert, home, { bank: 96_000 })
     assert.deepEqual(await totals(), { income: 0, expense: 4_000 })
@@ -440,13 +443,16 @@ test.group('Ledger | entries', (group) => {
 
   test('keeps who created an entry, and tidies the note', async ({ assert }) => {
     const { cash, food, person, other } = await household()
-    const { id } = await createEntry({ ...expense(cash, food, 1), note: '  Rice ' }, person)
+    const { id } = await createEntry(
+      { ...expense(cash, food, 1), note: '  Rice ' },
+      memberFor(person)
+    )
     const created = await Transaction.findOrFail(id)
     assert.equal(created.note, 'Rice')
 
     // Even when a caller passes it along
     const input = { ...expense(cash, food, 2), note: '  ', createdBy: other.id }
-    await updateEntry(id, input)
+    await updateEntry(id, input, memberFor(person))
     const entry = await Transaction.findOrFail(id)
     assert.equal(entry.createdBy, person.id)
     assert.equal(entry.amount, 2)
@@ -458,12 +464,12 @@ test.group('Ledger | entries', (group) => {
     const { id } = await loan(cash, person)
 
     await assertRefused(assert, 'entry', /belongs to a loan/, () =>
-      updateEntry(id, expense(cash, food, 1))
+      updateEntry(id, expense(cash, food, 1), memberFor(person))
     )
     await assertRefused(assert, 'entry', /belongs to a loan/, () => deleteEntry(id))
     for (const missing of [0, 2_147_483_648]) {
       await assertRefused(assert, 'entry', /no longer exists/, () =>
-        updateEntry(missing, expense(cash, food, 1))
+        updateEntry(missing, expense(cash, food, 1), memberFor(person))
       )
       await assertRefused(assert, 'entry', /no longer exists/, () => deleteEntry(missing))
     }
@@ -472,7 +478,7 @@ test.group('Ledger | entries', (group) => {
 
   test('deleting returns the attachments that went with the entry', async ({ assert }) => {
     const { cash, food, person } = await household()
-    const { id } = await createEntry(expense(cash, food, 1_000), person)
+    const { id } = await createEntry(expense(cash, food, 1_000), memberFor(person))
     await Attachment.create({
       transactionId: id,
       originalName: 'receipt.jpg',
@@ -495,20 +501,26 @@ test.group('Ledger | entries', (group) => {
 
   test('is undone with the transaction it was part of', async ({ assert }) => {
     const { cash, bank, food, person } = await household()
-    const kept = await createEntry(expense(cash, food, 1_000), person)
-    const removed = await createEntry(expense(cash, food, 2_000), person)
+    const kept = await createEntry(expense(cash, food, 1_000), memberFor(person))
+    const removed = await createEntry(expense(cash, food, 2_000), memberFor(person))
 
     const client = await db.transaction()
-    const created = await createEntry(expense(bank, food, 500), person, { client })
-    await updateEntry(kept.id, expense(cash, food, 9_000), { client })
+    const created = await createEntry(expense(bank, food, 500), memberFor(person), { client })
+    await updateEntry(kept.id, expense(cash, food, 9_000), memberFor(person), { client })
     await deleteEntry(removed.id, { client })
     // A refusal does not end the transaction around it
     await assertRefused(assert, 'categoryId', /does not exist/, () =>
-      createEntry({ ...expense(cash, food, 1), categoryId: 0 } as EntryInput, person, { client })
+      createEntry({ ...expense(cash, food, 1), categoryId: 0 } as EntryInput, memberFor(person), {
+        client,
+      })
     )
-    const { expected } = await countCash({ accountId: cash.id, countedAmount: 0 }, person, {
-      client,
-    })
+    const { expected } = await countCash(
+      { accountId: cash.id, countedAmount: 0 },
+      memberFor(person),
+      {
+        client,
+      }
+    )
     assert.equal(expected, 1_000)
     assert.equal((await findBalance(bank.id, { client }))!.balance, 99_500)
     // The entry still belongs to the transaction, for adding attachments
@@ -532,7 +544,8 @@ test.group('Ledger | cash count', (group) => {
     ])
     .run(async ({ assert }, { counted, difference, kind }) => {
       const { cash, person } = await household()
-      const count = () => countCash({ accountId: cash.id, countedAmount: counted }, person)
+      const count = () =>
+        countCash({ accountId: cash.id, countedAmount: counted }, memberFor(person))
 
       const result = await count()
       assert.equal(result.expected, 10_000)
@@ -556,21 +569,24 @@ test.group('Ledger | cash count', (group) => {
   test('records nothing when the cash is right', async ({ assert }) => {
     const { cash, person } = await household()
 
-    assert.deepEqual(await countCash({ accountId: cash.id, countedAmount: 10_000 }, person), {
-      expected: 10_000,
-      difference: 0,
-      entry: null,
-    })
+    assert.deepEqual(
+      await countCash({ accountId: cash.id, countedAmount: 10_000 }, memberFor(person)),
+      {
+        expected: 10_000,
+        difference: 0,
+        entry: null,
+      }
+    )
     assert.deepEqual(await totals(), { income: 0, expense: 0 })
   })
 
   test('corrects a balance that was below zero', async ({ assert }) => {
     const { otherCash, food, person } = await household()
-    await createEntry(expense(otherCash, food, 700), person)
+    await createEntry(expense(otherCash, food, 700), memberFor(person))
 
     const { expected, difference } = await countCash(
       { accountId: otherCash.id, countedAmount: 0 },
-      { id: otherCash.userId }
+      { ...memberFor(person), id: otherCash.userId }
     )
     assert.deepEqual([expected, difference], [-700, 700])
     assert.equal(await balanceOf(otherCash), 0)
@@ -580,7 +596,7 @@ test.group('Ledger | cash count', (group) => {
     const { bank, card, cash, otherCash, person } = await household()
     const wallet = await createAccount({ type: 'wallet', userId: person.id })
     const count = (accountId: number, countedAmount: number) => () =>
-      countCash({ accountId, countedAmount }, person)
+      countCash({ accountId, countedAmount }, memberFor(person))
 
     for (const amount of [-1, 0.5, Number.NaN]) {
       await assertRefused(assert, 'countedAmount', /zero or more/, count(cash.id, amount))
@@ -606,7 +622,7 @@ test.group('Ledger | cash count while others save', (group) => {
 
   group.each.setup(async () => {
     home = await household()
-    entry = await createEntry(expense(home.cash, home.food, 1_000), home.person)
+    entry = await createEntry(expense(home.cash, home.food, 1_000), memberFor(home.person))
 
     return async () => {
       const { person, other, bank, cash, otherCash, card, food, salary } = home
@@ -648,17 +664,25 @@ test.group('Ledger | cash count while others save', (group) => {
     {
       title: 'a new entry',
       expected: 8_700,
-      write: (options) => createEntry(expense(home.cash, home.food, 300), home.person, options),
+      write: (options) =>
+        createEntry(expense(home.cash, home.food, 300), memberFor(home.person), options),
     },
     {
       title: 'a new amount',
       expected: 9_800,
-      write: (options) => updateEntry(entry.id, expense(home.cash, home.food, 200), options),
+      write: (options) =>
+        updateEntry(entry.id, expense(home.cash, home.food, 200), memberFor(home.person), options),
     },
     {
       title: 'an entry moved to another account',
       expected: 10_000,
-      write: (options) => updateEntry(entry.id, expense(home.bank, home.food, 1_000), options),
+      write: (options) =>
+        updateEntry(
+          entry.id,
+          expense(home.bank, home.food, 1_000),
+          memberFor(home.person),
+          options
+        ),
     },
     {
       title: 'a deleted entry',
@@ -689,7 +713,10 @@ test.group('Ledger | cash count while others save', (group) => {
       const client = await db.transaction()
       await write({ client })
 
-      const count = countCash({ accountId: home.cash.id, countedAmount: 5_000 }, home.person)
+      const count = countCash(
+        { accountId: home.cash.id, countedAmount: 5_000 },
+        memberFor(home.person)
+      )
       const waited = await waitsForLock(count)
       await client.commit()
 
@@ -705,7 +732,7 @@ test.group('Ledger | cash count while others save', (group) => {
       const client = await db.transaction()
       const counted = await countCash(
         { accountId: home.cash.id, countedAmount: 5_000 },
-        home.person,
+        memberFor(home.person),
         { client }
       )
 
@@ -721,7 +748,8 @@ test.group('Ledger | cash count while others save', (group) => {
     })
 
   test('two counts at once record the difference once', async ({ assert }) => {
-    const count = () => countCash({ accountId: home.cash.id, countedAmount: 5_000 }, home.person)
+    const count = () =>
+      countCash({ accountId: home.cash.id, countedAmount: 5_000 }, memberFor(home.person))
     const results = await Promise.all([count(), count()])
 
     assert.sameMembers(
@@ -735,13 +763,13 @@ test.group('Ledger | cash count while others save', (group) => {
     const { bank, cash, person } = home
     const entries = await Promise.all(
       [transfer(bank, cash, 100), transfer(cash, bank, 100)].map((input) =>
-        createEntry(input, person)
+        createEntry(input, memberFor(person))
       )
     )
     await Promise.all([
-      updateEntry(entries[0].id, transfer(cash, bank, 100)),
-      updateEntry(entries[1].id, transfer(bank, cash, 100)),
-      countCash({ accountId: cash.id, countedAmount: 9_000 }, person),
+      updateEntry(entries[0].id, transfer(cash, bank, 100), memberFor(home.person)),
+      updateEntry(entries[1].id, transfer(bank, cash, 100), memberFor(home.person)),
+      countCash({ accountId: cash.id, countedAmount: 9_000 }, memberFor(person)),
     ])
 
     assert.equal(await balanceOf(bank), 100_000)

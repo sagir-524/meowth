@@ -11,7 +11,7 @@ import { fakes, samples } from '#tests/helpers/files'
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { removePeople } from '#tests/helpers/households'
+import { removePeople, memberFor } from '#tests/helpers/households'
 
 test.group('Attachments, types by content', () => {
   test('knows {name}')
@@ -72,7 +72,7 @@ test.group('Attachments, changes at the same time', (group) => {
       fromAccountId: account.id,
       categoryId: category.id,
     }
-    const entry = await createEntry(input, person)
+    const entry = await createEntry(input, memberFor(person))
     cleanup(async () => {
       await db.from('transactions').where('id', entry.id).delete()
       await category.delete()
@@ -89,7 +89,7 @@ test.group('Attachments, changes at the same time', (group) => {
     const gate = Promise.withResolvers<void>()
     const first = saveWithAttachments(
       async (client) => {
-        const saved = await updateEntry(entry.id, input, { client })
+        const saved = await updateEntry(entry.id, input, memberFor(person), { client })
         locked.resolve()
         await gate.promise
         return saved
@@ -99,7 +99,7 @@ test.group('Attachments, changes at the same time', (group) => {
     )
     await locked.promise
     const second = saveWithAttachments(
-      (client) => updateEntry(entry.id, input, { client }),
+      (client) => updateEntry(entry.id, input, memberFor(person), { client }),
       { add, removeIds: [] },
       person
     )

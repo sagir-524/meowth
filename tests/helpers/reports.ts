@@ -9,6 +9,7 @@ import {
   createPerson,
   loanColumns,
 } from '#tests/helpers/ledger'
+import { memberFor } from '#tests/helpers/households'
 
 export async function signedIn() {
   const person = await createPerson()
@@ -45,7 +46,7 @@ export async function twoMonths() {
   const before = previousMonth(month)
 
   const add = (entry: Partial<EntryInput>, date = today()) =>
-    createEntry({ date, note: null, ...entry } as EntryInput, person)
+    createEntry({ date, note: null, ...entry } as EntryInput, memberFor(person))
   const spend = (from: number, category: number, amount: number, date?: string) =>
     add({ type: 'expense', fromAccountId: from, categoryId: category, amount }, date)
   const earn = (amount: number, date?: string) =>

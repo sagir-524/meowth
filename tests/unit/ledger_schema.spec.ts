@@ -15,6 +15,7 @@ import {
   createPerson as user,
   loanColumns,
 } from '#tests/helpers/ledger'
+import { defaultHousehold } from '#tests/helpers/households'
 
 /**
  * Runs in a savepoint, because a failed statement would otherwise end the
@@ -129,6 +130,7 @@ test.group('Categories table', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
 
   test('has the built-in categories', async ({ assert }) => {
+    await defaultHousehold()
     const rows = await Category.query().whereNotNull('system_key').orderBy('id')
 
     assert.deepEqual(
@@ -156,7 +158,7 @@ test.group('Categories table', (group) => {
       [groceries.id]
     )
 
-    const constraint = 'categories_parent_id_kind_foreign'
+    const constraint = 'categories_parent_foreign'
     await assertRefused(assert, constraint, () => category({ kind: 'income', parentId: food.id }))
     await assertRefused(assert, constraint, () => category({ parentId: 0 }))
     // Neither side can change kind afterwards, and a parent cannot be deleted

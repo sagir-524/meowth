@@ -17,6 +17,7 @@ import {
   updateAccount,
 } from '#services/accounts'
 import { createAccount as account, createCategory, createPerson } from '#tests/helpers/ledger'
+import { memberFor } from '#tests/helpers/households'
 
 async function assertRefused(
   assert: Assert,
@@ -47,7 +48,7 @@ async function spend(accountId: number, amount: number) {
       fromAccountId: accountId,
       categoryId: category.id,
     },
-    person
+    memberFor(person)
   )
 }
 
@@ -204,7 +205,7 @@ test.group('Account service', (group) => {
     const person = await createPerson()
     const cash = await account({ type: 'cash', openingBalance: 500, userId: person.id })
 
-    await countCash({ accountId: cash.id, countedAmount: 200 }, person)
+    await countCash({ accountId: cash.id, countedAmount: 200 }, memberFor(person))
 
     const { balance } = (await findBalance(cash.id))!
     assert.equal(balance, 200)
@@ -233,7 +234,7 @@ test.group('Account service locking', (group) => {
         fromAccountId: bank.id,
         categoryId: category.id,
       },
-      person,
+      memberFor(person),
       { client: saving }
     )
 

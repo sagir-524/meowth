@@ -36,7 +36,15 @@ import {
   createPerson,
   loanColumns,
 } from '#tests/helpers/ledger'
-import { removePeople } from '#tests/helpers/households'
+import { removePeople, inDefaultHousehold, memberFor } from '#tests/helpers/households'
+import type { HouseholdRef } from '#services/households'
+
+/** The household that "createCategory" and "createPerson" use. Set before each test. */
+let ours: HouseholdRef
+
+async function inOurHousehold() {
+  ours = await inDefaultHousehold()
+}
 
 const MONTH = '2026-03'
 
@@ -88,7 +96,7 @@ async function spender() {
         fromAccountId: from.id,
         categoryId: category.id,
       },
-      person
+      memberFor(person)
     )
 
   return { person, cash, spend }
@@ -96,7 +104,7 @@ async function spender() {
 
 /** A category of the overview, wherever it is, or undefined if it is left out */
 async function find(category: Category, month = MONTH) {
-  const { categories } = await budgetOverview(month)
+  const { categories } = await budgetOverview(ours, month)
 
   return categories
     .flatMap((top) => [top, ...top.subcategories])
@@ -149,11 +157,11 @@ async function household() {
   const gifts = await createCategory({ name: 'Gifts' })
   const salary = await createCategory({ name: 'Salary', kind: 'income' })
 
-  await setDefaultLimit(food.id, 10_000, during(MONTH))
-  await setDefaultLimit(groceries.id, 3_000, during(MONTH))
-  await setDefaultLimit(eatingOut.id, 3_500, during(MONTH))
-  await setDefaultLimit(rent.id, 5_000, during(MONTH))
-  await setDefaultLimit(transport.id, 2_000, during(MONTH))
+  await setDefaultLimit(ours, food.id, 10_000, during(MONTH))
+  await setDefaultLimit(ours, groceries.id, 3_000, during(MONTH))
+  await setDefaultLimit(ours, eatingOut.id, 3_500, during(MONTH))
+  await setDefaultLimit(ours, rent.id, 5_000, during(MONTH))
+  await setDefaultLimit(ours, transport.id, 2_000, during(MONTH))
 
   await spend(food, 1_000)
   await spend(groceries, 2_500, MONTH, card)
@@ -172,7 +180,7 @@ async function household() {
       toAccountId: bank.id,
       categoryId: salary.id,
     },
-    person
+    memberFor(person)
   )
 
   return {
@@ -185,11 +193,12 @@ const TOTALS = { limit: 17_000, spent: 15_100, saved: 1_900, unlimited: 1_950, e
 
 test.group('Budget service, a month', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
 
   test('shows every limit beside what was spent', async ({ assert }) => {
     await household()
 
-    const { month, categories } = await budgetOverview(MONTH)
+    const { month, categories } = await budgetOverview(ours, MONTH)
     const line = (each: (typeof categories)[number]['subcategories'][number]) => [
       each.name,
       each.limit,
@@ -227,8 +236,8 @@ test.group('Budget service, a month', (group) => {
 
   test('adds up without counting a parent and its subcategories twice', async ({ assert }) => {
     const { food, home } = await household()
-    const { totals } = await budgetOverview(MONTH)
-    const { expense } = await monthTotals(MONTH)
+    const { totals } = await budgetOverview(ours, MONTH)
+    const { expense } = await monthTotals(ours, MONTH)
 
     assert.deepEqual(totals, TOTALS)
     assert.equal(totals.expense, expense)
@@ -236,8 +245,8 @@ test.group('Budget service, a month', (group) => {
 
     // Without Food's own limit, its subcategories count: limits 3,000 + 3,500 +
     // 5,000 + 2,000, spent 2,500 + 4,000 + 5,000 + 2,600
-    await setMonthLimit(food.id, MONTH, null)
-    const withoutFood = await budgetOverview(MONTH)
+    await setMonthLimit(ours, food.id, MONTH, null)
+    const withoutFood = await budgetOverview(ours, MONTH)
     assert.deepEqual(withoutFood.totals, {
       limit: 13_500,
       spent: 14_100,
@@ -248,8 +257,8 @@ test.group('Budget service, a month', (group) => {
 
     // With a limit on Home, Rent's no longer counts: limits 3,000 + 3,500 +
     // 6,500 + 2,000, spent 2,500 + 4,000 + 6,000 + 2,600
-    await setMonthLimit(home.id, MONTH, 6_500)
-    const withHome = await budgetOverview(MONTH)
+    await setMonthLimit(ours, home.id, MONTH, 6_500)
+    const withHome = await budgetOverview(ours, MONTH)
     assert.deepEqual(withHome.totals, {
       limit: 15_000,
       spent: 15_100,
@@ -261,16 +270,16 @@ test.group('Budget service, a month', (group) => {
 
   test('does not count transfers, card payments and loans', async ({ assert }) => {
     const { person, bank, cash, card } = await household()
-    const before = await budgetOverview(MONTH)
+    const before = await budgetOverview(ours, MONTH)
     const details = { date: `${MONTH}-20`, note: null, amount: 9_000 }
 
     await createEntry(
       { ...details, type: 'transfer', fromAccountId: bank.id, toAccountId: cash.id },
-      person
+      memberFor(person)
     )
     await createEntry(
       { ...details, type: 'transfer', fromAccountId: bank.id, toAccountId: card.id },
-      person
+      memberFor(person)
     )
     for (const side of [{ fromAccountId: cash.id }, { toAccountId: cash.id }]) {
       await Transaction.create({
@@ -283,7 +292,7 @@ test.group('Budget service, a month', (group) => {
       })
     }
 
-    assert.deepEqual(await budgetOverview(MONTH), before)
+    assert.deepEqual(await budgetOverview(ours, MONTH), before)
   })
 
   test('a limit is reached at exactly its amount')
@@ -295,20 +304,20 @@ test.group('Budget service, a month', (group) => {
     .run(async ({ assert }, { spent, saved, reached }) => {
       const { spend } = await spender()
       const rent = await createCategory({ name: 'Rent' })
-      await setMonthLimit(rent.id, MONTH, 5_000)
+      await setMonthLimit(ours, rent.id, MONTH, 5_000)
       await spend(rent, spent)
 
       assert.deepInclude(await find(rent), { spent, saved, reached })
-      assert.deepEqual(await limitStatuses(rent.id, MONTH), [
+      assert.deepEqual(await limitStatuses(ours, rent.id, MONTH), [
         { categoryId: rent.id, name: 'Rent', limit: 5_000, spent, reached },
       ])
     })
 
   test('a moved subcategory takes its limit and spending along', async ({ assert }) => {
     const { groceries, home } = await household()
-    await updateCategory(groceries.id, { name: 'Groceries', parentId: home.id })
+    await updateCategory(ours, groceries.id, { name: 'Groceries', parentId: home.id })
 
-    const { categories, totals } = await budgetOverview(MONTH)
+    const { categories, totals } = await budgetOverview(ours, MONTH)
     const top = (name: string) => categories.find((each) => each.name === name)!
 
     // Food 7,500 - 2,500, and Home 6,000 + 2,500
@@ -334,19 +343,19 @@ test.group('Budget service, a month', (group) => {
 
   test('shows archived categories only in months with spending', async ({ assert }) => {
     const { food, groceries, transport } = await household()
-    await archiveCategory(food.id)
-    await archiveCategory(transport.id)
+    await archiveCategory(ours, food.id)
+    await archiveCategory(ours, transport.id)
 
     assert.deepInclude(await find(food), { archived: true, limit: 10_000, spent: 7_500 })
     assert.deepInclude(await find(groceries), { archived: true, limit: 3_000, spent: 2_500 })
     assert.deepInclude(await find(transport), { archived: true, saved: -600 })
-    const march = await budgetOverview(MONTH)
+    const march = await budgetOverview(ours, MONTH)
     assert.deepEqual(march.totals, TOTALS)
 
     // Only Rent is left with a limit
     assert.isUndefined(await find(food, '2026-04'))
     assert.isUndefined(await find(groceries, '2026-04'))
-    const april = await budgetOverview('2026-04')
+    const april = await budgetOverview(ours, '2026-04')
     assert.deepEqual(april.totals, {
       limit: 5_000,
       spent: 0,
@@ -357,7 +366,7 @@ test.group('Budget service, a month', (group) => {
   })
 
   test('a month without anything has zeros', async ({ assert }) => {
-    const { totals, savings } = await budgetOverview(MONTH)
+    const { totals, savings } = await budgetOverview(ours, MONTH)
 
     assert.deepEqual(totals, { limit: 0, spent: 0, saved: 0, unlimited: 0, expense: 0 })
     assert.deepEqual(savings, { target: null, net: 0, difference: null, reached: false })
@@ -366,11 +375,12 @@ test.group('Budget service, a month', (group) => {
 
 test.group('Budget service, limits', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
 
   test('a changed default leaves earlier months alone', async ({ assert }) => {
     const food = await createCategory()
-    await setDefaultLimit(food.id, 10_000, during('2026-02'))
-    await setDefaultLimit(food.id, 12_000, during('2026-04'))
+    await setDefaultLimit(ours, food.id, 10_000, during('2026-02'))
+    await setDefaultLimit(ours, food.id, 12_000, during('2026-04'))
 
     assert.deepEqual(await limits(food, ['2026-01', '2026-02', '2026-03', '2026-04', '2027-01']), [
       ['2026-01', null, null],
@@ -383,8 +393,8 @@ test.group('Budget service, limits', (group) => {
 
   test('a default changed twice in a month keeps the last value', async ({ assert }) => {
     const food = await createCategory()
-    await setDefaultLimit(food.id, 10_000, during(MONTH))
-    await setDefaultLimit(food.id, 11_000, during(MONTH))
+    await setDefaultLimit(ours, food.id, 10_000, during(MONTH))
+    await setDefaultLimit(ours, food.id, 11_000, during(MONTH))
 
     const rows = await CategoryLimit.query().where('categoryId', food.id)
     assert.deepEqual(
@@ -395,9 +405,9 @@ test.group('Budget service, limits', (group) => {
 
   test('a removed default stays in earlier months, and can come back', async ({ assert }) => {
     const food = await createCategory()
-    await setDefaultLimit(food.id, 10_000, during('2026-01'))
-    await setDefaultLimit(food.id, null, during('2026-03'))
-    await setDefaultLimit(food.id, 8_000, during('2026-05'))
+    await setDefaultLimit(ours, food.id, 10_000, during('2026-01'))
+    await setDefaultLimit(ours, food.id, null, during('2026-03'))
+    await setDefaultLimit(ours, food.id, 8_000, during('2026-05'))
 
     assert.deepEqual(await limits(food, ['2026-02', '2026-03', '2026-04', '2026-05']), [
       ['2026-02', 10_000, 'default'],
@@ -412,8 +422,8 @@ test.group('Budget service, limits', (group) => {
     const rent = await createCategory()
 
     // 23:59 on 31 March and 00:00 on 1 April in Dhaka
-    await setDefaultLimit(food.id, 1_000, { now: new Date('2026-03-31T17:59:00Z') })
-    await setDefaultLimit(rent.id, 1_000, { now: new Date('2026-03-31T18:00:00Z') })
+    await setDefaultLimit(ours, food.id, 1_000, { now: new Date('2026-03-31T17:59:00Z') })
+    await setDefaultLimit(ours, rent.id, 1_000, { now: new Date('2026-03-31T18:00:00Z') })
 
     assert.deepEqual(await limits(food, ['2026-03']), [['2026-03', 1_000, 'default']])
     assert.deepEqual(await limits(rent, ['2026-03', '2026-04']), [
@@ -425,8 +435,8 @@ test.group('Budget service, limits', (group) => {
   test('without a "now", a default starts this month', async ({ assert }) => {
     const food = await createCategory()
     const before = currentMonth()
-    await setDefaultLimit(food.id, 1_000)
-    await setSavingsTarget(2_000)
+    await setDefaultLimit(ours, food.id, 1_000)
+    await setSavingsTarget(ours, 2_000)
 
     const limit = await CategoryLimit.findByOrFail('categoryId', food.id)
     const target = await SavingsTarget.query().firstOrFail()
@@ -438,9 +448,9 @@ test.group('Budget service, limits', (group) => {
   test('an override replaces the default in one month, past or future', async ({ assert }) => {
     const food = await createCategory()
     const months = ['2026-01', '2026-02', '2026-03', '2099-12', '2100-01']
-    await setDefaultLimit(food.id, 10_000, during('2026-03'))
-    await setMonthLimit(food.id, '2026-02', 7_000)
-    await setMonthLimit(food.id, '2099-12', 20_000)
+    await setDefaultLimit(ours, food.id, 10_000, during('2026-03'))
+    await setMonthLimit(ours, food.id, '2026-02', 7_000)
+    await setMonthLimit(ours, food.id, '2099-12', 20_000)
 
     assert.deepEqual(await limits(food, months), [
       ['2026-01', null, null],
@@ -455,9 +465,9 @@ test.group('Budget service, limits', (group) => {
     const { spend } = await spender()
     const food = await createCategory()
     await spend(food, 12_000)
-    await setDefaultLimit(food.id, 10_000, during(MONTH))
+    await setDefaultLimit(ours, food.id, 10_000, during(MONTH))
 
-    await setMonthLimit(food.id, MONTH, 15_000)
+    await setMonthLimit(ours, food.id, MONTH, 15_000)
     assert.deepInclude(await find(food), {
       limit: 15_000,
       source: 'override',
@@ -466,7 +476,7 @@ test.group('Budget service, limits', (group) => {
       reached: false,
     })
 
-    await setMonthLimit(food.id, MONTH, null)
+    await setMonthLimit(ours, food.id, MONTH, null)
     assert.deepInclude(await find(food), {
       limit: null,
       source: 'override',
@@ -474,14 +484,14 @@ test.group('Budget service, limits', (group) => {
       saved: null,
       reached: false,
     })
-    assert.deepEqual(await limitStatuses(food.id, MONTH), [])
+    assert.deepEqual(await limitStatuses(ours, food.id, MONTH), [])
 
     // A new default does not touch the override
-    await setDefaultLimit(food.id, 11_000, during(MONTH))
+    await setDefaultLimit(ours, food.id, 11_000, during(MONTH))
     assert.deepEqual(await limits(food, [MONTH]), [[MONTH, null, 'override']])
 
-    await clearMonthLimit(food.id, MONTH)
-    await clearMonthLimit(food.id, MONTH)
+    await clearMonthLimit(ours, food.id, MONTH)
+    await clearMonthLimit(ours, food.id, MONTH)
     assert.deepInclude(await find(food), {
       limit: 11_000,
       source: 'default',
@@ -491,11 +501,11 @@ test.group('Budget service, limits', (group) => {
   })
 
   test('built-in categories can have a limit', async ({ assert }) => {
-    const { categories } = await budgetOverview(MONTH)
+    const { categories } = await budgetOverview(ours, MONTH)
     const { categoryId } = categories.find(({ name }) => name === 'Bank charges')!
-    await setMonthLimit(categoryId, MONTH, 500)
+    await setMonthLimit(ours, categoryId, MONTH, 500)
 
-    const [status] = await limitStatuses(categoryId, MONTH)
+    const [status] = await limitStatuses(ours, categoryId, MONTH)
     assert.deepInclude(status, { name: 'Bank charges', limit: 500, spent: 0, reached: false })
   })
 
@@ -511,10 +521,10 @@ test.group('Budget service, limits', (group) => {
     ] as const) {
       const refused = (write: () => Promise<unknown>) =>
         assertRefused(assert, 'categoryId', message, write)
-      await refused(() => setDefaultLimit(id, 1_000))
-      await refused(() => setMonthLimit(id, MONTH, 1_000))
-      await refused(() => clearMonthLimit(id, MONTH))
-      assert.deepEqual(await limitStatuses(id, MONTH), [])
+      await refused(() => setDefaultLimit(ours, id, 1_000))
+      await refused(() => setMonthLimit(ours, id, MONTH, 1_000))
+      await refused(() => clearMonthLimit(ours, id, MONTH))
+      assert.deepEqual(await limitStatuses(ours, id, MONTH), [])
     }
   })
 
@@ -530,13 +540,13 @@ test.group('Budget service, limits', (group) => {
     ] as const) {
       const refused = (write: () => Promise<unknown>) =>
         assertRefused(assert, 'amount', message, write)
-      await refused(() => setDefaultLimit(id, amount))
-      await refused(() => setMonthLimit(id, MONTH, amount))
-      await refused(() => setSavingsTarget(amount))
+      await refused(() => setDefaultLimit(ours, id, amount))
+      await refused(() => setMonthLimit(ours, id, MONTH, amount))
+      await refused(() => setSavingsTarget(ours, amount))
     }
 
-    await setMonthLimit(id, MONTH, MAX_AMOUNT)
-    const [status] = await limitStatuses(id, MONTH)
+    await setMonthLimit(ours, id, MONTH, MAX_AMOUNT)
+    const [status] = await limitStatuses(ours, id, MONTH)
     assert.strictEqual(status.limit, MAX_AMOUNT)
   })
 
@@ -546,34 +556,34 @@ test.group('Budget service, limits', (group) => {
     for (const month of ['2026-13', '2026-3', '2026-03-01', '']) {
       const refused = (run: () => Promise<unknown>) =>
         assertRefused(assert, 'month', /valid month/, run)
-      await refused(() => setMonthLimit(id, month, 1_000))
-      await refused(() => clearMonthLimit(id, month))
-      await refused(() => budgetOverview(month))
-      await refused(() => limitStatuses(id, month))
-      await refused(() => savingsTarget(month))
+      await refused(() => setMonthLimit(ours, id, month, 1_000))
+      await refused(() => clearMonthLimit(ours, id, month))
+      await refused(() => budgetOverview(ours, month))
+      await refused(() => limitStatuses(ours, id, month))
+      await refused(() => savingsTarget(ours, month))
     }
   })
 
   test('an archived category keeps its limits but gets no new ones', async ({ assert }) => {
     const { spend } = await spender()
     const food = await createCategory({ name: 'Food' })
-    await setDefaultLimit(food.id, 10_000, during(MONTH))
-    await setMonthLimit(food.id, MONTH, 9_000)
+    await setDefaultLimit(ours, food.id, 10_000, during(MONTH))
+    await setMonthLimit(ours, food.id, MONTH, 9_000)
     await spend(food, 100)
-    await archiveCategory(food.id)
+    await archiveCategory(ours, food.id)
 
     const message = /"Food" is archived\. Restore it/
-    await assertRefused(assert, 'categoryId', message, () => setDefaultLimit(food.id, 1))
-    await assertRefused(assert, 'categoryId', message, () => setMonthLimit(food.id, MONTH, 1))
+    await assertRefused(assert, 'categoryId', message, () => setDefaultLimit(ours, food.id, 1))
+    await assertRefused(assert, 'categoryId', message, () => setMonthLimit(ours, food.id, MONTH, 1))
 
     // Taking limits away is allowed
-    await clearMonthLimit(food.id, MONTH)
+    await clearMonthLimit(ours, food.id, MONTH)
     assert.deepEqual(await limits(food, [MONTH]), [[MONTH, 10_000, 'default']])
-    await setMonthLimit(food.id, MONTH, null)
+    await setMonthLimit(ours, food.id, MONTH, null)
     assert.deepEqual(await limits(food, [MONTH]), [[MONTH, null, 'override']])
 
-    await restoreCategory(food.id)
-    await setMonthLimit(food.id, MONTH, 5_000)
+    await restoreCategory(ours, food.id)
+    await setMonthLimit(ours, food.id, MONTH, 5_000)
     assert.deepEqual(await limits(food, [MONTH, '2026-04']), [
       [MONTH, 5_000, 'override'],
       ['2026-04', 10_000, 'default'],
@@ -581,14 +591,14 @@ test.group('Budget service, limits', (group) => {
   })
 
   test('limits go with a deleted category', async ({ assert }) => {
-    const food = await addCategory({ name: 'Food', kind: 'expense' })
+    const food = await addCategory(ours, { name: 'Food', kind: 'expense' })
     const other = await createCategory()
     for (const { id } of [food, other]) {
-      await setDefaultLimit(id, 10_000)
-      await setMonthLimit(id, MONTH, 9_000)
+      await setDefaultLimit(ours, id, 10_000)
+      await setMonthLimit(ours, id, MONTH, 9_000)
     }
 
-    await deleteCategory(food.id)
+    await deleteCategory(ours, food.id)
 
     const defaults = await CategoryLimit.all()
     const overrides = await Budget.all()
@@ -601,6 +611,7 @@ test.group('Budget service, limits', (group) => {
 
 test.group('Budget service, limits of one category', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
 
   test('gives the category, then its parent, without those that have no limit', async ({
     assert,
@@ -611,7 +622,7 @@ test.group('Budget service, limits of one category', (group) => {
       ...{ limit: 10_000, spent: 7_500, reached: false },
     }
 
-    assert.deepEqual(await limitStatuses(groceries.id, MONTH), [
+    assert.deepEqual(await limitStatuses(ours, groceries.id, MONTH), [
       {
         ...{ categoryId: groceries.id, name: 'Groceries' },
         ...{ limit: 3_000, spent: 2_500, reached: false },
@@ -619,22 +630,22 @@ test.group('Budget service, limits of one category', (group) => {
       foodStatus,
     ])
     // Not its subcategories
-    assert.deepEqual(await limitStatuses(food.id, MONTH), [foodStatus])
+    assert.deepEqual(await limitStatuses(ours, food.id, MONTH), [foodStatus])
     // Home has no limit
-    assert.deepEqual(await limitStatuses(rent.id, MONTH), [
+    assert.deepEqual(await limitStatuses(ours, rent.id, MONTH), [
       { categoryId: rent.id, name: 'Rent', limit: 5_000, spent: 5_000, reached: true },
     ])
-    assert.deepEqual(await limitStatuses(repairs.id, MONTH), [])
-    assert.deepEqual(await limitStatuses(gifts.id, MONTH), [])
+    assert.deepEqual(await limitStatuses(ours, repairs.id, MONTH), [])
+    assert.deepEqual(await limitStatuses(ours, gifts.id, MONTH), [])
     // Before the limits began
-    assert.deepEqual(await limitStatuses(groceries.id, '2026-02'), [])
+    assert.deepEqual(await limitStatuses(ours, groceries.id, '2026-02'), [])
   })
 
   test('gives only the parent when the subcategory has no limit', async ({ assert }) => {
     const { home, repairs } = await household()
-    await setMonthLimit(home.id, MONTH, 6_000)
+    await setMonthLimit(ours, home.id, MONTH, 6_000)
 
-    assert.deepEqual(await limitStatuses(repairs.id, MONTH), [
+    assert.deepEqual(await limitStatuses(ours, repairs.id, MONTH), [
       { categoryId: home.id, name: 'Home', limit: 6_000, spent: 6_000, reached: true },
     ])
   })
@@ -642,7 +653,7 @@ test.group('Budget service, limits of one category', (group) => {
   test('has zero spent in a month without entries', async ({ assert }) => {
     const { transport } = await household()
 
-    assert.deepEqual(await limitStatuses(transport.id, '2026-04'), [
+    assert.deepEqual(await limitStatuses(ours, transport.id, '2026-04'), [
       { categoryId: transport.id, name: 'Transport', limit: 2_000, spent: 0, reached: false },
     ])
   })
@@ -650,6 +661,7 @@ test.group('Budget service, limits of one category', (group) => {
 
 test.group('Budget service, savings target', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
 
   test('compares the net of the month with the target')
     .with([
@@ -659,28 +671,28 @@ test.group('Budget service, savings target', (group) => {
     ])
     .run(async ({ assert }, { target, difference, reached }) => {
       await household()
-      await setSavingsTarget(target, during(MONTH))
+      await setSavingsTarget(ours, target, during(MONTH))
 
-      const { savings } = await budgetOverview(MONTH)
+      const { savings } = await budgetOverview(ours, MONTH)
       assert.deepEqual(savings, { target, net: 12_950, difference, reached })
     })
 
   test('has no progress without a target', async ({ assert }) => {
     await household()
 
-    const { savings } = await budgetOverview(MONTH)
+    const { savings } = await budgetOverview(ours, MONTH)
     assert.deepEqual(savings, { target: null, net: 12_950, difference: null, reached: false })
   })
 
   test('a changed or removed target leaves earlier months alone', async ({ assert }) => {
-    await setSavingsTarget(5_000, during('2026-02'))
-    await setSavingsTarget(6_000, during('2026-04'))
-    await setSavingsTarget(7_000, during('2026-04'))
-    await setSavingsTarget(null, during('2026-06'))
+    await setSavingsTarget(ours, 5_000, during('2026-02'))
+    await setSavingsTarget(ours, 6_000, during('2026-04'))
+    await setSavingsTarget(ours, 7_000, during('2026-04'))
+    await setSavingsTarget(ours, null, during('2026-06'))
 
     const targets = []
     for (const month of ['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06']) {
-      targets.push(await savingsTarget(month))
+      targets.push(await savingsTarget(ours, month))
     }
     assert.deepEqual(targets, [null, 5_000, 5_000, 7_000, 7_000, null])
     assert.lengthOf(await SavingsTarget.all(), 3)
@@ -689,6 +701,7 @@ test.group('Budget service, savings target', (group) => {
 
 test.group('Budget tables', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
 
   test('refuse what the service would not write', async ({ assert }) => {
     const food = await createCategory()
@@ -741,10 +754,16 @@ test.group('Budget service, transactions and concurrent writes', (group) => {
     return row
   }
 
-  // Limits go with their categories
-  group.each.teardown(async () => {
-    await SavingsTarget.query().delete()
-    for (const row of made.splice(0)) await row.delete()
+  group.each.setup(async () => {
+    const person = await createPerson()
+    ours = memberFor(person)
+
+    return async () => {
+      await SavingsTarget.query().delete()
+      // Limits go with their categories
+      for (const row of made.splice(0)) await row.delete()
+      await removePeople(person.id)
+    }
   })
 
   test('people saving the same limit at once make one row', async ({ assert }) => {
@@ -753,9 +772,9 @@ test.group('Budget service, transactions and concurrent writes', (group) => {
 
     await Promise.all(
       amounts.flatMap((amount) => [
-        setDefaultLimit(food.id, amount, during(MONTH)),
-        setMonthLimit(food.id, MONTH, amount),
-        setSavingsTarget(amount, during(MONTH)),
+        setDefaultLimit(ours, food.id, amount, during(MONTH)),
+        setMonthLimit(ours, food.id, MONTH, amount),
+        setSavingsTarget(ours, amount, during(MONTH)),
       ])
     )
 
@@ -778,7 +797,7 @@ test.group('Budget service, transactions and concurrent writes', (group) => {
       await client.from('categories').where('id', food.id).update({ archived_at: new Date() })
 
       const saving = assertRefused(assert, 'categoryId', /is archived/, () =>
-        setDefaultLimit(food.id, 1_000)
+        setDefaultLimit(ours, food.id, 1_000)
       )
       let waiting = false
       for (let i = 0; i < 200 && !waiting; i++) {
@@ -808,9 +827,9 @@ test.group('Budget service, transactions and concurrent writes', (group) => {
 
     const client = await db.transaction()
     try {
-      await setDefaultLimit(food.id, 1_000, { client, ...during(MONTH) })
-      await setMonthLimit(groceries.id, MONTH, 900, { client })
-      await setSavingsTarget(500, { client, ...during(MONTH) })
+      await setDefaultLimit(ours, food.id, 1_000, { client, ...during(MONTH) })
+      await setMonthLimit(ours, groceries.id, MONTH, 900, { client })
+      await setSavingsTarget(ours, 500, { client, ...during(MONTH) })
       await createEntry(
         {
           type: 'expense',
@@ -820,11 +839,11 @@ test.group('Budget service, transactions and concurrent writes', (group) => {
           fromAccountId: cash.id,
           categoryId: groceries.id,
         },
-        person,
+        memberFor(person),
         { client }
       )
 
-      const inside = await limitStatuses(groceries.id, MONTH, { client })
+      const inside = await limitStatuses(ours, groceries.id, MONTH, { client })
       assert.deepEqual(
         inside.map(({ limit, spent, reached }) => [limit, spent, reached]),
         [
@@ -832,15 +851,15 @@ test.group('Budget service, transactions and concurrent writes', (group) => {
           [1_000, 950, false],
         ]
       )
-      const { totals, savings } = await budgetOverview(MONTH, { client })
+      const { totals, savings } = await budgetOverview(ours, MONTH, { client })
       assert.deepInclude(totals, { limit: 1_000, spent: 950, saved: 50 })
       assert.deepInclude(savings, { target: 500, net: -950, difference: -1_450 })
 
-      assert.deepEqual(await limitStatuses(groceries.id, MONTH), [])
-      assert.isNull(await savingsTarget(MONTH))
+      assert.deepEqual(await limitStatuses(ours, groceries.id, MONTH), [])
+      assert.isNull(await savingsTarget(ours, MONTH))
     } finally {
       await client.rollback()
     }
-    assert.deepEqual(await limitStatuses(groceries.id, MONTH), [])
+    assert.deepEqual(await limitStatuses(ours, groceries.id, MONTH), [])
   })
 })

@@ -15,6 +15,15 @@ import { resetPassword } from '#services/user_accounts'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { cardFields, createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
 import { addItem } from '#tests/helpers/scheduled'
+import { memberFor, inDefaultHousehold } from '#tests/helpers/households'
+import type { HouseholdRef } from '#services/households'
+
+/** The household that "createCategory" and "createPerson" use. Set before each test. */
+let ours: HouseholdRef
+
+async function inOurHousehold() {
+  ours = await inDefaultHousehold()
+}
 
 const SUBSCRIBE = '/__transmit/subscribe'
 const UNSUBSCRIBE = '/__transmit/unsubscribe'
@@ -38,8 +47,8 @@ async function signedIn(person?: User, extra: Record<string, string> = {}) {
 async function limits() {
   const food = await createCategory({ name: 'Food' })
   const groceries = await createCategory({ name: 'Groceries', parentId: food.id })
-  await setMonthLimit(food.id, currentMonth(), 100_00)
-  await setMonthLimit(groceries.id, currentMonth(), 50_00)
+  await setMonthLimit(ours, food.id, currentMonth(), 100_00)
+  await setMonthLimit(ours, groceries.id, currentMonth(), 50_00)
   const cash = await createAccount({ type: 'cash' })
 
   return { food, groceries, cash }
@@ -56,7 +65,7 @@ async function spend(user: User, amount: number, category: Category, accountId: 
       date: today(),
       note: null,
     },
-    user
+    memberFor(user)
   )
   await sweepLimitChecks()
 
@@ -90,6 +99,7 @@ async function openStream(visit: Browser, uid: string) {
 
 test.group('Live channel', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
 
   test('every route of it refuses a signed-out request without redirecting', async ({ assert }) => {
     const visit = browser()
@@ -252,6 +262,7 @@ test.group('Live channel', (group) => {
 
 test.group('Notifications page', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
 
   type Item = {
     alert: { id: number; categoryName: string; categoryId: number | null }

@@ -3,12 +3,16 @@ import ScheduledItem from '#models/scheduled_item'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
-import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import type { HouseholdRef } from '#services/households'
+import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * Categories and subcategories. There are two levels only: a subcategory has a
  * parent, and a parent has no parent. Both have the same kind (income or
  * expense).
+ *
+ * Each household has its own. Every function takes the household, and to it the
+ * categories of others do not exist.
  *
  * Locking: every write locks the rows it reads or changes "for update", in id
  * order, before it checks the rules. A child is created, moved or restored
@@ -57,9 +61,28 @@ export type CategoryRow = {
   activeChildren: number
 }
 
+/** The categories that every household has, found by their key */
+const BUILT_IN = [
+  { systemKey: 'bank_charges', name: 'Bank charges', kind: 'expense' },
+  { systemKey: 'unrecorded_cash_expense', name: 'Unrecorded cash', kind: 'expense' },
+  { systemKey: 'unrecorded_cash_income', name: 'Unrecorded cash', kind: 'income' },
+] as const
+
+/** Gives a new household its built-in categories. Pass the transaction that creates it. */
+export async function addBuiltInCategories(
+  { householdId }: HouseholdRef,
+  client: QueryClientContract
+): Promise<void> {
+  await Category.createMany(
+    BUILT_IN.map((category) => ({ ...category, householdId })),
+    { client }
+  )
+}
+
 /** Every category, archived ones too, by name, in one query */
-export async function categoryOverview(): Promise<CategoryRow[]> {
+export async function categoryOverview({ householdId }: HouseholdRef): Promise<CategoryRow[]> {
   const rows = await Category.query()
+    .where('householdId', householdId)
     .select('categories.*')
     .select(
       db.raw(
@@ -86,13 +109,18 @@ export async function categoryOverview(): Promise<CategoryRow[]> {
 }
 
 /** A category by id, or a "row not found" error, which is shown as a 404 */
-export async function findCategoryOrFail(id: number, client?: TransactionClientContract) {
-  const safeId = Number.isInteger(id) && id > 0 && id <= MAX_ID ? id : 0
-
-  return Category.query({ client }).where('id', safeId).firstOrFail()
+export async function findCategoryOrFail(
+  household: HouseholdRef,
+  id: number,
+  client?: TransactionClientContract
+) {
+  return ownCategories(household, client).where('id', safeId(id)).firstOrFail()
 }
 
-export async function createCategory(input: CategoryInput): Promise<Category> {
+export async function createCategory(
+  household: HouseholdRef,
+  input: CategoryInput
+): Promise<Category> {
   const name = checkName(input.name)
   const kind = checkKind(input.kind)
   const parentId = input.parentId ?? null
@@ -100,11 +128,12 @@ export async function createCategory(input: CategoryInput): Promise<Category> {
   return mapConflicts(name, () =>
     db.transaction(async (client) => {
       if (parentId !== null) {
-        const parent = await lockParent(parentId, client)
+        const parent = await lockParent(household, parentId, client)
         checkParent(parent, kind, null)
       }
 
-      return Category.create({ name, kind, parentId }, { client })
+      const { householdId } = household
+      return Category.create({ householdId, name, kind, parentId }, { client })
     })
   )
 }
@@ -113,15 +142,19 @@ export async function createCategory(input: CategoryInput): Promise<Category> {
  * Renames a category or moves it under another parent, or to the top. Its kind
  * does not change.
  */
-export async function updateCategory(id: number, input: CategoryInput): Promise<Category> {
+export async function updateCategory(
+  household: HouseholdRef,
+  id: number,
+  input: CategoryInput
+): Promise<Category> {
   const name = checkName(input.name)
   const parentId = input.parentId ?? null
 
   return mapConflicts(name, () =>
     db.transaction(async (client) => {
       // Both rows are locked in one statement, so the order is always by id
-      const rows = await lockRows([id, parentId], client)
-      const category = await findLockedOrFail(id, rows, client)
+      const rows = await lockRows(household, [id, parentId], client)
+      const category = await findLockedOrFail(household, id, rows, client)
       if (category.archivedAt) {
         throw new CategoryError('category', 'Restore this category before changing it')
       }
@@ -133,7 +166,7 @@ export async function updateCategory(id: number, input: CategoryInput): Promise<
       }
 
       if (parentId !== null) {
-        if (await hasChildren(category.id, client)) {
+        if (await hasChildren(household, category.id, client)) {
           throw new CategoryError(
             'parentId',
             'This category has subcategories, so it cannot be moved under another one'
@@ -154,14 +187,14 @@ export async function updateCategory(id: number, input: CategoryInput): Promise<
  * Hides a category. Its active subcategories are hidden with it, in the same
  * transaction.
  */
-export async function archiveCategory(id: number): Promise<Category> {
+export async function archiveCategory(household: HouseholdRef, id: number): Promise<Category> {
   return db.transaction(async (client) => {
     // Together with its children, so that the order is by id as in other writes
-    const rows = await Category.query({ client })
-      .where((query) => query.where('id', id).orWhere('parentId', id))
+    const rows = await ownCategories(household, client)
+      .where((query) => query.where('id', safeId(id)).orWhere('parentId', safeId(id)))
       .orderBy('id')
       .forUpdate()
-    const category = await findLockedOrFail(id, rows, client)
+    const category = await findLockedOrFail(household, id, rows, client)
     if (category.archivedAt) return category
     if (category.systemKey) {
       throw new CategoryError('category', 'Built-in categories cannot be archived')
@@ -170,8 +203,8 @@ export async function archiveCategory(id: number): Promise<Category> {
     // Looked up again now that the parent is locked: the first query does not
     // return a child that was added while it waited for the lock
     const now = DateTime.now()
-    const children = await Category.query({ client })
-      .where('parentId', id)
+    const children = await ownCategories(household, client)
+      .where('parentId', category.id)
       .whereNull('archivedAt')
       .orderBy('id')
       .forUpdate()
@@ -189,15 +222,15 @@ export async function archiveCategory(id: number): Promise<Category> {
  * Shows a category again. A subcategory needs its parent to be active. Restoring
  * a parent does not restore its subcategories.
  */
-export async function restoreCategory(id: number): Promise<Category> {
-  const current = await findCategoryOrFail(id)
+export async function restoreCategory(household: HouseholdRef, id: number): Promise<Category> {
+  const current = await findCategoryOrFail(household, id)
   let name = current.name
 
   try {
     return await db.transaction(async (client) => {
       // The parent is locked with the child, so that an archive cannot race it
-      const rows = await lockRows([id, current.parentId], client)
-      const category = await findLockedOrFail(id, rows, client)
+      const rows = await lockRows(household, [id, current.parentId], client)
+      const category = await findLockedOrFail(household, id, rows, client)
       name = category.name
 
       if (category.systemKey) {
@@ -231,14 +264,14 @@ export async function restoreCategory(id: number): Promise<Category> {
  * Removes a category that was never used, also not by a scheduled cost, and has
  * no subcategories, archived ones included.
  */
-export async function deleteCategory(id: number): Promise<Category> {
+export async function deleteCategory(household: HouseholdRef, id: number): Promise<Category> {
   return db.transaction(async (client) => {
-    const rows = await lockRows([id], client)
-    const category = await findLockedOrFail(id, rows, client)
+    const rows = await lockRows(household, [id], client)
+    const category = await findLockedOrFail(household, id, rows, client)
     if (category.systemKey) {
       throw new CategoryError('category', 'Built-in categories cannot be deleted')
     }
-    if (await hasChildren(category.id, client)) {
+    if (await hasChildren(household, category.id, client)) {
       throw new CategoryError('category', 'Delete its subcategories first')
     }
     const entry = await Transaction.query({ client }).where('categoryId', category.id).first()
@@ -276,17 +309,23 @@ export const STARTER_INCOME = ['Salary', 'Business', 'Gifts', 'Other income']
 const STARTER_LOCK = 'categories_starter'
 
 /**
- * Adds common categories for a household in Bangladesh. It only runs while no
- * custom category exists. A second call, even at the same moment, is refused.
+ * Adds common categories for a household in Bangladesh. It only runs while the
+ * household has no custom category. A second call, even at the same moment, is
+ * refused.
  * Returns how many categories were added.
  */
-export async function addStarterCategories(): Promise<number> {
+export async function addStarterCategories(household: HouseholdRef): Promise<number> {
+  const { householdId } = household
+
   try {
     return await db.transaction(async (client) => {
       // A second call waits here, then sees the first one's committed rows
-      await client.rawQuery('select pg_advisory_xact_lock(hashtext(?))', [STARTER_LOCK])
+      await client.rawQuery('select pg_advisory_xact_lock(hashtext(?), ?)', [
+        STARTER_LOCK,
+        householdId,
+      ])
 
-      const custom = await Category.query({ client }).whereNull('systemKey').first()
+      const custom = await ownCategories(household, client).whereNull('systemKey').first()
       if (custom) {
         throw new CategoryError(
           'category',
@@ -296,15 +335,18 @@ export async function addStarterCategories(): Promise<number> {
 
       let count = 0
       for (const { name, children = [] } of STARTER_EXPENSE) {
-        const parent = await Category.create({ name, kind: 'expense' }, { client })
+        const parent = await Category.create({ householdId, name, kind: 'expense' }, { client })
         count++
         for (const child of children) {
-          await Category.create({ name: child, kind: 'expense', parentId: parent.id }, { client })
+          await Category.create(
+            { householdId, name: child, kind: 'expense', parentId: parent.id },
+            { client }
+          )
           count++
         }
       }
       for (const name of STARTER_INCOME) {
-        await Category.create({ name, kind: 'income' }, { client })
+        await Category.create({ householdId, name, kind: 'income' }, { client })
         count++
       }
 
@@ -337,35 +379,54 @@ function checkKind(kind: unknown): CategoryKind {
   return kind
 }
 
+/** Every query of this service starts here, so none reaches another household */
+function ownCategories({ householdId }: HouseholdRef, client?: TransactionClientContract) {
+  return Category.query({ client }).where('householdId', householdId)
+}
+
+/** An id that does not fit the column would be a database error, so it finds nothing */
+function safeId(id: number) {
+  return Number.isInteger(id) && id > 0 && id <= MAX_ID ? id : 0
+}
+
 /** Locks the rows with these ids, in id order. Missing ids are skipped. */
-async function lockRows(ids: (number | null)[], client: TransactionClientContract) {
+async function lockRows(
+  household: HouseholdRef,
+  ids: (number | null)[],
+  client: TransactionClientContract
+) {
   const sorted = [...new Set(ids)]
-    .filter((id): id is number => id !== null && Number.isInteger(id) && id > 0 && id <= MAX_ID)
+    .filter((id): id is number => id !== null && safeId(id) !== 0)
     .sort((a, b) => a - b)
   if (sorted.length === 0) return []
 
-  return Category.query({ client }).whereIn('id', sorted).orderBy('id').forUpdate()
+  return ownCategories(household, client).whereIn('id', sorted).orderBy('id').forUpdate()
 }
 
 /** Finds the row with this id among locked rows, or fails as a missing row (404) */
-async function findLockedOrFail(id: number, rows: Category[], client: TransactionClientContract) {
+async function findLockedOrFail(
+  household: HouseholdRef,
+  id: number,
+  rows: Category[],
+  client: TransactionClientContract
+) {
   const row = rows.find((item) => item.id === id)
   if (row) return row
 
   // Not among the locked rows: it does not exist, or is not the one asked for
-  return findCategoryOrFail(id, client)
+  return findCategoryOrFail(household, id, client)
 }
 
 /** Locks a parent for a write under it, and refuses a missing one */
-async function lockParent(id: number, client: TransactionClientContract) {
-  const [parent] = await lockRows([id], client)
+async function lockParent(household: HouseholdRef, id: number, client: TransactionClientContract) {
+  const [parent] = await lockRows(household, [id], client)
   if (!parent) throw new CategoryError('parentId', 'This category does not exist')
 
   return parent
 }
 
-async function hasChildren(id: number, client: TransactionClientContract) {
-  return Boolean(await Category.query({ client }).where('parentId', id).first())
+async function hasChildren(household: HouseholdRef, id: number, client: TransactionClientContract) {
+  return Boolean(await ownCategories(household, client).where('parentId', id).first())
 }
 
 /** Checks a parent that a category is about to get. The parent is locked. */

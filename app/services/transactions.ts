@@ -6,6 +6,7 @@ import db from '@adonisjs/lucid/services/db'
 import { findBalance } from '#services/balances'
 import { monthRange, previousDay, today } from '#services/dates'
 import { formatTaka } from '#services/money'
+import type { HouseholdRef, Member } from '#services/households'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybuilder'
 
@@ -126,9 +127,11 @@ export async function findEntryOrFail(id: number) {
 }
 
 /** Everything the list can be filtered by, archived accounts and categories too */
-export async function filterOptions() {
+export async function filterOptions({ householdId }: HouseholdRef) {
   const accounts = await Account.query().orderByRaw('lower(name), id')
-  const categories = await Category.query().orderByRaw('lower(name), id')
+  const categories = await Category.query()
+    .where('householdId', householdId)
+    .orderByRaw('lower(name), id')
   const people = await User.query().orderBy('id')
 
   return { accounts, categories, people }
@@ -158,7 +161,10 @@ export type EntryFormOptions = {
  * What the entry form offers. It is sent with every page, so it takes two light
  * queries and reads no balances.
  */
-export async function entryFormOptions(userId: number): Promise<EntryFormOptions> {
+export async function entryFormOptions({
+  id: userId,
+  householdId,
+}: Member): Promise<EntryFormOptions> {
   const accounts: (EntryFormOptions['accounts'][number] & { user_id: number })[] = await db
     .from('accounts')
     .select('id', 'name', 'type', 'user_id')
@@ -167,6 +173,7 @@ export async function entryFormOptions(userId: number): Promise<EntryFormOptions
   const categories: EntryFormOptions['categories'] = await db
     .from('categories')
     .select('id', 'name', 'kind', 'parent_id as parentId')
+    .where('household_id', householdId)
     .whereNull('archived_at')
     .orderByRaw('lower(name), id')
   const ownCash = accounts
