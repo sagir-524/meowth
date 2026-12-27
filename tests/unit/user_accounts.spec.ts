@@ -7,6 +7,7 @@ import hash from '@adonisjs/core/services/hash'
 import { errors } from '@vinejs/vine'
 import UserCreate from '../../commands/user_create.js'
 import UserResetPassword from '../../commands/user_reset_password.js'
+import UserSeeder from '#database/seeders/user_seeder'
 import { createUser, findUserByEmail, resetPassword } from '#services/user_accounts'
 import { createCashAccountFor } from '#services/accounts'
 
@@ -212,5 +213,51 @@ test.group('User commands', (group) => {
     const command = await userResetPassword('nobody@example.com')
 
     command.assertExitCode(1)
+  })
+})
+
+test.group('User seeder', (group) => {
+  group.each.setup(async () => {
+    const ace = await app.container.make('ace')
+    const { people } = UserSeeder
+    ace.ui.switchMode('raw')
+    UserSeeder.people = [{ fullName: valid.fullName, email }]
+
+    return async () => {
+      ace.ui.switchMode('normal')
+      UserSeeder.people = people
+      await deleteTestUser()
+    }
+  })
+
+  async function seed(confirmation = valid.password) {
+    const ace = await app.container.make('ace')
+    ace.prompt.trap('Password for Account Test').replyWith(valid.password)
+    ace.prompt.trap('Confirm password for Account Test').replyWith(confirmation)
+    await new UserSeeder(db.connection()).run()
+  }
+
+  test('creates the listed people with the typed password', async ({ assert }) => {
+    await seed()
+
+    const user = await User.findByOrFail('email', email)
+    assert.isTrue(await hash.verify(user.password, valid.password))
+    assert.equal(await cashAccountName(user.id), "Account's cash")
+  })
+
+  test('skips people who have an account, without asking for a password', async ({ assert }) => {
+    const user = await createUser(valid)
+
+    // Without a trap, a prompt would wait for input and time out
+    await new UserSeeder(db.connection()).run()
+
+    assert.lengthOf(await User.query().where('email', email), 1)
+    await user.refresh()
+    assert.isTrue(await hash.verify(user.password, valid.password))
+  })
+
+  test('says what is wrong with a password', async ({ assert }) => {
+    await assert.rejects(() => seed('something-else'), `${email}: The passwords do not match`)
+    assert.isNull(await User.findBy('email', email))
   })
 })

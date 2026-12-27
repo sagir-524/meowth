@@ -40,6 +40,7 @@ Test suites (defined in `adonisrc.ts`): `tests/unit/`, `tests/functional/`, `tes
 There is no public sign-up. Accounts are managed on the server, and passwords are only typed at hidden prompts (never add them as arguments or flags):
 
 - `node ace user:create` — prompts for full name, email and password, and creates the person's cash account in the same transaction
+- `node ace db:seed` — creates the people listed in `database/seeders/user_seeder.ts` who have no account yet, prompting for each password
 - `node ace user:reset-password` — prompts for the email and a new password, signs that person out everywhere and stops web push to their devices
 - In a production build, run them from `build/` as `node ace.js user:create`, with the same environment variables as the server
 
