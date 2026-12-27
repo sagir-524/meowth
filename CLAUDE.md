@@ -29,6 +29,7 @@ PostgreSQL, Redis and Mailpit run in Docker (`compose.yaml`) on `127.0.0.1:5433`
 - `npm test` — all suites, one after another
 - `npm run test:unit` / `test:functional` / `test:browser` — one suite; these can run at the same time as each other. They don't regenerate `.adonisjs/`, so run `node ace test <suite>` after adding a controller, page or route
 - Single test: `node ace test --files=tests/functional/foo.spec.ts` or `node ace test --tests="test title"`; add `--watch` to rerun on change
+- `TEST_SLOT=<1 to 99>` gives a test run a database, ports, Redis prefix and attachments folder of its own, so that several checkouts, or several parts of one suite, can test at the same time. Set it in the shell, one number for each run that goes on at once. The database (`meowth_test_<suite>_<slot>`) is created when it is missing, and kept. Part of a suite: `TEST_SLOT=7 npm run test:functional -- --files=/auth.spec.ts --files=/loans.spec.ts`. A `--files` value matches the end of a file name, so `accounts` also runs `user_accounts`; the leading `/` keeps to the one file
 - `node ace migration:run` — runs migrations **and regenerates `database/schema.ts`**
 - `node ace make:<controller|model|migration|validator|...>` for scaffolding
 
