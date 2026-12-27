@@ -203,7 +203,7 @@ The app must not be opened to the public before task 5.2 is done.
 | 4.2 | Household or personal: forms and list | Sonnet | Yes |
 | 4.3 | "Who paid" on reports and dashboard | Haiku | Yes |
 | 5.1 | README, Docker and configuration check | Haiku | Yes |
-| 5.2 | Final security and money pass | Lead |  |
+| 5.2 | Final security and money pass | Lead | Yes |
 
 ### Step 1: Households and isolation
 

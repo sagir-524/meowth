@@ -346,7 +346,7 @@ The full requirements are in docs/PLAN.md. Read it before planning any feature.
 - Store money as integer paisa, never floating point.
 - Transfers, loans and card bill payments are not income or expenses.
 - Keep money calculations in services, with tests.
-- The app is being opened to the public (docs/TASKS.md, part 2). People belong to one or more households, and what members may see and change is under "Households and permissions" in docs/PLAN.md. Until a task there is done, the sections above describe the code as it is.
+- The app is open to public sign-up (docs/TASKS.md, part 2, is done). People belong to one or more households, and what members may see and change is under "Households and permissions" in docs/PLAN.md.
 - Change the database only through new migrations.
 - The task breakdown and the rules every task follows are in docs/TASKS.md.
 - Work on one build step from docs/PLAN.md at a time.
