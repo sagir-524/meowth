@@ -25,8 +25,10 @@ const overLimit = computed(() =>
         <p v-if="ownerName" class="text-muted-foreground text-sm">{{ ownerName }}</p>
       </div>
       <p v-if="account.card" class="ml-auto text-right">
-        <span class="text-muted-foreground block text-xs">Owed</span>
-        <Money :paisa="account.card.owed" class="text-lg font-semibold" />
+        <span class="text-muted-foreground block text-xs">
+          {{ account.card.overpaid ? 'Overpaid' : 'Owed' }}
+        </span>
+        <Money :paisa="account.card.overpaid || account.card.owed" class="text-lg font-semibold" />
       </p>
       <Money v-else :paisa="account.balance" class="ml-auto text-lg font-semibold" />
     </div>
@@ -55,10 +57,6 @@ const overLimit = computed(() =>
         <div>
           <dt class="text-muted-foreground text-xs">Due day</dt>
           <dd class="tabular-nums">{{ account.dueDay }}</dd>
-        </div>
-        <div v-if="account.card.overpaid">
-          <dt class="text-muted-foreground text-xs">Overpaid</dt>
-          <dd><Money :paisa="account.card.overpaid" /></dd>
         </div>
       </dl>
     </template>

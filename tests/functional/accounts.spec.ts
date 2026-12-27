@@ -223,15 +223,28 @@ test.group('Accounts', (group) => {
     assert.deepEqual([bank.type, bank.name, bank.openingBalance], ['bank', 'New name', 1_200])
   })
 
-  test('keeps an overpaid card balance when the amount is left empty', async ({ assert }) => {
+  test('adds and changes an overpaid card, whose credit can be spent', async ({ assert }) => {
     const { visit } = await signedIn()
-    const card = await account({ ...cardFields, openingBalance: 700 })
+    const overpaid = { ...cardForm, openingSide: 'overpaid' }
 
-    await visit(`/accounts/${card.id}`, { ...cardForm, amountOwed: '' }, 'PUT')
+    await visit('/accounts', { ...overpaid, amountOwed: '7' })
 
-    await assertSaved(assert, visit, 'Saved "Visa"')
+    await assertSaved(assert, visit, 'Added "Visa"')
+    const { accounts, totals } = await accountsPage(visit)
+    assert.deepEqual(accounts[0].card, { owed: 0, overpaid: 700, available: 50_700 })
+    assert.equal(totals.cardsOwed, 0)
+
+    const card = await Account.findByOrFail('name', 'Visa')
+    await visit(`/accounts/${card.id}`, { ...overpaid, amountOwed: '' }, 'PUT')
+    assert.deepEqual(await errorsAfter(visit), { amountOwed: 'Enter the amount, or 0' })
+
+    await visit(`/accounts/${card.id}`, { ...overpaid, amountOwed: '8' }, 'PUT')
     await card.refresh()
-    assert.equal(card.openingBalance, 700)
+    assert.equal(card.openingBalance, 800)
+
+    await visit(`/accounts/${card.id}`, { ...cardForm, openingSide: 'owed' }, 'PUT')
+    await card.refresh()
+    assert.equal(card.openingBalance, -60_000)
   })
 
   test('shows errors on the fields of a changed account', async ({ assert }) => {

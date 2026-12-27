@@ -3,7 +3,7 @@
 import { computed, ref } from 'vue'
 import { Form } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
-import { formatTaka, taka } from '~/lib/money'
+import { formatTaka } from '~/lib/money'
 import { accountTypes, personName, type AccountType } from '~/lib/accounts'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
@@ -33,18 +33,20 @@ const type = ref<AccountType>(account?.type ?? 'bank')
 const owner = ref(account?.userId ? String(account.userId) : NOBODY)
 const openingBalance = ref(formatTaka(account?.openingBalance ?? 0))
 /** A card paid beyond its debt before the first entry */
-const overpaidOpening = account?.type === 'card' && account.openingBalance > 0
-const amountOwed = ref(
-  account && !overpaidOpening ? formatTaka(Math.abs(account.openingBalance)) : ''
+const openingSide = ref<'owed' | 'overpaid'>(
+  account?.type === 'card' && account.openingBalance > 0 ? 'overpaid' : 'owed'
 )
+const openingAmount = ref(account ? formatTaka(Math.abs(account.openingBalance)) : '')
 const creditLimit = ref(
   typeof account?.creditLimit === 'number' ? formatTaka(account.creditLimit) : ''
 )
 
 const typeLabel = computed(() => accountTypes.find((item) => item.type === type.value)!.label)
-const owedHint = overpaidOpening
-  ? `This card started ${taka(account!.openingBalance)} overpaid. Leave empty to keep that.`
-  : 'What was owed before the first entry here. Enter 0 if nothing.'
+const openingHint = computed(() =>
+  openingSide.value === 'overpaid'
+    ? 'The extra credit on the card before the first entry here.'
+    : 'What was owed before the first entry here. Enter 0 if nothing.'
+)
 
 const control = 'h-11 md:h-9'
 const trigger = 'w-full data-[size=default]:h-11 md:data-[size=default]:h-9'
@@ -125,13 +127,28 @@ const item = 'min-h-11 md:min-h-8'
 
     <template v-if="type === 'card'">
       <FormField
+        id="openingSide"
+        v-slot="{ attrs }"
+        label="Starting balance"
+        :error="allErrors(errors).openingSide"
+      >
+        <input type="hidden" name="openingSide" :value="openingSide" />
+        <Select v-model="openingSide">
+          <SelectTrigger v-bind="attrs" :class="trigger"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="owed" :class="item">Owed to the bank</SelectItem>
+            <SelectItem value="overpaid" :class="item">Overpaid (extra credit)</SelectItem>
+          </SelectContent>
+        </Select>
+      </FormField>
+      <FormField
         id="amountOwed"
         v-slot="{ attrs }"
-        label="Amount already owed"
-        :hint="owedHint"
+        :label="openingSide === 'overpaid' ? 'Amount overpaid' : 'Amount already owed'"
+        :hint="openingHint"
         :error="allErrors(errors).amountOwed"
       >
-        <MoneyInput v-bind="attrs" v-model="amountOwed" name="amountOwed" />
+        <MoneyInput v-bind="attrs" v-model="openingAmount" name="amountOwed" />
       </FormField>
       <FormField
         id="creditLimit"

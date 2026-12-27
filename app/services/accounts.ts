@@ -16,7 +16,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 export type AccountType = Account['type']
 
-export type AccountField = 'account' | 'name' | 'userId' | 'openingBalance' | 'amountOwed'
+export type AccountField = 'account' | 'name' | 'userId'
 
 /**
  * Thrown for input that breaks a business rule. The message can be shown to
@@ -41,8 +41,8 @@ export type AccountInput = {
   /** Cash only: whose cash this is */
   userId?: number | null
   /**
-   * Cards only: the debt before the first entry, zero or more. An update may
-   * leave it out to keep an opening balance in the card's favour.
+   * Cards only: the debt before the first entry. Negative if the card was
+   * overpaid then.
    */
   amountOwed?: number
   creditLimit?: number
@@ -101,7 +101,7 @@ export async function findAccountOrFail(id: number, client?: TransactionClientCo
 export async function createAccount(type: AccountType, input: AccountInput): Promise<Account> {
   return mapConflicts(() =>
     db.transaction(async (client) => {
-      const columns = await toColumns(type, input, null, client)
+      const columns = await toColumns(type, input, client)
 
       return Account.create({ ...columns, type }, { client })
     })
@@ -118,7 +118,7 @@ export async function updateAccount(id: number, input: AccountInput): Promise<Ac
         throw new AccountError('account', 'Restore this account before changing it')
       }
 
-      return account.merge(await toColumns(account.type, input, account, client)).save()
+      return account.merge(await toColumns(account.type, input, client)).save()
     })
   )
 }
@@ -224,25 +224,15 @@ function lockAccount(id: number, client: TransactionClientContract) {
 async function toColumns(
   type: AccountType,
   input: AccountInput,
-  current: Account | null,
   client: TransactionClientContract
 ) {
   const name = input.name.trim()
 
   if (type === 'card') {
-    let openingBalance: number
-    if (input.amountOwed !== undefined) {
-      // Not "-0" for nothing owed
-      openingBalance = input.amountOwed === 0 ? 0 : -input.amountOwed
-    } else if (current && current.openingBalance > 0) {
-      openingBalance = current.openingBalance
-    } else {
-      throw new AccountError('amountOwed', 'Enter the amount already owed, or 0')
-    }
-
     return {
       name,
-      openingBalance,
+      // Not "-0" for nothing owed
+      openingBalance: input.amountOwed ? -input.amountOwed : 0,
       creditLimit: input.creditLimit!,
       statementDay: input.statementDay!,
       dueDay: input.dueDay!,

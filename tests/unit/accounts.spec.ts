@@ -79,21 +79,13 @@ test.group('Account service', (group) => {
     assert.strictEqual(clear.openingBalance, 0)
   })
 
-  test('keeps an overpaid opening balance unless an amount is given', async ({ assert }) => {
-    const visa = await account({ type: 'card', openingBalance: 700, ...card })
-
-    await updateAccount(visa.id, { name: 'Renamed', ...card })
-    await visa.refresh()
+  test('stores an overpaid card as a positive balance', async ({ assert }) => {
+    const visa = await createAccount('card', { name: 'A', amountOwed: -700, ...card })
     assert.equal(visa.openingBalance, 700)
 
-    await updateAccount(visa.id, { name: 'Renamed', amountOwed: 300, ...card })
+    await updateAccount(visa.id, { name: 'A', amountOwed: 300, ...card })
     await visa.refresh()
     assert.equal(visa.openingBalance, -300)
-
-    // With nothing in the card's favour, leaving the amount out is a mistake
-    await assertRefused(assert, 'amountOwed', /Enter the amount/, () =>
-      updateAccount(visa.id, { name: 'Renamed', ...card })
-    )
   })
 
   test('refuses a name or a cash owner that is taken', async ({ assert }) => {

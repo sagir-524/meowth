@@ -62,7 +62,7 @@ The logic is in `app/services/user_accounts.ts`. Emails are stored in lower case
 - `transfer`: two different accounts, no category
 - `loan`: exactly one account, whose side gives the direction, no category, and a `loan_id` and `loan_part` (other types have neither)
 
-A card's debt is a negative balance. Accounts, categories and users with entries cannot be deleted, so set `archived_at` on accounts and categories. Find built-in categories by `system_key`, not by name. The database does not limit categories to two levels, so services must. Archived rows are left out of the unique name checks, so restoring one can fail.
+A card's debt is a negative balance, and a positive one is overpaid: extra credit that raises what is available, but not the money totals or Safe to spend. Accounts, categories and users with entries cannot be deleted, so set `archived_at` on accounts and categories. Find built-in categories by `system_key`, not by name. The database does not limit categories to two levels, so services must. Archived rows are left out of the unique name checks, so restoring one can fail.
 
 **Categories** (`app/services/categories.ts`) have two levels only: a subcategory has a parent of the same kind, and a parent has no parent. Every write locks the rows it touches `for update` in id order before checking the rules, so creating, moving or restoring a child always locks its parent. Archiving a parent archives its active children in the same transaction, and built-in categories can never be changed, archived or deleted. The starter set (`addStarterCategories`) runs under a PostgreSQL advisory lock and is refused once any custom category exists.
 

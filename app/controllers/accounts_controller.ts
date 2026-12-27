@@ -54,7 +54,7 @@ export default class AccountsController {
 
   async store({ request, response, session }: HttpContext) {
     const { type } = await request.validateUsing(accountTypeValidator)
-    const input = await validateAccount(request, type, 'create')
+    const input = await validateAccount(request, type)
 
     const account = await asFieldError(() => createAccount(type, input))
 
@@ -64,7 +64,7 @@ export default class AccountsController {
 
   async update({ params, request, response, session }: HttpContext) {
     const { type } = await findAccountOrFail(params.id)
-    const input = await validateAccount(request, type, 'update')
+    const input = await validateAccount(request, type)
 
     const account = await asFieldError(() => updateAccount(params.id, input))
 

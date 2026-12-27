@@ -30,16 +30,15 @@ const overLimit = computed(() =>
             {{ account.name }}<span class="sr-only">, {{ type.label }}</span>
           </span>
           <span v-if="account.card" class="ml-auto">
-            <span class="text-muted-foreground text-xs">Owed </span>
-            <Money :paisa="account.card.owed" class="font-semibold" />
+            <span class="text-muted-foreground text-xs">
+              {{ account.card.overpaid ? 'Overpaid' : 'Owed' }}{{ ' ' }}
+            </span>
+            <Money :paisa="account.card.overpaid || account.card.owed" class="font-semibold" />
           </span>
           <Money v-else :paisa="account.balance" class="ml-auto font-semibold" />
         </span>
         <span v-if="account.card" class="text-muted-foreground text-sm">
           Available {{ taka(Math.max(0, account.card.available)) }}
-          <template v-if="account.card.overpaid">
-            · Overpaid {{ taka(account.card.overpaid) }}
-          </template>
         </span>
         <span v-if="overLimit" class="text-destructive flex items-center gap-1 text-sm font-medium">
           <TriangleAlert class="size-4 shrink-0" aria-hidden="true" />

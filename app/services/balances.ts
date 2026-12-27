@@ -11,8 +11,8 @@ export type CardStatus = {
   /** Money paid in beyond the debt, which the bank holds for you */
   overpaid: number
   /**
-   * Credit limit minus "owed". It is negative on a card over its limit, by the
-   * amount it is over. Overpaying does not raise it above the limit.
+   * What can still be spent: the credit limit minus "owed" plus "overpaid". It
+   * is negative on a card over its limit, by the amount it is over.
    */
   available: number
 }
@@ -55,9 +55,11 @@ export async function findBalance(
 }
 
 export function cardStatus(balance: number, creditLimit: number): CardStatus {
-  const owed = Math.max(0, -balance)
-
-  return { owed, overpaid: Math.max(0, balance), available: creditLimit - owed }
+  return {
+    owed: Math.max(0, -balance),
+    overpaid: Math.max(0, balance),
+    available: creditLimit + balance,
+  }
 }
 
 function withBalance(client?: QueryClientContract) {

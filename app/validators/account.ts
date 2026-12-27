@@ -13,11 +13,12 @@ const messagesProvider = new SimpleMessagesProvider(
     'range': 'Enter a day from 1 to 31',
     'type.required': 'Choose the type of account',
     'userId.number': 'Choose a person',
+    'amountOwed.required': 'Enter the amount, or 0',
+    'openingSide.enum': 'Choose owed or overpaid',
   },
   {
     name: 'name',
     openingBalance: 'opening balance',
-    amountOwed: 'amount already owed',
     creditLimit: 'credit limit',
     statementDay: 'statement day',
     dueDay: 'due day',
@@ -38,38 +39,30 @@ const moneyAccount = vine.create({
   userId: vine.number().withoutDecimals().positive().optional(),
 })
 
-const newCard = vine.create({
+const card = vine.create({
   name: name(),
+  /** Which way the starting amount goes. Owed if left out. */
+  openingSide: vine.enum(['owed', 'overpaid'] as const).optional(),
   amountOwed: taka(),
   creditLimit: taka(),
   statementDay: day(),
   dueDay: day(),
 })
 
-/** The amount owed may be left empty to keep an overpaid opening balance */
-const existingCard = vine.create({
-  name: name(),
-  amountOwed: taka().optional(),
-  creditLimit: taka(),
-  statementDay: day(),
-  dueDay: day(),
-})
-
-for (const validator of [accountTypeValidator, moneyAccount, newCard, existingCard]) {
+for (const validator of [accountTypeValidator, moneyAccount, card]) {
   validator.messagesProvider = messagesProvider
 }
 
 /** Reads an account form, whose fields depend on the type */
 export async function validateAccount(
   request: HttpRequest,
-  type: AccountType,
-  mode: 'create' | 'update'
+  type: AccountType
 ): Promise<AccountInput> {
   if (type !== 'card') return request.validateUsing(moneyAccount)
 
-  if (mode === 'create') return request.validateUsing(newCard)
+  const { openingSide, amountOwed, ...input } = await request.validateUsing(card)
 
-  return request.validateUsing(existingCard)
+  return { ...input, amountOwed: openingSide === 'overpaid' ? -amountOwed : amountOwed }
 }
 
 export const countCashValidator = vine.create({ countedAmount: taka() })

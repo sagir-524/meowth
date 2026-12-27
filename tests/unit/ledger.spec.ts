@@ -179,7 +179,7 @@ test.group('Ledger | cash and card table', (group) => {
 
     await createEntry(transfer(home.bank, home.card, 1_000), home.person)
     await assertBalances(assert, home, { bank: 87_000, card: 1_000 })
-    assert.deepEqual(await cardOf(home.card), { owed: 0, overpaid: 1_000, available: 50_000 })
+    assert.deepEqual(await cardOf(home.card), { owed: 0, overpaid: 1_000, available: 51_000 })
 
     // The purchase, once
     assert.deepEqual(await totals(), { income: 0, expense: 12_000 })
