@@ -178,7 +178,7 @@ function restoreFocus(event: Event) {
       <ResponsiveDialog
         v-model:open="inviting"
         title="Invite someone"
-        description="Whoever accepts sees everything in this household."
+        description="Whoever accepts sees all expenses, limits and scheduled costs of this household, and which accounts there are. Balances, income, transfers and loans stay private, unless the owner of the account shares them."
       >
         <InviteForm :invitations="invitations" @saved="inviting = false" @resend="resend" />
       </ResponsiveDialog>

@@ -1,7 +1,8 @@
 import db from '@adonisjs/lucid/services/db'
+import { onlyVisibleEntries, viewableAccountIds } from '#services/account_access'
 import { monthRange, previousMonth } from '#services/dates'
 import type { CategoryKind } from '#services/categories'
-import type { HouseholdRef, PersonRef } from '#services/households'
+import type { HouseholdRef, Member, PersonRef } from '#services/households'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -12,13 +13,23 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
  * Everything is limited to the entries of one household. What its members did
  * with the same accounts in another one is not in it. The exception is
  * "personalMonthTotals", which is about one person's accounts.
+ *
+ * Spending is all of the household's. Income is what the member can see of it, so
+ * that each figure equals the list it links to. Net is about the accounts whose
+ * balance they see, for both, so it can differ from income minus spending. Screens
+ * say so when "hasHiddenAccounts" is true (app/services/account_access.ts).
  */
 
 export type MonthTotals = {
   month: string
+  /** That the member can see */
   income: number
+  /** Everyone's */
   expense: number
-  /** Income minus expense: negative when more was spent than earned */
+  /**
+   * Income minus expense on the accounts the member can view: negative when more was
+   * spent than earned there
+   */
   net: number
 }
 
@@ -80,11 +91,11 @@ export type MonthComparison = Change & {
 type ReadOptions = { client?: QueryClientContract }
 
 export async function monthTotals(
-  household: HouseholdRef,
+  member: Member,
   month: string,
   options: ReadOptions = {}
 ): Promise<MonthTotals> {
-  const [totals] = await monthSeries(household, month, 1, options)
+  const [totals] = await monthSeries(member, month, 1, options)
 
   return totals
 }
@@ -131,7 +142,7 @@ export function compareTotals(current: MonthTotals, previous: MonthTotals): Tota
  * A month without entries has zeros.
  */
 export async function monthSeries(
-  { householdId }: HouseholdRef,
+  member: Member,
   month: string,
   count: number,
   options: ReadOptions = {}
@@ -145,34 +156,60 @@ export async function monthSeries(
   while (months.length < count) months.unshift(previousMonth(months[0]))
 
   const client = options.client ?? db.connection()
-  const rows: { month: string; income: number; expense: number }[] = await client
-    .query()
-    .from('transactions')
-    .where('household_id', householdId)
-    .select(
-      client.raw(`to_char(date, 'YYYY-MM') as month`),
-      client.raw(`coalesce(sum(amount) filter (where type = 'income'), 0) as income`),
-      client.raw(`coalesce(sum(amount) filter (where type = 'expense'), 0) as expense`)
-    )
-    .whereIn('type', ['income', 'expense'])
-    .whereBetween('date', [monthRange(months[0]).start, end])
-    .groupByRaw('1')
+  // Every expense, and the income that the member can see
+  const visible = () =>
+    onlyVisibleEntries(client.query().from('transactions'), member)
+      .whereIn('type', ['income', 'expense'])
+      .whereBetween('date', [monthRange(months[0]).start, end])
+      .select(
+        client.raw(`to_char(date, 'YYYY-MM') as month`),
+        client.raw(`coalesce(sum(amount) filter (where type = 'income'), 0) as income`),
+        client.raw(`coalesce(sum(amount) filter (where type = 'expense'), 0) as expense`)
+      )
+      .groupByRaw('1')
+  const rows: MonthSums[] = await visible()
+  const onViewable: MonthSums[] = await visible().where((either) =>
+    either
+      .whereIn('from_account_id', viewableAccountIds(member))
+      .orWhereIn('to_account_id', viewableAccountIds(member))
+  )
 
   return months.map((each) => {
-    const { income = 0, expense = 0 } = rows.find((row) => row.month === each) ?? {}
+    const { income, expense } = sumsOf(each, rows)
+    const seen = sumsOf(each, onViewable)
 
-    return { month: each, income, expense, net: income - expense }
+    return { month: each, income, expense, net: seen.income - seen.expense }
   })
 }
 
-/** What was spent or earned in a month, by category, rolled up to parents */
+type MonthSums = { month: string; income: number; expense: number }
+
+const sumsOf = (month: string, rows: MonthSums[]) =>
+  rows.find((row) => row.month === month) ?? { income: 0, expense: 0 }
+
+/**
+ * What was spent or earned in a month, by category, rolled up to parents. Spending is
+ * the same for everyone, so it takes no person. Income does.
+ */
 export async function categoryTotals(
   household: HouseholdRef,
+  month: string,
+  kind: 'expense',
+  options?: ReadOptions
+): Promise<CategoryTotals>
+export async function categoryTotals(
+  member: Member,
+  month: string,
+  kind: CategoryKind,
+  options?: ReadOptions
+): Promise<CategoryTotals>
+export async function categoryTotals(
+  whose: HouseholdRef | Member,
   month: string,
   kind: CategoryKind,
   options: ReadOptions = {}
 ): Promise<CategoryTotals> {
-  const comparison = await compareMonths(household, month, kind, options)
+  const comparison = await compareMonths(whose as Member, month, kind, options)
   // Amounts are above zero, so zero means no entries
   const categories = comparison.categories
     .filter((category) => category.current > 0)
@@ -206,9 +243,24 @@ type CategorySums = {
   previous: number
 }
 
-/** A month beside the one before it, by category, rolled up to parents */
+/**
+ * A month beside the one before it, by category, rolled up to parents. Like
+ * "categoryTotals", it needs a person for income only.
+ */
 export async function compareMonths(
-  { householdId }: HouseholdRef,
+  household: HouseholdRef,
+  month: string,
+  kind: 'expense',
+  options?: ReadOptions
+): Promise<MonthComparison>
+export async function compareMonths(
+  member: Member,
+  month: string,
+  kind: CategoryKind,
+  options?: ReadOptions
+): Promise<MonthComparison>
+export async function compareMonths(
+  whose: HouseholdRef | Member,
   month: string,
   kind: CategoryKind,
   options: ReadOptions = {}
@@ -217,7 +269,7 @@ export async function compareMonths(
   const { start, end } = monthRange(month)
 
   const client = options.client ?? db.connection()
-  const rows: CategorySums[] = await client
+  const query = client
     .query()
     .from('transactions')
     .join('categories', 'categories.id', 'transactions.category_id')
@@ -232,10 +284,13 @@ export async function compareMonths(
       client.raw('coalesce(sum(amount) filter (where date >= ?), 0) as current', [start]),
       client.raw('coalesce(sum(amount) filter (where date < ?), 0) as previous', [start])
     )
-    .where('transactions.household_id', householdId)
+    .where('transactions.household_id', whose.householdId)
     .where('transactions.type', kind)
     .whereBetween('date', [monthRange(before).start, end])
     .groupBy('categories.id', 'parent.id')
+  // Every expense is visible, so only income needs to know to whom
+  if (kind === 'income') onlyVisibleEntries(query, whose as Member)
+  const rows: CategorySums[] = await query
 
   const tops = new Map<number, CategoryChange>()
   for (const row of rows) {

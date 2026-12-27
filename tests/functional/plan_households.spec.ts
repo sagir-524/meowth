@@ -8,7 +8,7 @@ import { addRepayment, createLoan } from '#services/loans'
 import { createScheduledItem } from '#services/scheduled_items'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createOtherHousehold, createPerson, enter, memberFor } from '#tests/helpers/households'
-import { createAccount, createCategory } from '#tests/helpers/ledger'
+import { createAccount, createCategory, giveAccess } from '#tests/helpers/ledger'
 
 /** Scheduled costs and loans of two households, over HTTP */
 
@@ -201,7 +201,8 @@ test.group('Scheduled costs and loans of another household, over HTTP', (group) 
   })
 
   test('someone in both sees and pays only what is in the open one', async ({ assert }) => {
-    const { visit, person, household, cash, food, item, loan } = await signedInBesideAnother()
+    const { visit, person, household, cash, food, item, loan, secretCash } =
+      await signedInBesideAnother()
     const own = await createScheduledItem(
       {
         name: 'Milk',
@@ -223,6 +224,7 @@ test.group('Scheduled costs and loans of another household, over HTTP', (group) 
       )
     // Also opens it
     await enter(person, household)
+    await giveAccess(secretCash, person, { view: true })
 
     const page = await inertiaPage(visit, '/scheduled')
     const items = page.props.items as { name: string; account: { owner: string } }[]
@@ -231,8 +233,9 @@ test.group('Scheduled costs and loans of another household, over HTTP', (group) 
       [['Secret rent', 'Secret owner']]
     )
     const { props } = await inertiaPage(visit, '/loans')
-    assert.deepEqual(props.totals, { owedToUs: 7_654_321, owedByUs: 7_654_321 })
-    assert.lengthOf(props.loans as object[], 2)
+    // Not the one from before the app, which is only for whoever added it
+    assert.deepEqual(props.totals, { owedToUs: 7_654_321, owedByUs: 0 })
+    assert.lengthOf(props.loans as object[], 1)
 
     await pay(own.id, own.nextDueOn!)
     const refusal = await after(visit, '/scheduled')

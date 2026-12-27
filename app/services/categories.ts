@@ -3,7 +3,8 @@ import ScheduledItem from '#models/scheduled_item'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
-import type { HouseholdRef } from '#services/households'
+import { onlyVisibleEntries } from '#services/account_access'
+import type { HouseholdRef, Member } from '#services/households'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -53,7 +54,10 @@ const NAME_TAKEN = 'categories_active_name_unique'
 export type CategoryRow = {
   category: Category
   parentName: string | null
-  /** Has transactions, so it cannot be deleted */
+  /**
+   * Has entries that the member can see, so it cannot be deleted. Others keep it from
+   * being deleted too, but only trying it tells that.
+   */
   hasEntries: boolean
   /** Has subcategories, archived ones too, so it cannot be deleted */
   hasChildren: boolean
@@ -79,15 +83,16 @@ export async function addBuiltInCategories(
   )
 }
 
-/** Every category, archived ones too, by name, in one query */
-export async function categoryOverview({ householdId }: HouseholdRef): Promise<CategoryRow[]> {
+/** Every category, archived ones too, by name */
+export async function categoryOverview(member: Member): Promise<CategoryRow[]> {
+  const used: { id: number }[] = await onlyVisibleEntries(db.from('transactions'), member)
+    .whereNotNull('category_id')
+    .distinct('category_id as id')
+  const usedIds = new Set(used.map(({ id }) => id))
   const rows = await Category.query()
-    .where('householdId', householdId)
+    .where('householdId', member.householdId)
     .select('categories.*')
     .select(
-      db.raw(
-        'exists (select 1 from transactions where transactions.category_id = categories.id) as "hasEntries"'
-      ),
       db.raw(
         'exists (select 1 from categories as child where child.parent_id = categories.id) as "hasChildren"'
       ),
@@ -102,7 +107,7 @@ export async function categoryOverview({ householdId }: HouseholdRef): Promise<C
   return rows.map((row) => ({
     category: row,
     parentName: row.parentId === null ? null : (names.get(row.parentId) ?? null),
-    hasEntries: Boolean(row.$extras.hasEntries),
+    hasEntries: usedIds.has(row.id),
     hasChildren: Boolean(row.$extras.hasChildren),
     activeChildren: Number(row.$extras.activeChildren),
   }))

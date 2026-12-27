@@ -2,7 +2,12 @@ import Account from '#models/account'
 import Category from '#models/category'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
-import { viewableAccountIds } from '#services/account_access'
+import {
+  accessTo,
+  onlyVisibleEntries,
+  onlyVisibleLoans,
+  viewableAccountIds,
+} from '#services/account_access'
 import { findBalance } from '#services/balances'
 import { monthRange, previousDay, today } from '#services/dates'
 import { memberIds, membersOf } from '#services/household_members'
@@ -12,8 +17,10 @@ import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybuilder'
 
 /**
- * Reading entries for the list and the entry form, always those of one household.
- * Entries are written only by the ledger service.
+ * Reading entries for the list and the entry form, always those of one household
+ * that the member can see (see app/services/account_access.ts). To them, there are
+ * no others: no list, count, total or page number tells of one. The exception is
+ * "OtherEntry". Entries are written only by the ledger service.
  */
 
 export const PER_PAGE = 30
@@ -35,68 +42,168 @@ export type EntryFilters = {
   page: number
 }
 
+/**
+ * An entry of another household on an account that the member can view. It is part
+ * of the balance they see, so they see that much of it and nothing else: not what
+ * kind it is, whose, or what for.
+ */
+export type OtherEntry = {
+  date: string
+  /** To the account, or from it */
+  direction: 'in' | 'out'
+  amount: number
+  /** The name of that household, or null unless the member belongs to it too */
+  household: string | null
+}
+
 export type EntryList = {
   entries: Transaction[]
-  /** "page" is never past "lastPage" */
+  /** Those of the same page. Within a day they come after "entries". */
+  otherEntries: OtherEntry[]
+  /** Of both together. "page" is never past "lastPage" */
   pagination: { page: number; lastPage: number; total: number }
-  /** Paisa, over every page. Transfers and loans never count. */
+  /** Paisa, over every page. Transfers, loans and other households never count. */
   totals: { income: number; expense: number }
-  /** False when nothing has been entered in the household yet, whatever the filters */
+  /** False when the member can see no entry of the household, whatever the filters */
   hasAnyEntry: boolean
 }
 
-export async function listEntries(
-  household: HouseholdRef,
-  filters: EntryFilters
-): Promise<EntryList> {
-  const { householdId } = household
-  const summaryQuery = db
-    .from('transactions')
-    .where('household_id', householdId)
-    .select(
-      db.raw('count(*) as total'),
-      db.raw(`coalesce(sum(amount) filter (where type = 'income'), 0) as income`),
-      db.raw(`coalesce(sum(amount) filter (where type = 'expense'), 0) as expense`)
-    )
+export async function listEntries(member: Member, filters: EntryFilters): Promise<EntryList> {
+  const summaryQuery = onlyVisibleEntries(db.from('transactions'), member).select(
+    db.raw('count(*) as total'),
+    db.raw(`coalesce(sum(amount) filter (where type = 'income'), 0) as income`),
+    db.raw(`coalesce(sum(amount) filter (where type = 'expense'), 0) as expense`)
+  )
   applyFilters(summaryQuery, filters)
-  const [{ total, income, expense }] = await summaryQuery
+  const [{ total: ofHousehold, income, expense }] = await summaryQuery
+  const others = await hasOtherEntries(member, filters)
+  const [{ total: ofOthers }]: { total: number }[] = others
+    ? await otherEntriesQuery(member, filters).count('* as total')
+    : [{ total: 0 }]
 
+  const total = ofHousehold + ofOthers
   const lastPage = Math.max(1, Math.ceil(total / PER_PAGE))
   const page = Math.min(filters.page, lastPage)
+  const start = (page - 1) * PER_PAGE
 
-  const query = entriesQuery(household)
+  const { otherEntries, offset, limit } =
+    ofOthers > 0
+      ? await otherEntriesOf(member, filters, start)
+      : { otherEntries: [], offset: start, limit: PER_PAGE }
+  const query = entriesQuery(member)
   applyFilters(query, filters)
-  const entries = await query.offset((page - 1) * PER_PAGE).limit(PER_PAGE)
+  const entries = limit > 0 ? await query.offset(offset).limit(limit) : []
 
   const hasAnyEntry =
-    total > 0 ||
-    (await db.from('transactions').where('household_id', householdId).select('id').first()) !== null
+    ofHousehold > 0 ||
+    (await onlyVisibleEntries(db.from('transactions'), member).select('id').first()) !== null
 
   return {
     entries,
+    otherEntries,
     pagination: { page, lastPage, total },
     totals: { income, expense },
     hasAnyEntry,
   }
 }
 
-/** The newest entries, in the order of the list */
-export function recentEntries(household: HouseholdRef, limit: number): Promise<Transaction[]> {
-  return entriesQuery(household).limit(limit)
+/**
+ * Whether the list also shows the entries of other households on the account of the
+ * filter. Only on one that the member can view. Any other filter but the month
+ * leaves them out, as what it finds would tell more about them.
+ */
+async function hasOtherEntries(member: Member, filters: EntryFilters) {
+  const { accountId, type, categoryId, personId, search } = filters
+  if (!accountId || type || categoryId || personId || search) return false
+  const access = await accessTo(member, [accountId])
+
+  return access.get(accountId)?.view ?? false
 }
 
-/** A household's entries with all that showing them needs, newest first */
-export function entriesQuery({ householdId }: HouseholdRef) {
+function otherEntriesQuery(member: Member, { month, accountId }: EntryFilters) {
+  const query = db.from('transactions').whereNot('transactions.household_id', member.householdId)
+  applyFilters(query, { ...NO_FILTERS, month, accountId })
+
+  return query
+}
+
+/**
+ * The entries of other households on the page that begins at "start", and which of the
+ * household's own share it. Both lists are in the order of their days, and within a day
+ * the own ones come first. So both are read up to the end of the page, the own ones
+ * only by their dates.
+ */
+async function otherEntriesOf(member: Member, filters: EntryFilters, start: number) {
+  const end = start + PER_PAGE
+  const ownQuery = onlyVisibleEntries(db.from('transactions'), member)
+  applyFilters(ownQuery, filters)
+  const own: { date: string }[] = await ownQuery.select('date').orderBy('date', 'desc').limit(end)
+  // Nothing else may ever be selected here, or all of it is sent
+  const others: OtherEntry[] = await otherEntriesQuery(member, filters)
+    .leftJoin('household_members as mine', (join) =>
+      join.on('mine.household_id', 'transactions.household_id').andOnVal('mine.user_id', member.id)
+    )
+    .leftJoin('households', 'households.id', 'mine.household_id')
+    .select('transactions.date', 'transactions.amount', 'households.name as household')
+    .select(
+      db.raw(`case when to_account_id = ? then 'in' else 'out' end as direction`, [
+        filters.accountId!,
+      ])
+    )
+    .orderBy('transactions.date', 'desc')
+    .orderBy('transactions.id', 'desc')
+    .limit(end)
+
+  // "sort" is stable, so within a day the own ones stay first
+  const both = [
+    ...own.map(({ date }) => ({ date, other: null })),
+    ...others.map((other) => ({ date: other.date, other })),
+  ].sort((a, b) => b.date.localeCompare(a.date))
+  const isOwn = ({ other }: { other: OtherEntry | null }) => other === null
+
+  return {
+    otherEntries: both.slice(start, end).flatMap(({ other }) => other ?? []),
+    offset: both.slice(0, start).filter(isOwn).length,
+    limit: both.slice(start, end).filter(isOwn).length,
+  }
+}
+
+/** The newest entries that the member can see, in the order of the list */
+export function recentEntries(member: Member, limit: number): Promise<Transaction[]> {
+  return entriesQuery(member).limit(limit)
+}
+
+/** The entries that the member can see, with all that showing them needs, newest first */
+export function entriesQuery(member: Member) {
+  return onlyVisibleEntries(entriesWithDetails(member), member)
+}
+
+/**
+ * All entries of the household, for one who may see them for another reason: the
+ * loan they belong to. "loan" is null on an entry whose loan the member cannot see.
+ */
+export function entriesWithDetails(member: Member) {
   return Transaction.query()
-    .where('householdId', householdId)
+    .where('householdId', member.householdId)
     .preload('fromAccount', (account) => account.preload('user'))
     .preload('toAccount', (account) => account.preload('user'))
     .preload('category', (category) => category.preload('parent'))
     .preload('creator')
-    .preload('loan')
+    .preload('loan', (loan) => onlyVisibleLoans(loan, member))
     .preload('attachments', (attachments) => attachments.orderBy('id'))
     .orderBy('date', 'desc')
     .orderBy('id', 'desc')
+}
+
+/** Every entry of the household, on the first page */
+const NO_FILTERS: EntryFilters = {
+  month: null,
+  type: null,
+  accountId: null,
+  categoryId: null,
+  personId: null,
+  search: null,
+  page: 1,
 }
 
 function applyFilters(
@@ -127,12 +234,15 @@ function applyFilters(
   if (search) builder.whereILike('note', `%${search.replace(/[\\%_]/g, '\\$&')}%`)
 }
 
-/** An entry of the household, or a "row not found" error, which is shown as a 404 */
-export async function findEntryOrFail({ householdId }: HouseholdRef, id: number) {
+/**
+ * An entry of the household that the member can see, or a "row not found" error, which
+ * is shown as a 404
+ */
+export async function findEntryOrFail(member: Member, id: number) {
   // An id that does not fit the column would be a database error instead
   const safeId = Number.isInteger(id) && id > 0 && id <= MAX_ID ? id : 0
 
-  return Transaction.query().where({ id: safeId, householdId }).firstOrFail()
+  return onlyVisibleEntries(Transaction.query(), member).where('id', safeId).firstOrFail()
 }
 
 /** Everything the list can be filtered by, archived accounts and categories too */

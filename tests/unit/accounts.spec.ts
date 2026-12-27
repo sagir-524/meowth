@@ -22,7 +22,7 @@ import {
   createPerson,
   giveAccess,
 } from '#tests/helpers/ledger'
-import { inDefaultHousehold, memberFor } from '#tests/helpers/households'
+import { firstMember, memberFor } from '#tests/helpers/households'
 
 async function assertRefused(
   assert: Assert,
@@ -197,7 +197,7 @@ test.group('Account service', (group) => {
   })
 
   test('totals money and card debt apart, without archived accounts', async ({ assert }) => {
-    const { totals: before } = await accountOverview(await inDefaultHousehold())
+    const { totals: before } = await accountOverview(await firstMember())
     const bank = await account({ openingBalance: 10_000 })
     await account({ type: 'wallet', openingBalance: -1_000 })
     await account({ type: 'card', openingBalance: -4_000, ...card })
@@ -207,12 +207,15 @@ test.group('Account service', (group) => {
     await archiveAccount(gone.id, memberFor(person))
     await spend(bank.id, 2_000)
 
-    const { totals, accounts } = await accountOverview(await inDefaultHousehold())
+    const { totals, accounts } = await accountOverview(await firstMember())
 
     assert.equal(totals.money - before.money, 7_000)
     assert.equal(totals.cardsOwed - before.cardsOwed, 4_000)
     assert.isTrue(accounts.find((item) => item.account.id === bank.id)!.hasEntries)
-    assert.isFalse(accounts.find((item) => item.account.id === gone.id)!.hasEntries)
+    // Only its owner is told
+    const theirs = await accountOverview(memberFor(person))
+    assert.isNull(accounts.find((item) => item.account.id === gone.id)!.hasEntries)
+    assert.isFalse(theirs.accounts.find((item) => item.account.id === gone.id)!.hasEntries)
   })
 
   test('counting cash makes the balance match', async ({ assert }) => {

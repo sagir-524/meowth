@@ -144,6 +144,8 @@ const CASES: Record<string, Case | Case[]> = {
     {},
     { query: { account: id('bank'), category: id('food'), person: id('person') } },
     { query: { month: 'all', type: 'transfer', account: id('wallet') } },
+    // The only filter that also lists entries of other households
+    { query: { month: 'all', account: id('bank') } },
     { query: { q: 'note' } },
   ],
   'POST /transactions': [{ body: expense }, { body: income }, { body: transfer, upload: true }],

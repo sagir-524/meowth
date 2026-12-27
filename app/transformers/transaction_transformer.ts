@@ -47,6 +47,7 @@ export default class TransactionTransformer extends BaseTransformer<Transaction>
           }
         : null,
       createdBy: creator.displayName,
+      // Null on a loan entry too, when its loan is not theirs to see
       loan: loan
         ? {
             id: loan.id,

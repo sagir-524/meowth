@@ -12,6 +12,7 @@ import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
 import Money from '~/components/money.vue'
 import AccountSummary from '~/components/dashboard/account_summary.vue'
+import HiddenNote from '~/components/reports/hidden_note.vue'
 import SafeToSpend from '~/components/dashboard/safe_to_spend.vue'
 import UpcomingList from '~/components/scheduled/upcoming_list.vue'
 import type { UpcomingRow } from '~/lib/scheduled'
@@ -34,6 +35,7 @@ const props = defineProps<{
   comingMore: number
   today: string
   summary: { month: string; income: number; expense: number; net: number }
+  hasHiddenAccounts: boolean
   topCategories: { categoryId: number; name: string; archived: boolean; total: number }[]
   entries: Data.Transaction[]
 }>()
@@ -120,10 +122,12 @@ const textLink = 'h-11 md:h-9'
                 <dd class="ml-auto text-lg font-semibold"><Money :paisa="figure.paisa" /></dd>
               </div>
             </dl>
+            <HiddenNote v-if="hasHiddenAccounts" class="mt-2" />
           </CardContent>
           <CardContent class="border-t px-4 pt-4">
             <p v-if="nothingThisMonth" class="text-muted-foreground text-sm">
-              No income or spending entered this month yet.
+              No income or spending {{ hasHiddenAccounts ? 'that you can see' : 'entered' }} this
+              month yet.
             </p>
             <p v-else-if="topCategories.length === 0" class="text-muted-foreground text-sm">
               Nothing spent this month yet.

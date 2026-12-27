@@ -46,13 +46,14 @@ export default class AccountsController {
   async index(ctx: HttpContext) {
     const { inertia } = ctx
     const member = memberOf(ctx)
-    const { accounts, totals } = await accountOverview(member)
+    const { accounts, totals, hiddenAccounts } = await accountOverview(member)
     const people = await membersOf(member)
 
     return inertia.render('accounts/index', {
       accounts: AccountTransformer.transform(accounts),
       people: UserTransformer.transform(people),
       totals,
+      hiddenAccounts,
     })
   }
 

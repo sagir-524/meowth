@@ -1,11 +1,17 @@
 import type { AccountOverview } from '#services/accounts'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 
+/**
+ * An account as the member may see it. Without "See balance", every figure is null,
+ * and so are a card's days, unless they may change them. Nothing else is left out:
+ * members see whose accounts there are.
+ */
 export default class AccountTransformer extends BaseTransformer<
   AccountOverview['accounts'][number]
 > {
   toObject() {
-    const { account, balance, card, hasEntries } = this.resource
+    const { account, access, balance, card, hasEntries } = this.resource
+    const seesDays = access.view || access.manage
 
     return {
       id: account.id,
@@ -13,11 +19,12 @@ export default class AccountTransformer extends BaseTransformer<
       type: account.type,
       userId: account.userId,
       owner: account.user.displayName,
-      openingBalance: account.openingBalance,
-      creditLimit: account.creditLimit,
-      statementDay: account.statementDay,
-      dueDay: account.dueDay,
+      openingBalance: access.view ? account.openingBalance : null,
+      creditLimit: access.view ? account.creditLimit : null,
+      statementDay: seesDays ? account.statementDay : null,
+      dueDay: seesDays ? account.dueDay : null,
       archived: account.archivedAt !== null,
+      /** Null means that it is private */
       balance,
       card,
       hasEntries,

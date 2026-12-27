@@ -3,7 +3,12 @@ import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
 import Attachment from '#models/attachment'
-import { accessTo, accountInCharge } from '#services/account_access'
+import {
+  accessTo,
+  accountInCharge,
+  onlyVisibleEntries,
+  onlyVisibleLoans,
+} from '#services/account_access'
 import { detectType } from '#services/file_type'
 import {
   attachmentMessages,
@@ -14,14 +19,15 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import type Transaction from '#models/transaction'
-import type { HouseholdRef, Member } from '#services/households'
+import type { Member } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 
 /**
  * The only place that stores, reads and removes attached files. It knows
  * nothing about the kind of entry, so anything that writes a "transactions" row
- * can use it. It does know that an entry belongs to a household, and handles only
- * the files of the member's own.
+ * can use it. It does know that an entry belongs to a household and who can see it,
+ * and to a member the files of any other entry do not exist.
  *
  * A file is written before its row is committed and removed after its row is
  * gone, so a row never points at nothing.
@@ -132,7 +138,7 @@ export async function saveWithAttachments<T extends EntryRow>(
         throw new AttachmentError('This entry does not exist')
       }
       if (files.length || removeIds.length) await checkCanAttach(saved, member, client)
-      removed = await removeRows(saved, removeIds, client)
+      removed = await removeRows(saved, removeIds, member, client)
 
       if (files.length) {
         const [{ count }] = await client
@@ -179,12 +185,14 @@ async function checkCanAttach(entry: EntryRow, member: Member, client: Transacti
 
 /**
  * Deletes the rows of an entry's own attachments, and says which files they
- * had. One that is already gone is passed over, and so is one of another
- * household, which must look the same.
+ * had. One that is already gone is passed over, and so is one that the member cannot
+ * see, which must look the same. The entry itself can be hidden from them by now, if
+ * they have just moved it to an account that they cannot view.
  */
 async function removeRows(
-  { id: entryId, householdId }: { id: number } & HouseholdRef,
+  { id: entryId }: { id: number },
   ids: number[],
+  member: Member,
   client: TransactionClientContract
 ) {
   const safeIds = ids.filter((id) => Number.isInteger(id) && id > 0 && id <= MAX_ID)
@@ -192,7 +200,9 @@ async function removeRows(
 
   const rows = await Attachment.query({ client })
     .whereIn('id', safeIds)
-    .whereHas('transaction', (entry) => entry.where('householdId', householdId))
+    .where((either) =>
+      either.where('transactionId', entryId).orWhere((other) => onlyVisibleFiles(other, member))
+    )
   if (rows.some((row) => row.transactionId !== entryId)) {
     throw new AttachmentError('That file is not attached to this entry')
   }
@@ -222,16 +232,27 @@ export async function removeFiles(storagePaths: string[]) {
 }
 
 /**
- * An attachment with its content, or null if the household has no such
- * attachment or its file is missing
+ * Keeps the files of entries that the member can see. A loan that they can see comes
+ * with all its entries, so with the files of those too.
  */
-export async function openAttachment({ householdId }: HouseholdRef, id: number) {
+function onlyVisibleFiles(query: ModelQueryBuilderContract<typeof Attachment>, member: Member) {
+  return query.where((either) =>
+    either
+      .whereHas('transaction', (entry) => onlyVisibleEntries(entry, member))
+      .orWhereHas('transaction', (entry) =>
+        entry.whereHas('loan', (loan) => onlyVisibleLoans(loan, member))
+      )
+  )
+}
+
+/**
+ * An attachment with its content, or null if the household has no such attachment
+ * that the member can see, or its file is missing
+ */
+export async function openAttachment(member: Member, id: number) {
   if (!Number.isInteger(id) || id <= 0 || id > MAX_ID) return null
 
-  const attachment = await Attachment.query()
-    .where('id', id)
-    .whereHas('transaction', (entry) => entry.where('householdId', householdId))
-    .first()
+  const attachment = await onlyVisibleFiles(Attachment.query().where('id', id), member).first()
   if (!attachment) return null
 
   try {

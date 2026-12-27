@@ -12,14 +12,14 @@ import { browser, inertiaPage } from '#tests/helpers/browser'
 import { createAccount, createPerson, giveAccess } from '#tests/helpers/ledger'
 import { fakes } from '#tests/helpers/files'
 import { readdir, rm } from 'node:fs/promises'
-import { inDefaultHousehold, memberFor } from '#tests/helpers/households'
-import type { HouseholdRef } from '#services/households'
+import { firstMember, memberFor } from '#tests/helpers/households'
+import type { Member } from '#services/households'
 
-/** The household that "createCategory" and "createPerson" use. Set before each test. */
-let ours: HouseholdRef
+/** The first person, in the household that "createCategory" and "createPerson" use. Set before each test. */
+let ours: Member
 
 async function inOurHousehold() {
-  ours = await inDefaultHousehold()
+  ours = await firstMember()
 }
 
 /** The pages use the real date, so entries are dated today */

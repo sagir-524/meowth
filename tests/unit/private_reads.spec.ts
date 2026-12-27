@@ -1,0 +1,659 @@
+import type Account from '#models/account'
+import type User from '#models/user'
+import Attachment from '#models/attachment'
+import Loan from '#models/loan'
+import NotificationRecipient from '#models/notification_recipient'
+import PushDelivery from '#models/push_delivery'
+import Transaction from '#models/transaction'
+import { test } from '@japa/runner'
+import { DateTime } from 'luxon'
+import db from '@adonisjs/lucid/services/db'
+import testUtils from '@adonisjs/core/services/test_utils'
+import {
+  canSeeEntry,
+  canSeeLoan,
+  hasHiddenAccounts,
+  onlyVisibleEntries,
+  onlyVisibleLoans,
+  type Rights,
+} from '#services/account_access'
+import { saveWithAttachments } from '#services/attachments'
+import { accountOverview } from '#services/accounts'
+import { budgetOverview, setMonthLimit } from '#services/budgets'
+import { cardBills } from '#services/card_bills'
+import { categoryOverview, deleteCategory } from '#services/categories'
+import type { Member } from '#services/households'
+import { createEntry, updateEntry, type EntryInput } from '#services/ledger'
+import { addRepayment, createLoan, findLoan, listLoans, loanTotals } from '#services/loans'
+import { listNotifications, unreadCount } from '#services/notifications'
+import { pushesSettled, startPushes } from '#services/push_delivery'
+import { runReminders } from '#services/reminders'
+import {
+  categoryTotals,
+  compareMonths,
+  compareTotals,
+  monthSeries,
+  monthTotals,
+} from '#services/reports'
+import { safeToSpend } from '#services/safe_to_spend'
+import {
+  entriesQuery,
+  findEntryOrFail,
+  listEntries,
+  PER_PAGE,
+  recentEntries,
+} from '#services/transactions'
+import { upcoming } from '#services/upcoming'
+import { readFilters } from '#validators/transaction'
+import { createOtherHousehold, createPerson, enter, memberFor } from '#tests/helpers/households'
+import { cardFields, createAccount, createCategory, giveAccess } from '#tests/helpers/ledger'
+import { fakePushService } from '#tests/helpers/push'
+import { NOW } from '#tests/helpers/scheduled'
+
+/**
+ * What the services give a member who cannot see the balance of an account. That no
+ * page sends more than this is in "tests/functional/privacy.spec.ts".
+ */
+
+const MONTH = '2026-03'
+const DAY = `${MONTH}-10`
+const all = readFilters({ month: 'all' })
+const NOTHING: Rights = { view: false, spend: false, manage: false }
+
+const entry = (
+  type: EntryInput['type'],
+  amount: number,
+  ids: { from?: Account; to?: Account; category?: { id: number } },
+  date = DAY
+) =>
+  ({
+    ...{ type, amount, date, note: null },
+    ...{ fromAccountId: ids.from?.id, toAccountId: ids.to?.id, categoryId: ids.category?.id },
+  }) as EntryInput
+
+const lending = (account: Account | null, amount = 1_000) => ({
+  ...{ person: 'Rahim', direction: 'lent' as const, amount, date: DAY, dueOn: null, note: null },
+  ...{ accountId: account?.id ?? null, predatesApp: account === null },
+})
+const repaying = (account: Account, amount: number) => ({
+  ...{ amount, date: DAY, accountId: account.id, note: null },
+})
+
+/**
+ * Two people in "Home" and in "Other", with "Home" open. In paisa, this March:
+ *
+ * The owner's bank earned 50,000, paid 7,000 for food and gave 3,000 to their purse.
+ * The guest's account earned 20,000 and paid 4,000 for food. The guest also recorded
+ * 600 of income on the owner's bank. So all earned 70,600, and all spent 11,000.
+ *
+ * In February the bank earned 30,000 and paid 2,000.
+ */
+async function home() {
+  const owner = await createPerson({ fullName: 'Owner' })
+  const guest = await createPerson({ fullName: 'Guest' })
+  const [asOwner, asGuest] = [memberFor(owner), memberFor(guest)]
+  const bank = await createAccount({ name: 'Bank', userId: owner.id, openingBalance: 100_000 })
+  const purse = await createAccount({ name: 'Purse', type: 'cash', userId: owner.id })
+  const own = await createAccount({ name: 'Own', userId: guest.id, openingBalance: 9_000 })
+  const food = await createCategory({ name: 'Food' })
+  const salary = await createCategory({ name: 'Salary', kind: 'income' })
+  const bonus = await createCategory({ name: 'Bonus', kind: 'income', parentId: salary.id })
+
+  await createEntry(entry('income', 30_000, { to: bank, category: salary }, '2026-02-10'), asOwner)
+  await createEntry(entry('expense', 2_000, { from: bank, category: food }, '2026-02-10'), asOwner)
+  const income = await createEntry(entry('income', 50_000, { to: bank, category: bonus }), asOwner)
+  await createEntry(entry('expense', 7_000, { from: bank, category: food }), asOwner)
+  await createEntry(entry('transfer', 3_000, { from: bank, to: purse }), asOwner)
+  await createEntry(entry('income', 20_000, { to: own, category: salary }), asGuest)
+  await createEntry(entry('expense', 4_000, { from: own, category: food }), asGuest)
+  await giveAccess(bank, guest, { spend: true })
+  await createEntry(entry('income', 600, { to: bank, category: salary }), asGuest)
+  await giveAccess(bank, guest, {})
+
+  const { household: other } = await createOtherHousehold()
+  await enter(owner, other)
+  await enter(guest, other)
+
+  return {
+    ...{ owner, guest, asOwner, asGuest, bank, purse, own, food, salary, bonus, income },
+    other: {
+      household: other,
+      asOwner: memberFor(owner),
+      asGuest: memberFor(guest),
+      food: await createCategory({ householdId: other.id }),
+    },
+  }
+}
+
+const failing = async (read: () => Promise<unknown>) =>
+  read().then(
+    () => 'nothing',
+    (error: Error) => error.message
+  )
+
+test.group('Visible entries and loans', (group) => {
+  // These make many entries, and each is written like the app does
+  group.each.timeout(20_000)
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  test('are the same in a list and one by one, whatever the rights', async ({ assert }) => {
+    const { asOwner, asGuest, bank, purse, own, other } = await home()
+    await giveAccess(own, asOwner, { spend: true })
+    const lent = await createLoan(lending(bank), asOwner)
+    await addRepayment(lent.loan.id, repaying(purse, 100), asOwner)
+    // Lent from a private account, and paid back to one of the guest
+    const mixed = await createLoan(lending(purse), asOwner)
+    await addRepayment(mixed.loan.id, repaying(own, 100), asOwner)
+    const old = await createLoan(lending(null), asOwner)
+    await addRepayment(old.loan.id, repaying(own, 100), asOwner)
+    await createLoan(lending(own), asGuest)
+    await createLoan(lending(null), asGuest)
+    await createLoan(lending(bank), other.asOwner)
+    await createEntry(entry('expense', 1, { from: bank, category: other.food }), other.asOwner)
+
+    const compare = async (member: Member) => {
+      const entries: { id: number }[] = await onlyVisibleEntries(
+        db.from('transactions'),
+        member
+      ).select('id')
+      const loans = await onlyVisibleLoans(Loan.query(), member)
+      const [seenEntries, seenLoans] = [entries, loans].map((rows) => rows.map(({ id }) => id))
+      const { householdId } = member
+      const every = { householdId }
+      const wanted: number[][] = [[], []]
+      for (const row of await Transaction.query().where(every)) {
+        if (await canSeeEntry(member, row)) wanted[0].push(row.id)
+        const found = await failing(() => findEntryOrFail(member, row.id))
+        assert.equal(found === 'nothing', wanted[0].includes(row.id))
+      }
+      for (const row of await Loan.query().where(every)) {
+        if (await canSeeLoan(member, row)) wanted[1].push(row.id)
+        assert.equal((await findLoan(member, row.id)) !== null, wanted[1].includes(row.id))
+      }
+      assert.sameMembers(seenEntries, wanted[0])
+      assert.sameMembers(seenLoans, wanted[1])
+      return [seenEntries.length, seenLoans.length]
+    }
+
+    // Of the 8 entries in March and February and the 6 of loans, the owner misses an
+    // income and a loan of the guest. The guest misses 2 incomes, the transfer, the first
+    // loan and the opening entry of the second. Loans from before the app: only one's own
+    assert.deepEqual(await compare(asOwner), [12, 3])
+    assert.deepEqual(await compare(asGuest), [8, 3])
+    for (const [rights, counts] of [
+      [{ spend: true, manage: true }, [8, 3]],
+      // All on the bank: the incomes, the transfer and one opening entry
+      [{ view: true }, [12, 4]],
+    ] as const) {
+      await giveAccess(bank, asGuest, rights)
+      assert.deepEqual(await compare(asGuest), [...counts])
+    }
+    // A right in one household says nothing about the other
+    assert.deepEqual(await compare(other.asGuest), [1, 0])
+    await giveAccess(bank, asGuest, NOTHING)
+    await giveAccess(bank, other.asGuest, { view: true })
+    assert.deepEqual(await compare(asGuest), [8, 3])
+    assert.deepEqual(await compare(other.asGuest), [2, 1])
+  })
+
+  test('a loan someone sees comes with all its entries and only such loans are totalled', async ({
+    assert,
+  }) => {
+    const { asOwner, asGuest, bank, purse, own } = await home()
+    await giveAccess(own, asOwner, { spend: true })
+    const { loan } = await createLoan(lending(purse, 5_000), asOwner)
+    await addRepayment(loan.id, repaying(bank, 1_000), asOwner)
+    await createLoan(lending(bank, 800), asOwner)
+    await createLoan(lending(null, 70), asOwner)
+
+    assert.deepEqual(await listLoans(asGuest), [])
+    assert.deepEqual(await loanTotals(asGuest), { owedToUs: 0, owedByUs: 0 })
+    assert.deepEqual(await loanTotals(asOwner), { owedToUs: 4_870, owedByUs: 0 })
+
+    // One repayment on an account of the guest shows them that loan
+    await addRepayment(loan.id, repaying(own, 500), asOwner)
+    const [only, ...others] = await listLoans(asGuest)
+    assert.lengthOf(others, 0)
+    assert.include(only, { repaid: 1_500, outstanding: 3_500 })
+    assert.deepEqual(await loanTotals(asGuest), { owedToUs: 3_500, owedByUs: 0 })
+    const found = (await findLoan(asGuest, loan.id))!
+    assert.sameMembers(
+      found.entries.map(({ amount }) => amount),
+      [5_000, 1_000, 500]
+    )
+    // The list of entries still has only the one on their own account
+    const listed = await entriesQuery(asGuest).where('type', 'loan')
+    assert.deepEqual(
+      listed.map((row) => [row.amount, row.loan?.id]),
+      [[500, loan.id]]
+    )
+  })
+
+  test('an entry without a loan to show has none loaded', async ({ assert }) => {
+    const { asOwner, asGuest, own } = await home()
+    await giveAccess(own, asOwner, { spend: true })
+    const { loan } = await createLoan(lending(null), asOwner)
+    await addRepayment(loan.id, repaying(own, 500), asOwner)
+
+    const [seen] = await entriesQuery(asGuest).where('type', 'loan')
+    assert.isNull(seen.loan ?? null)
+    const [theirs] = await entriesQuery(asOwner).where('type', 'loan')
+    assert.equal(theirs.loan.id, loan.id)
+  })
+})
+
+test.group('Reports with private accounts', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  test('count all spending, the income one sees, and net on viewable accounts', async ({
+    assert,
+  }) => {
+    const { asOwner, asGuest, bank, purse, salary, food } = await home()
+    await setMonthLimit(asOwner, food.id, MONTH, 10_000)
+    const before = '2026-02'
+
+    // Net is 20,000 - 4,000 on their own account, without the 600 on the bank
+    const march = { month: MONTH, income: 20_600, expense: 11_000, net: 16_000 }
+    const february = { month: before, income: 0, expense: 2_000, net: 0 }
+    assert.deepEqual(await monthTotals(asGuest, MONTH), march)
+    assert.deepEqual(await monthSeries(asGuest, MONTH, 2), [february, march])
+    assert.deepEqual(compareTotals(march, february).net, {
+      current: 16_000,
+      previous: 0,
+      change: 16_000,
+    })
+
+    // The owner misses the account of the guest: 50,600 - 7,000
+    const forOwner = { month: MONTH, income: 50_600, expense: 11_000, net: 43_600 }
+    assert.deepEqual(await monthTotals(asOwner, MONTH), forOwner)
+
+    const earned = async (member: Member) => {
+      const { total, categories } = await categoryTotals(member, MONTH, 'income')
+      return [total, categories.map((row) => [row.categoryId, row.total, row.direct])]
+    }
+    assert.deepEqual(await earned(asGuest), [20_600, [[salary.id, 20_600, 20_600]]])
+    assert.deepEqual(await earned(asOwner), [50_600, [[salary.id, 50_600, 600]]])
+    const comparison = await compareMonths(asGuest, MONTH, 'income')
+    assert.include(comparison, { current: 20_600, previous: 0 })
+    assert.deepEqual(comparison.categories[0].subcategories, [])
+
+    // Each figure is that of the list it links to
+    for (const member of [asGuest, asOwner]) {
+      for (const [category, kind] of [
+        [salary, 'income'],
+        [food, 'expense'],
+      ] as const) {
+        const filters = { ...all, month: MONTH, categoryId: category.id }
+        const { totals } = await listEntries(member, filters)
+        const { total } = await categoryTotals(member, MONTH, kind)
+        assert.equal(totals[kind], total)
+      }
+    }
+
+    // Spending and limits are the same for everyone
+    for (const member of [asGuest, asOwner]) {
+      const { total } = await categoryTotals(member, MONTH, 'expense')
+      assert.equal(total, 11_000)
+      const budget = await budgetOverview(member, MONTH)
+      assert.include(budget.totals, { limit: 10_000, spent: 11_000, expense: 11_000 })
+    }
+    // Personal: 20,000 - 4,000, and 50,600 - 7,000
+    for (const [member, net] of [
+      [asGuest, 16_000],
+      [asOwner, 43_600],
+    ] as const) {
+      const { savings } = await budgetOverview(member, MONTH)
+      assert.equal(savings.net, net)
+    }
+
+    assert.isTrue(await hasHiddenAccounts(asGuest))
+    await giveAccess(bank, asGuest, { spend: true, manage: true })
+    assert.deepEqual(await monthTotals(asGuest, MONTH), march)
+    await giveAccess(bank, asGuest, { view: true })
+    // 70,600 - 11,000, as the purse has neither
+    const whole = { month: MONTH, income: 70_600, expense: 11_000, net: 59_600 }
+    assert.deepEqual(await monthTotals(asGuest, MONTH), whole)
+    assert.deepEqual(await earned(asGuest), [70_600, [[salary.id, 70_600, 20_600]]])
+    assert.isTrue(await hasHiddenAccounts(asGuest))
+    await giveAccess(purse, asGuest, { view: true })
+    assert.isFalse(await hasHiddenAccounts(asGuest))
+  })
+
+  test('account totals cover viewable accounts, and Safe to spend stays the same', async ({
+    assert,
+  }) => {
+    const { asOwner, asGuest, bank, owner } = await home()
+    const card = await createAccount({
+      ...cardFields,
+      name: 'Card',
+      userId: owner.id,
+      openingBalance: -5_000,
+    })
+    const before = await safeToSpend(asGuest, { now: NOW })
+    const read = async (member: Member) => {
+      const { accounts, totals, hiddenAccounts } = await accountOverview(member)
+      return {
+        hiddenAccounts,
+        totals,
+        balances: accounts.map((row) => [row.account.name, row.balance, row.card?.owed ?? null]),
+        used: accounts.map(({ hasEntries }) => hasEntries),
+      }
+    }
+
+    // 9,000 + 20,000 - 4,000
+    assert.deepEqual(await read(asGuest), {
+      hiddenAccounts: 3,
+      totals: { money: 25_000, cardsOwed: 0 },
+      balances: [
+        ['Bank', null, null],
+        ['Card', null, null],
+        ['Own', 25_000, null],
+        ['Purse', null, null],
+      ],
+      used: [null, null, true, null],
+    })
+    await giveAccess(card, asGuest, { view: true })
+    await giveAccess(bank, asGuest, { spend: true, manage: true })
+    const seen = await read(asGuest)
+    assert.deepEqual(seen.totals, { money: 25_000, cardsOwed: 5_000 })
+    assert.equal(seen.hiddenAccounts, 2)
+    assert.deepEqual(seen.used, [null, null, true, null])
+    assert.deepEqual(await safeToSpend(asGuest, { now: NOW }), before)
+    // 100,000 + 80,600 - 9,000 - 3,000 in the bank, and 3,000 in the purse
+    const forOwner = await read(asOwner)
+    assert.deepEqual(forOwner.totals, { money: 171_600, cardsOwed: 5_000 })
+  })
+
+  test('a category says that it is used only for entries one can see', async ({ assert }) => {
+    const { asOwner, asGuest, bonus, food } = await home()
+    const used = async (member: Member) => {
+      const rows = await categoryOverview(member)
+      return [bonus, food].map(({ id }) => rows.find((row) => row.category.id === id)!.hasEntries)
+    }
+
+    assert.deepEqual(await used(asOwner), [true, true])
+    assert.deepEqual(await used(asGuest), [false, true])
+    assert.match(await failing(() => deleteCategory(asGuest, bonus.id)), /only be archived/)
+  })
+})
+
+test.group('The list of entries with private accounts', (group) => {
+  // These make many entries, and each is written like the app does
+  group.each.timeout(20_000)
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  test('counts, totals and sorts only what one can see', async ({ assert }) => {
+    const { asOwner, asGuest, bank, purse } = await home()
+    const read = async (member: Member, filters = {}) => {
+      const list = await listEntries(member, { ...all, ...filters })
+      return [
+        list.entries.map(({ amount }) => amount),
+        list.pagination.total,
+        list.totals,
+        list.hasAnyEntry,
+      ]
+    }
+
+    // The newest first
+    assert.deepEqual(await read(asGuest), [
+      [600, 4_000, 20_000, 7_000, 2_000],
+      5,
+      { income: 20_600, expense: 13_000 },
+      true,
+    ])
+    assert.deepEqual(await read(asGuest, { accountId: bank.id }), [
+      [600, 7_000, 2_000],
+      3,
+      { income: 600, expense: 9_000 },
+      true,
+    ])
+    assert.deepEqual(await read(asGuest, { accountId: purse.id }), [
+      [],
+      0,
+      { income: 0, expense: 0 },
+      true,
+    ])
+    const recent = await recentEntries(asGuest, 3)
+    assert.deepEqual(
+      recent.map(({ amount }) => amount),
+      [600, 4_000, 20_000]
+    )
+    // The transfer is on their purse too, and the income of the guest is not theirs
+    assert.deepEqual(await read(asOwner), [
+      [600, 4_000, 3_000, 7_000, 50_000, 2_000, 30_000],
+      7,
+      { income: 80_600, expense: 13_000 },
+      true,
+    ])
+  })
+
+  test('has no entry when all of them are hidden', async ({ assert }) => {
+    const { asOwner, asGuest } = await home()
+    await db.from('transactions').whereIn('type', ['expense', 'income']).delete()
+
+    assert.include(await listEntries(asGuest, all), { hasAnyEntry: false })
+    assert.include(await listEntries(asOwner, all), { hasAnyEntry: true })
+  })
+
+  test('shows what other households did with a viewable account, and nothing more', async ({
+    assert,
+  }) => {
+    const { owner, guest, asOwner, asGuest, bank, own, other } = await home()
+    const inOther = { ...other.asOwner }
+    await createEntry(entry('expense', 111, { from: bank, category: other.food }), inOther)
+    const { household: third } = await createOtherHousehold('Third')
+    await enter(owner, third)
+    await createLoan({ ...lending(bank, 222), note: 'Hush', date: '2026-02-20' }, memberFor(owner))
+    await giveAccess(own, inOther, { spend: true })
+    await createEntry(entry('transfer', 333, { from: own, to: bank }), inOther)
+    const read = async (member: Member, filters = {}) => {
+      const list = await listEntries(member, { ...all, accountId: bank.id, ...filters })
+      return list.otherEntries
+    }
+    const rows = [
+      { date: DAY, amount: 333, household: 'Other', direction: 'in' },
+      { date: DAY, amount: 111, household: 'Other', direction: 'out' },
+      { date: '2026-02-20', amount: 222, household: 'Third', direction: 'out' },
+    ]
+
+    assert.deepEqual(await read(asOwner), rows)
+    // Without the right here, also with one there or any other
+    await giveAccess(bank, other.asGuest, { view: true })
+    await giveAccess(bank, asGuest, { spend: true, manage: true })
+    assert.deepEqual(await read(asGuest), [])
+    const without = await listEntries(asGuest, { ...all, accountId: bank.id })
+    assert.equal(without.pagination.total, 3)
+
+    await giveAccess(bank, asGuest, { view: true })
+    // They are in "Other", but not in "Third"
+    assert.deepEqual(await read(asGuest), [rows[0], rows[1], { ...rows[2], household: null }])
+    assert.deepEqual(await read(asGuest, { month: '2026-02' }), [{ ...rows[2], household: null }])
+    assert.deepEqual(await read(asGuest, { month: '2026-01' }), [])
+    for (const filters of [
+      { type: 'expense' },
+      { type: 'transfer' },
+      { categoryId: other.food.id },
+      { personId: owner.id },
+      { personId: guest.id },
+      { search: 'Hush' },
+      { accountId: null },
+    ]) {
+      assert.deepEqual(await read(asGuest, filters), [], JSON.stringify(filters))
+    }
+
+    // In the count, but not in the totals
+    const list = await listEntries(asGuest, { ...all, accountId: bank.id })
+    assert.equal(list.pagination.total, list.entries.length + 3)
+    assert.deepEqual(list.totals, { income: 80_600, expense: 9_000 })
+  })
+
+  test('pages have each row once, in the order of the days', async ({ assert }) => {
+    const { asOwner, bank, food, other } = await home()
+    // Two of each on every day: 40 more here, and 40 there
+    for (let day = 1; day <= 20; day++) {
+      const date = `2026-04-${String(day).padStart(2, '0')}`
+      for (const amount of [day * 10, day * 10 + 1]) {
+        await createEntry(entry('expense', amount, { from: bank, category: food }, date), asOwner)
+        await createEntry(
+          entry('expense', amount, { from: bank, category: other.food }, date),
+          other.asOwner
+        )
+      }
+    }
+
+    const filters = { ...all, accountId: bank.id, month: '2026-04' }
+    const seen: string[] = []
+    for (const page of [1, 2, 3]) {
+      const list = await listEntries(asOwner, { ...filters, page })
+      assert.deepEqual(list.pagination, { page, lastPage: 3, total: 80 })
+      const rows = [
+        ...list.entries.map(({ date, amount }) => `${date} own ${amount}`),
+        ...list.otherEntries.map(({ date, amount }) => `${date} them ${amount}`),
+      ]
+      assert.lengthOf(rows, page === 3 ? 20 : PER_PAGE)
+      seen.push(
+        ...rows.sort((a, b) => b.slice(0, 10).localeCompare(a.slice(0, 10)) || order(a) - order(b))
+      )
+    }
+    const wanted = Array.from({ length: 20 }, (_, index) => 20 - index).flatMap((day) => {
+      const date = `2026-04-${String(day).padStart(2, '0')}`
+      return ['own', 'them'].flatMap((who) =>
+        [day * 10 + 1, day * 10].map((amount) => `${date} ${who} ${amount}`)
+      )
+    })
+    assert.deepEqual(seen, wanted)
+
+    // Past the end is the last page, and one with only theirs works too
+    const last = await listEntries(asOwner, { ...filters, page: 9 })
+    assert.equal(last.pagination.page, 3)
+
+    function order(row: string) {
+      return row.includes('own') ? 0 : 1
+    }
+  })
+})
+
+test.group('Files of hidden entries', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  test('are passed over like missing ones when removed from another entry', async ({ assert }) => {
+    const { owner, asOwner, asGuest, bank, own, food, income } = await home()
+    const spent = await createEntry(entry('expense', 5, { from: bank, category: food }), asOwner)
+    const mine = await createEntry(entry('expense', 6, { from: own, category: food }), asGuest)
+    const fileOf = ({ id }: { id: number }) =>
+      Attachment.create({
+        ...{ transactionId: id, originalName: 'a.pdf', mimeType: 'application/pdf', size: 1 },
+        ...{ storagePath: `hidden-${id}`, uploadedBy: owner.id },
+      })
+    const [hidden, visible] = [await fileOf(income), await fileOf(spent)]
+    const remove = (id: number) =>
+      failing(() =>
+        saveWithAttachments(
+          (client) =>
+            updateEntry(mine.id, entry('expense', 6, { from: own, category: food }), asGuest, {
+              client,
+            }),
+          { add: [], removeIds: [id] },
+          asGuest
+        )
+      )
+
+    assert.equal(await remove(hidden.id + 1_000), 'nothing')
+    assert.equal(await remove(hidden.id), 'nothing')
+    assert.match(await remove(visible.id), /not attached to this entry/)
+    assert.lengthOf(await Attachment.all(), 2)
+  })
+})
+
+test.group('Bills of private cards', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  /** 5,000 owed by the 5th, due on the 20th, which is in 5 days from "NOW" */
+  const visa = (owner: User) =>
+    createAccount({
+      ...{ ...cardFields, name: 'Visa', userId: owner.id, openingBalance: -5_000 },
+      ...{ statementDay: 5, dueDay: 15 },
+      createdAt: DateTime.fromISO('2026-01-01T00:00:00Z'),
+    })
+
+  test('are shown to those who see the balance of the card', async ({ assert }) => {
+    const { owner, asOwner, asGuest, other } = await home()
+    const card = await visa(owner)
+    const period = { from: '2026-03-15', to: '2026-03-15' }
+    const bills = async (member: Member) => {
+      const due = await cardBills(member, period)
+      const coming = await upcoming(member, { days: 7, now: NOW })
+      return [due.length, coming.length]
+    }
+
+    assert.deepEqual(await bills(asOwner), [1, 1])
+    await giveAccess(card, asGuest, { spend: true, manage: true })
+    await giveAccess(card, other.asGuest, { view: true })
+    assert.deepEqual(await bills(asGuest), [0, 0])
+    assert.deepEqual(await bills(other.asGuest), [1, 1])
+    await giveAccess(card, asGuest, { view: true })
+    assert.deepEqual(await bills(asGuest), [1, 1])
+  })
+
+  test('are reminded of once, in whichever household one sees the card', async ({ assert }) => {
+    const { owner, guest, asGuest, other } = await home()
+    const card = await visa(owner)
+    const third = await createPerson()
+    await giveAccess(card, third, { spend: true, manage: true })
+    const recipients = async () => {
+      await db.from('notifications').delete()
+      await db.from('reminder_days').delete()
+      await runReminders(NOW)
+      const rows = await NotificationRecipient.query().orderBy('userId')
+      return rows.map(({ userId }) => userId)
+    }
+
+    assert.deepEqual(await recipients(), [owner.id])
+    await giveAccess(card, other.asGuest, { view: true })
+    assert.deepEqual(await recipients(), [owner.id, guest.id])
+    // In both, still one
+    await giveAccess(card, asGuest, { view: true })
+    assert.deepEqual(await recipients(), [owner.id, guest.id])
+    await giveAccess(card, other.asGuest, {})
+    assert.deepEqual(await recipients(), [owner.id, guest.id])
+    await giveAccess(card, asGuest, {})
+    assert.deepEqual(await recipients(), [owner.id])
+  })
+
+  test('are gone from the notifications once the card is private again', async ({
+    assert,
+    cleanup,
+  }) => {
+    const { owner, guest, asGuest } = await home()
+    const push = await fakePushService(cleanup)
+    const card = await visa(owner)
+    await giveAccess(card, asGuest, { view: true })
+    const device = push.device()
+    device.answer(500)
+    await device.saveFor(guest)
+    // Real time, or what is to be sent would be too old
+    const day = DateTime.now().setZone('Asia/Dhaka')
+    await card.merge({ dueDay: day.day, statementDay: 1 }).save()
+    await runReminders(new Date(`${day.toISODate()}T03:00:00Z`))
+    await pushesSettled()
+
+    const read = async (user: User) => {
+      const { items, pagination } = await listNotifications(user)
+      return [items.length, pagination.total, await unreadCount(user)]
+    }
+    assert.deepEqual(await read(guest), [1, 1, 1])
+    assert.deepEqual(await read(owner), [1, 1, 1])
+    // It failed, and is to be tried again
+    assert.lengthOf(device.requests(), 1)
+    assert.lengthOf(await PushDelivery.all(), 1)
+
+    await giveAccess(card, asGuest, { spend: true })
+    assert.deepEqual(await read(guest), [0, 0, 0])
+    assert.deepEqual(await read(owner), [1, 1, 1])
+    await PushDelivery.query().update({ nextAttemptAt: DateTime.now().minus({ minutes: 1 }) })
+    await startPushes()
+    await pushesSettled()
+    assert.lengthOf(device.requests(), 1)
+    assert.lengthOf(await PushDelivery.all(), 0)
+  })
+})

@@ -1,3 +1,4 @@
+import { hasHiddenAccounts } from '#services/account_access'
 import { currentMonth } from '#services/dates'
 import { compareMonths, compareTotals, monthSeries } from '#services/reports'
 import { readReportFilters } from '#validators/report'
@@ -23,6 +24,7 @@ export default class ReportsController {
       series,
       totals: compareTotals(current, previous),
       comparison,
+      hasHiddenAccounts: await hasHiddenAccounts(member),
     })
   }
 }

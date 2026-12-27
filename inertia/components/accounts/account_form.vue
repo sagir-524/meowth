@@ -27,14 +27,16 @@ defineEmits<{ saved: []; archive: []; remove: [] }>()
 const allErrors = (errors: object) => errors as Partial<Record<string, string>>
 
 const account = props.account
+/** Without it, the figures are missing, and the server leaves them as they are */
+const seesBalance = !account || account.balance !== null
 
 const type = ref<AccountType>(account?.type ?? 'bank')
 const openingBalance = ref(formatTaka(account?.openingBalance ?? 0))
 /** A card paid beyond its debt before the first entry */
 const openingSide = ref<'owed' | 'overpaid'>(
-  account?.type === 'card' && account.openingBalance > 0 ? 'overpaid' : 'owed'
+  account?.type === 'card' && (account.openingBalance ?? 0) > 0 ? 'overpaid' : 'owed'
 )
-const openingAmount = ref(account ? formatTaka(Math.abs(account.openingBalance)) : '')
+const openingAmount = ref(account ? formatTaka(Math.abs(account.openingBalance ?? 0)) : '')
 const creditLimit = ref(
   typeof account?.creditLimit === 'number' ? formatTaka(account.creditLimit) : ''
 )
@@ -101,6 +103,7 @@ const item = 'min-h-11 md:min-h-8'
 
     <template v-if="type === 'card'">
       <FormField
+        v-if="seesBalance"
         id="openingSide"
         v-slot="{ attrs }"
         label="Starting balance"
@@ -116,6 +119,7 @@ const item = 'min-h-11 md:min-h-8'
         </Select>
       </FormField>
       <FormField
+        v-if="seesBalance"
         id="amountOwed"
         v-slot="{ attrs }"
         :label="openingSide === 'overpaid' ? 'Amount overpaid' : 'Amount already owed'"
@@ -125,6 +129,7 @@ const item = 'min-h-11 md:min-h-8'
         <MoneyInput v-bind="attrs" v-model="openingAmount" name="amountOwed" />
       </FormField>
       <FormField
+        v-if="seesBalance"
         id="creditLimit"
         v-slot="{ attrs }"
         label="Credit limit"
@@ -162,7 +167,7 @@ const item = 'min-h-11 md:min-h-8'
     </template>
 
     <FormField
-      v-else
+      v-else-if="seesBalance"
       id="openingBalance"
       v-slot="{ attrs }"
       label="Opening balance"
@@ -181,7 +186,7 @@ const item = 'min-h-11 md:min-h-8'
         Archive account
       </Button>
       <Button
-        v-if="!account.hasEntries"
+        v-if="account.hasEntries === false"
         type="button"
         variant="ghost"
         class="text-destructive hover:text-destructive h-11 md:h-9"
@@ -189,7 +194,7 @@ const item = 'min-h-11 md:min-h-8'
       >
         Delete account
       </Button>
-      <p v-else class="text-muted-foreground text-sm">
+      <p v-else-if="account.hasEntries" class="text-muted-foreground text-sm">
         It has entries, so it can be archived but not deleted.
       </p>
     </div>

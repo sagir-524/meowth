@@ -12,12 +12,14 @@ const props = defineProps<{ account: Data.Account }>()
 defineEmits<{ saved: [] }>()
 
 const counted = ref('')
+/** Never null here: only people who see the balance can count */
+const expected = props.account.balance ?? 0
 
 /** What saving would record, or nothing while the text is not an amount */
 const preview = computed(() => {
   let difference: number
   try {
-    difference = parseTaka(counted.value) - props.account.balance
+    difference = parseTaka(counted.value) - expected
   } catch (error) {
     if (error instanceof InvalidAmountError) return ''
     throw error
@@ -41,7 +43,7 @@ const preview = computed(() => {
   >
     <dl class="bg-muted flex justify-between gap-3 rounded-md px-3 py-2 text-sm">
       <dt>Expected balance</dt>
-      <dd class="font-semibold"><Money :paisa="account.balance" /></dd>
+      <dd class="font-semibold"><Money :paisa="expected" /></dd>
     </dl>
 
     <FormField

@@ -31,7 +31,10 @@ defineOptions({ layout: AppLayout })
 const props = defineProps<{
   accounts: Data.Account[]
   people: Data.User[]
+  /** Of the accounts whose balance they can see */
   totals: { money: number; cardsOwed: number }
+  /** How many active accounts are not in the totals */
+  hiddenAccounts: number
 }>()
 
 const active = computed(() => props.accounts.filter((account) => !account.archived))
@@ -159,6 +162,13 @@ function runConfirmed() {
           </CardContent>
         </Card>
       </dl>
+      <p v-if="hiddenAccounts" class="text-muted-foreground -mt-3 text-sm">
+        {{
+          hiddenAccounts === 1
+            ? '1 account is private and not in these totals.'
+            : `${hiddenAccounts} accounts are private and not in these totals.`
+        }}
+      </p>
 
       <section v-for="group in groups" :key="group.type" :aria-labelledby="`group-${group.type}`">
         <h2 :id="`group-${group.type}`" class="mb-2 flex items-center gap-2 font-semibold">
@@ -200,11 +210,18 @@ function runConfirmed() {
               <p class="text-muted-foreground text-sm">
                 {{ ownerName(account) }} ·
                 {{ accountTypes.find((item) => item.type === account.type)!.label }} ·
-                <Money :paisa="account.balance" />
+                <Money v-if="account.balance !== null" :paisa="account.balance" />
+                <template v-else>Private</template>
               </p>
             </div>
             <div class="ml-auto flex flex-wrap justify-end gap-2">
-              <Button v-if="account.hasEntries" as-child variant="ghost" class="h-11 md:h-9">
+              <!-- Only the owner knows whether there are any -->
+              <Button
+                v-if="account.hasEntries !== false"
+                as-child
+                variant="ghost"
+                class="h-11 md:h-9"
+              >
                 <Link
                   :href="entriesHref(account.id)"
                   :aria-label="`View entries of ${account.name}, ${ownerName(account)}`"
@@ -223,7 +240,7 @@ function runConfirmed() {
                 Restore
               </Button>
               <Button
-                v-if="isOwn(account) && !account.hasEntries"
+                v-if="isOwn(account) && account.hasEntries === false"
                 variant="ghost"
                 class="text-destructive hover:text-destructive h-11 md:h-9"
                 :aria-label="`Delete ${account.name}`"

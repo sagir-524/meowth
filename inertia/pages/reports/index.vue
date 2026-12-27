@@ -10,6 +10,7 @@ import MonthSwitcher from '~/components/month_switcher.vue'
 import CategoryChart from '~/components/reports/category_chart.vue'
 import CategoryTable from '~/components/reports/category_table.vue'
 import ChangeNote from '~/components/reports/change_note.vue'
+import HiddenNote from '~/components/reports/hidden_note.vue'
 import MonthsChart from '~/components/reports/months_chart.vue'
 import { Card, CardContent } from '~/components/ui/card'
 
@@ -30,6 +31,7 @@ const props = defineProps<{
     kind: Kind
     categories: (Category & { direct: Change; subcategories: Category[] })[]
   }
+  hasHiddenAccounts: boolean
 }>()
 
 function href(month = props.month, kind: Kind = props.comparison.kind) {
@@ -80,6 +82,7 @@ const bars = computed(() =>
           {{ monthName(comparison.previousMonth) }}.
         </template>
       </p>
+      <HiddenNote v-if="hasHiddenAccounts" />
     </div>
 
     <dl class="grid gap-3 lg:grid-cols-3">

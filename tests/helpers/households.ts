@@ -50,6 +50,16 @@ export async function inDefaultHousehold() {
   return { householdId: id }
 }
 
+/**
+ * The first person in the default household, who has the accounts that tests make
+ * without saying whose they are
+ */
+export async function firstMember(): Promise<Member> {
+  const { id: householdId, ownerId } = await defaultHousehold()
+
+  return { id: ownerId, householdId }
+}
+
 /** A household with its built-in categories, as the app creates them, but nobody in it */
 async function addHousehold(owner: User, name = 'Home') {
   // Not in a transaction of its own: inside a test's global one, it would wait

@@ -5,7 +5,7 @@ import { createEntry } from '#services/ledger'
 import { upcoming } from '#services/upcoming'
 import { cardFields, createAccount, giveAccess } from '#tests/helpers/ledger'
 import { addItem, household, type Home } from '#tests/helpers/scheduled'
-import { inDefaultHousehold, memberFor } from '#tests/helpers/households'
+import { firstMember, memberFor } from '#tests/helpers/households'
 
 const createdAt = DateTime.fromISO('2026-01-01T00:00:00Z')
 
@@ -34,7 +34,7 @@ const buy = (home: Home, cardId: number, amount: number, date: string) =>
   )
 
 const at = async (date: string, days = 30) =>
-  upcoming(await inDefaultHousehold(), { days, now: new Date(`${date}T06:00:00Z`) })
+  upcoming(await firstMember(), { days, now: new Date(`${date}T06:00:00Z`) })
 
 test.group('Upcoming', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())

@@ -4,6 +4,7 @@ import HouseholdMember from '#models/household_member'
 import type Notification from '#models/notification'
 import NotificationRecipient from '#models/notification_recipient'
 import { DateTime } from 'luxon'
+import { viewableAnywhere } from '#services/account_access'
 import { isId } from '#services/ledger'
 import type { AlertMessage } from '#services/alert_text'
 
@@ -11,6 +12,9 @@ import type { AlertMessage } from '#services/alert_text'
  * Saved limit alerts, reminders and news of invitations, as one person sees them, whichever household
  * they have open. Whoever got one when it was saved has their own "read" state
  * for it (see "saveAlert" in app/services/alert_delivery.ts).
+ *
+ * The reminder of a card says what is owed on it. So whoever may no longer see that
+ * in any household has lost it, until they may again ("currentCopies").
  */
 
 export const PER_PAGE = 20
@@ -39,7 +43,7 @@ export async function listNotifications(user: UserRef, page = 1): Promise<Notifi
   const lastPage = Math.max(1, Math.ceil(total / PER_PAGE))
   const current = Math.min(Math.max(1, page), lastPage)
 
-  const rows = await NotificationRecipient.query()
+  const rows = await currentCopies()
     .where('userId', user.id)
     .preload('notification', (notification) =>
       notification.preload('creator').preload('invitation')
@@ -87,8 +91,9 @@ export async function markAllRead(user: UserRef): Promise<void> {
 export async function findNotification(user: UserRef, id: number): Promise<Notification | null> {
   if (!isId(id)) return null
 
-  const row = await NotificationRecipient.query()
-    .where({ userId: user.id, notificationId: id })
+  const row = await currentCopies()
+    .where('userId', user.id)
+    .where('notificationId', id)
     .preload('notification')
     .first()
   return row && row.notification
@@ -183,8 +188,20 @@ export function alertMessage(
   }
 }
 
+/**
+ * What people were sent, but for the reminders of cards whose balance they can no
+ * longer see
+ */
+export function currentCopies() {
+  return NotificationRecipient.query().whereDoesntHave('notification', (notification) =>
+    notification
+      .where('kind', 'card_due')
+      .whereNotIn('accountId', viewableAnywhere('notification_recipients.user_id'))
+  )
+}
+
 async function count(user: UserRef, { unread = false } = {}): Promise<number> {
-  const [row] = await NotificationRecipient.query()
+  const [row] = await currentCopies()
     .where('userId', user.id)
     .if(unread, (query) => query.whereNull('readAt'))
     .count('* as total')

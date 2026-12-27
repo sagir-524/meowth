@@ -223,12 +223,14 @@ type Scene = Home & {
   into: Transaction
 }
 
-type Needs = 'nothing' | 'spend' | 'manage' | 'manage and view' | 'owner'
+type Needs = 'nothing' | 'spend' | 'spend and view' | 'manage' | 'manage and view' | 'owner'
 
 /** The rules. "nothing" is allowed for every member. */
 const ALLOWS: Record<Needs, (rights: Rights, isOwner: boolean) => boolean> = {
   'nothing': () => true,
   'spend': ({ spend: can }, isOwner) => isOwner || can,
+  // Without "See balance", what the owner recorded does not exist for them, but for expenses
+  'spend and view': ({ spend: can, view }, isOwner) => isOwner || (can && view),
   'manage': ({ manage }, isOwner) => isOwner || manage,
   'manage and view': ({ manage, view }, isOwner) => isOwner || (manage && view),
   'owner': (_, isOwner) => isOwner,
@@ -261,7 +263,7 @@ const ACTIONS: [title: string, needs: Needs, run: (scene: Scene) => Promise<unkn
   ],
   [
     'change its income',
-    'spend',
+    'spend and view',
     ({ cash, salary, income, by }) => updateEntry(income.id, earn(cash, salary, 7), by),
   ],
   [
@@ -296,7 +298,7 @@ const ACTIONS: [title: string, needs: Needs, run: (scene: Scene) => Promise<unkn
   ],
 
   ['delete its expense', 'spend', ({ expense, by }) => deleteEntry(expense.id, by)],
-  ['delete its income', 'spend', ({ income, by }) => deleteEntry(income.id, by)],
+  ['delete its income', 'spend and view', ({ income, by }) => deleteEntry(income.id, by)],
   ['delete a transfer out of it', 'spend', ({ away, by }) => deleteEntry(away.id, by)],
   ['delete a transfer into it', 'nothing', ({ into, by }) => deleteEntry(into.id, by)],
 
@@ -312,36 +314,40 @@ const ACTIONS: [title: string, needs: Needs, run: (scene: Scene) => Promise<unkn
   ],
   [
     'change who its loan is with',
-    'spend',
+    'spend and view',
     ({ cash, lent, by }) => updateLoan(lent.id, { ...lending(cash), person: 'Karim' }, by),
   ],
   [
     'move its loan to an own account',
-    'spend',
+    'spend and view',
     ({ own, lent, by }) => updateLoan(lent.id, lending(own), by),
   ],
-  ['delete its loan', 'spend', ({ unpaid, by }) => deleteLoan(unpaid.id, by)],
+  ['delete its loan', 'spend and view', ({ unpaid, by }) => deleteLoan(unpaid.id, by)],
   [
     'receive a repayment on it',
-    'spend',
+    'spend and view',
     ({ cash, lent, by }) => addRepayment(lent.id, repaying(cash), by),
   ],
   [
     'repay from it',
-    'spend',
+    'spend and view',
     ({ cash, borrowed, by }) => addRepayment(borrowed.id, repaying(cash), by),
   ],
   [
     'change a repayment on it',
-    'spend',
+    'spend and view',
     ({ cash, repayment, by }) => updateRepayment(repayment.id, repaying(cash, 20), by),
   ],
   [
     'move a repayment on it to an own account',
-    'spend',
+    'spend and view',
     ({ own, repayment, by }) => updateRepayment(repayment.id, repaying(own), by),
   ],
-  ['delete a repayment on it', 'spend', ({ repayment, by }) => deleteRepayment(repayment.id, by)],
+  [
+    'delete a repayment on it',
+    'spend and view',
+    ({ repayment, by }) => deleteRepayment(repayment.id, by),
+  ],
 
   [
     'plan a cost with it',
@@ -501,6 +507,63 @@ test.group('Account access, every action', (group) => {
     })
   }
 
+  test('refuses what they cannot see exactly like what does not exist', async ({ assert }) => {
+    const all = await home()
+    const { cash, own, food, salary, income, lent, borrowed, repayment, by } = await sceneFor(
+      all,
+      all.guest
+    )
+    const { opening } = await createLoan(
+      { ...lending(cash), predatesApp: false },
+      memberFor(all.owner)
+    )
+    const missing = 2_147_483_000
+    const file = (entryId: number) =>
+      Attachment.create({
+        transactionId: entryId,
+        originalName: 'a.pdf',
+        mimeType: 'application/pdf',
+        size: 1,
+        storagePath: `not-there-${entryId}`,
+        uploadedBy: all.owner.id,
+      })
+    const { id: hiddenFile } = await file(income.id)
+    const mine = await createEntry(spend(own, food), by)
+    const outcome = async (write: () => Promise<unknown>) => {
+      let answer = 'done'
+      await takingBack(async () => {
+        const { message, field, name } = await write().then(
+          () => ({ message: 'done', field: '', name: '' }),
+          (error) => error
+        )
+        answer = `${name} ${field} ${message}`
+      })
+      return answer
+    }
+
+    for (const rights of [null, { spend: true }, { spend: true, manage: true }]) {
+      if (rights) await giveAccess(cash, all.guest, rights)
+      for (const [id, write] of [
+        [income.id, (it: number) => updateEntry(it, earn(cash, salary), by)],
+        // Also when the new values are wrong, which would be said about one that is there
+        [income.id, (it: number) => updateEntry(it, earn(cash, food), by)],
+        [income.id, (it: number) => deleteEntry(it, by)],
+        [opening!.id, (it: number) => updateEntry(it, spend(own, food), by)],
+        [repayment.id, (it: number) => deleteEntry(it, by)],
+        [lent.id, (it: number) => updateLoan(it, lending(own), by)],
+        [lent.id, (it: number) => updateLoan(it, lending(null), by)],
+        [lent.id, (it: number) => deleteLoan(it, by)],
+        [lent.id, (it: number) => addRepayment(it, repaying(own, 991), by)],
+        [borrowed.id, (it: number) => addRepayment(it, repaying(cash, 1), by)],
+        [repayment.id, (it: number) => updateRepayment(it, repaying(own), by)],
+        [repayment.id, (it: number) => deleteRepayment(it, by)],
+        [hiddenFile, (it: number) => saveWithAttachments(async () => mine, attach([], [it]), by)],
+      ] as const) {
+        assert.equal(await outcome(() => write(id)), await outcome(() => write(missing)))
+      }
+    }
+  })
+
   test('shows a refusal on the field that is wrong', async ({ assert }) => {
     const all = await home()
     const scene = await sceneFor(all, all.guest)
@@ -509,28 +572,37 @@ test.group('Account access, every action', (group) => {
     const mine = await createLoan(loan, by)
     const myRepayment = await addRepayment(mine.loan.id, repaying(own), by)
 
+    // With and without "See balance", which decides whether it is there at all
+    await giveAccess(cash, all.guest, { view: true })
+    await check()
+    await giveAccess(cash, all.guest, NOTHING)
+    await check()
+
     // A choice in the form, or the entry itself when it is not theirs to change
-    for (const [field, write] of [
-      ['fromAccountId', () => createEntry(spend(cash, food), by)],
-      ['toAccountId', () => createEntry(earn(cash, salary), by)],
-      ['fromAccountId', () => updateEntry(scene.ownExpense.id, spend(cash, food), by)],
-      ['entry', () => updateEntry(all.expense.id, spend(own, food), by)],
-      ['entry', () => deleteEntry(all.expense.id, by)],
-      ['accountId', () => createLoan({ ...loan, accountId: cash.id }, by)],
-      ['accountId', () => updateLoan(mine.loan.id, lending(cash), by)],
-      ['loan', () => updateLoan(all.lent.id, lending(own), by)],
-      ['loan', () => deleteLoan(all.unpaid.id, by)],
-      ['accountId', () => addRepayment(mine.loan.id, repaying(cash), by)],
-      ['accountId', () => updateRepayment(myRepayment.id, repaying(cash), by)],
-      ['repayment', () => updateRepayment(all.repayment.id, repaying(own), by)],
-      ['repayment', () => deleteRepayment(all.repayment.id, by)],
-      ['accountId', () => createScheduledItem(costing(food, cash), by)],
-      ['fromAccountId', () => markPaid(all.cost.id, paying(cash), by)],
-      ['accountId', () => countCash({ accountId: cash.id, countedAmount: 1 }, by)],
-      ['account', () => updateAccount(cash.id, rename, by)],
-    ] as const) {
-      const error = await refusal(write)
-      assert.equal(error.field, field, String(write))
+    async function check() {
+      for (const [field, write] of [
+        ['fromAccountId', () => createEntry(spend(cash, food), by)],
+        ['toAccountId', () => createEntry(earn(cash, salary), by)],
+        ['fromAccountId', () => updateEntry(scene.ownExpense.id, spend(cash, food), by)],
+        ['entry', () => updateEntry(all.expense.id, spend(own, food), by)],
+        ['entry', () => deleteEntry(all.expense.id, by)],
+        ['accountId', () => createLoan({ ...loan, accountId: cash.id }, by)],
+        ['accountId', () => updateLoan(mine.loan.id, lending(cash), by)],
+        ['entry', () => updateEntry(all.income.id, earn(own, salary), by)],
+        ['loan', () => updateLoan(all.lent.id, lending(own), by)],
+        ['loan', () => deleteLoan(all.unpaid.id, by)],
+        ['accountId', () => addRepayment(mine.loan.id, repaying(cash), by)],
+        ['accountId', () => updateRepayment(myRepayment.id, repaying(cash), by)],
+        ['repayment', () => updateRepayment(all.repayment.id, repaying(own), by)],
+        ['repayment', () => deleteRepayment(all.repayment.id, by)],
+        ['accountId', () => createScheduledItem(costing(food, cash), by)],
+        ['fromAccountId', () => markPaid(all.cost.id, paying(cash), by)],
+        ['accountId', () => countCash({ accountId: cash.id, countedAmount: 1 }, by)],
+        ['account', () => updateAccount(cash.id, rename, by)],
+      ] as const) {
+        const error = await refusal(write)
+        assert.equal(error.field, field, String(write))
+      }
     }
   })
 })
@@ -686,7 +758,7 @@ test.group('Account access', (group) => {
     const other = await createAccount({ name: 'Other', userId: owner.id })
     const { loan } = await createLoan({ ...lending(cash), predatesApp: false }, memberFor(owner))
     await addRepayment(loan.id, repaying(other), memberFor(owner))
-    await giveAccess(cash, guest, { spend: true })
+    await giveAccess(cash, guest, { spend: true, view: true })
 
     const hidden = await refusal(() => deleteLoan(loan.id, memberFor(guest)))
     assert.match(hidden.message, /You cannot .* "Other"/)
@@ -702,14 +774,20 @@ test.group('Account access', (group) => {
     const { loan } = await createLoan(old, memberFor(owner))
     await giveAccess(cash, guest, { view: true, spend: true, manage: true })
 
-    for (const write of [
-      () => updateLoan(loan.id, lending(null), memberFor(guest)),
-      () => deleteLoan(loan.id, memberFor(guest)),
-    ]) {
+    // Also not once it has an entry on an account whose balance they see
+    const entry = await addRepayment(loan.id, repaying(cash), memberFor(owner))
+    for (const [field, write] of [
+      ['loan', () => updateLoan(loan.id, lending(null), memberFor(guest))],
+      ['loan', () => deleteLoan(loan.id, memberFor(guest))],
+      ['loan', () => addRepayment(loan.id, repaying(cash), memberFor(guest))],
+      ['repayment', () => updateRepayment(entry.id, repaying(cash), memberFor(guest))],
+      ['repayment', () => deleteRepayment(entry.id, memberFor(guest))],
+    ] as const) {
       const error = await refusal(write)
-      assert.equal(error.field, 'loan')
-      assert.match(error.message, /Only the person who added this loan/)
+      assert.equal(error.field, field)
+      assert.equal(error.message, `This ${field} no longer exists`)
     }
+    await deleteRepayment(entry.id, memberFor(owner))
     await updateLoan(loan.id, { ...lending(null), person: 'Karim' }, memberFor(owner))
     await deleteLoan(loan.id, memberFor(owner))
     assert.isNull(await Loan.find(loan.id))
@@ -803,26 +881,26 @@ test.group('Account access, what stays hidden', (group) => {
     assert.lengthOf(await archivedBalanceWarnings(memberFor(owner), [cash.id]), 1)
   })
 
-  test('a loan tells its amounts only to people who may see it', async ({ assert }) => {
+  test('a loan does not exist for people who may not see it, whatever they try', async ({
+    assert,
+  }) => {
     const { guest, cash, lent } = await home()
+    const by = memberFor(guest)
     // 1,000 lent and 10 repaid
     const tooMuch = () => addRepayment(lent.id, repaying(cash, 991), memberFor(guest))
     const tooLittle = () => updateLoan(lent.id, { ...lending(cash), amount: 9 }, memberFor(guest))
     const messages = async () => [await messageOf(tooMuch), await messageOf(tooLittle)]
 
-    // Nothing at all without the right, whatever the amount
-    for (const message of await messages()) assert.match(message, /You cannot/)
-
-    await giveAccess(cash, guest, { spend: true })
-    assert.deepEqual(await messages(), [
-      'This is more than what is still owed',
-      'More than this has been repaid already',
-    ])
-    await addRepayment(lent.id, repaying(cash, 990), memberFor(guest))
-    const { message } = await refusal(tooMuch)
-    assert.equal(message, 'This is more than what is still owed')
+    const gone = ['This loan no longer exists', 'This loan no longer exists']
+    assert.deepEqual(await messages(), gone)
+    await giveAccess(cash, guest, { spend: true, manage: true })
+    assert.deepEqual(await messages(), gone)
+    // Nor does an amount that would fit tell anything
+    assert.equal(await messageOf(() => addRepayment(lent.id, repaying(cash, 1), by)), gone[0])
 
     await giveAccess(cash, guest, { spend: true, view: true })
+    assert.match(await messageOf(tooMuch), /^Only ৳9\.90 is still owed/)
+    await addRepayment(lent.id, repaying(cash, 990), by)
     assert.match(await messageOf(tooMuch), /already repaid in full/)
     assert.match(await messageOf(tooLittle), /^৳10\.00 has been repaid already/)
   })
@@ -1013,7 +1091,13 @@ test.group('Account access, taken away during a write', (group) => {
         await removal.commit()
 
         const error = await writing
-        assert.match(error.message, /^You cannot/)
+        // A loan of someone else is not there any more, once its account is private
+        const what = title.match(/loan|repayment/)?.[0]
+        const isNew = title === 'a new loan'
+        if (what && !isNew) {
+          const field = title === 'a repayment' ? 'loan' : what
+          assert.equal(error.message, `This ${field} no longer exists`)
+        } else assert.match(error.message, /^You cannot/)
         // Only the permissions are gone
         const after = await stored()
         assert.lengthOf(after[4], 0)

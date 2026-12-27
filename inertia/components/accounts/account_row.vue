@@ -27,7 +27,8 @@ const overLimit = computed(() =>
         <h3 class="font-medium break-words">{{ account.name }}</h3>
         <p class="text-muted-foreground text-sm">{{ ownerName }}</p>
       </div>
-      <p v-if="account.card" class="ml-auto text-right">
+      <p v-if="account.balance === null" class="text-muted-foreground ml-auto">Private</p>
+      <p v-else-if="account.card" class="ml-auto text-right">
         <span class="text-muted-foreground block text-xs">
           {{ account.card.overpaid ? 'Overpaid' : 'Owed' }}
         </span>

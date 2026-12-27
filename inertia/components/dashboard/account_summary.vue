@@ -33,7 +33,10 @@ const overLimit = computed(() =>
               · {{ ownerOf(account) }}</span
             ><span class="sr-only">, {{ type.label }}</span>
           </span>
-          <span v-if="account.card" class="ml-auto">
+          <span v-if="account.balance === null" class="text-muted-foreground ml-auto">
+            Private
+          </span>
+          <span v-else-if="account.card" class="ml-auto">
             <span class="text-muted-foreground text-xs">
               {{ account.card.overpaid ? 'Overpaid' : 'Owed' }}{{ ' ' }}
             </span>

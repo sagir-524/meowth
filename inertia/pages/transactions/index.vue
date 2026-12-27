@@ -6,6 +6,7 @@ import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { openNewEntry } from '~/lib/entry_form'
+import type { OtherEntry } from '~/lib/entries'
 import { monthName, shiftMonth } from '~/lib/months'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
@@ -21,6 +22,8 @@ defineOptions({ layout: AppLayout })
 
 const props = defineProps<{
   entries: Data.Transaction[]
+  /** Of other households, on the account of the filter */
+  otherEntries: OtherEntry[]
   filters: {
     month: string | null
     type: string | null
@@ -157,9 +160,12 @@ const pageLink = 'h-11 md:h-9'
       <p class="text-muted-foreground -my-3 text-sm" role="status">
         {{ pagination.total }} {{ pagination.total === 1 ? 'entry' : 'entries' }}. Transfers and
         loans are not income or expense.
+        <template v-if="otherEntries.length">
+          Entries of other households are part of the balance, but not of these totals.
+        </template>
       </p>
 
-      <EntryDays :entries="entries" />
+      <EntryDays :entries="entries" :other-entries="otherEntries" />
 
       <nav
         v-if="pagination.lastPage > 1"

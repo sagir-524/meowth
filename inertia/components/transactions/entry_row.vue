@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** One entry of the list. Tapping it opens it for changes, or its loan. */
+/**
+ * One entry of the list. Tapping it opens it for changes, or its loan. A repayment of a
+ * loan that is not theirs to see opens nothing.
+ */
 import { computed } from 'vue'
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, HandCoins, Paperclip } from '@lucide/vue'
 import { Link } from '@adonisjs/inertia/vue'
@@ -11,7 +14,7 @@ import { loanEntryTitle } from '~/lib/loans'
 import { taka } from '~/lib/money'
 
 const props = defineProps<{ entry: Data.Transaction }>()
-defineEmits<{ edit: [] }>()
+const emit = defineEmits<{ edit: [] }>()
 
 const kinds = {
   expense: { label: 'Expense', icon: ArrowUpRight, sign: '−', amount: '' },
@@ -25,6 +28,17 @@ const kinds = {
   loan: { label: 'Loan', icon: HandCoins, sign: '', amount: '' },
 }
 
+const isPrivateLoan = computed(() => props.entry.type === 'loan' && !props.entry.loan)
+/** What the row is, and what belongs to that */
+const row = computed(() => {
+  if (props.entry.loan) {
+    return { is: Link, attrs: { href: urlFor('loans.show', { id: props.entry.loan.id }) } }
+  }
+  return isPrivateLoan.value
+    ? { is: 'div', attrs: {} }
+    : { is: 'button', attrs: { type: 'button', onClick: () => emit('edit') } }
+})
+
 const kind = computed(() => kinds[props.entry.type])
 const { accountName } = useAccountNames()
 const name = (account: Data.Transaction['fromAccount']) => (account ? accountName(account) : '')
@@ -32,6 +46,8 @@ const name = (account: Data.Transaction['fromAccount']) => (account ? accountNam
 const title = computed(() => {
   const { category, fromAccount, toAccount, loan } = props.entry
   if (loan) return loanEntryTitle(loan)
+  // Whoever sees the money being lent also sees the loan
+  if (isPrivateLoan.value) return 'Loan repayment'
   if (category) return archivedLabel(categoryLabel(category), category.archived)
   if (fromAccount && toAccount) return `${name(fromAccount)} → ${name(toAccount)}`
   return kind.value.label
@@ -47,12 +63,10 @@ const details = computed(() => {
 <template>
   <li>
     <component
-      :is="entry.loan ? Link : 'button'"
-      v-bind="
-        entry.loan ? { href: urlFor('loans.show', { id: entry.loan.id }) } : { type: 'button' }
-      "
-      class="hover:bg-accent/50 focus-visible:ring-ring flex min-h-14 w-full items-start gap-3 px-3 py-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-inset sm:px-4"
-      @click="!entry.loan && $emit('edit')"
+      :is="row.is"
+      v-bind="row.attrs"
+      :class="{ 'hover:bg-accent/50': !isPrivateLoan }"
+      class="focus-visible:ring-ring flex min-h-14 w-full items-start gap-3 px-3 py-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-inset sm:px-4"
     >
       <span class="bg-muted flex size-8 shrink-0 items-center justify-center rounded-full">
         <component :is="kind.icon" class="size-4" aria-hidden="true" />

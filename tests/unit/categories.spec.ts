@@ -25,14 +25,14 @@ import {
   createPerson,
   giveAccess,
 } from '#tests/helpers/ledger'
-import { inDefaultHousehold, memberFor, removePeople } from '#tests/helpers/households'
-import type { HouseholdRef } from '#services/households'
+import { firstMember, memberFor, removePeople } from '#tests/helpers/households'
+import type { Member } from '#services/households'
 
-/** The household that "createCategory" and "createPerson" use. Set before each test. */
-let ours: HouseholdRef
+/** The first person, in the household that "createCategory" and "createPerson" use. Set before each test. */
+let ours: Member
 
 async function inOurHousehold() {
-  ours = await inDefaultHousehold()
+  ours = await firstMember()
 }
 
 async function assertRefused(

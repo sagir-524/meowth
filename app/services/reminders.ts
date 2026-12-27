@@ -1,20 +1,20 @@
 import Household from '#models/household'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
+import { viewersOf } from '#services/account_access'
 import { deliverAlerts, saveAlert } from '#services/alert_delivery'
 import { cardBills } from '#services/card_bills'
 import { addDays, currentHour, endOfDay, previousDay, today } from '#services/dates'
 import { findMemberIds } from '#services/household_members'
 import { unpaidOccurrences } from '#services/scheduled_items'
-import type Account from '#models/account'
 import type Notification from '#models/notification'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * Daily reminders of scheduled costs and card bills: one some days before the
  * due date and one on it, unless it is paid by then. Those of costs go to the
- * members of the household, and those of a card once to its owner, however many
- * households they are in.
+ * members of the household, and those of a card once to its owner and to everyone
+ * who can see its balance in some household, however many they share.
  *
  * Each household is a series of days of its own ("reminder_days"), and all cards
  * together are one more. So one that fails is made up for later, alone.
@@ -142,15 +142,11 @@ async function remindOfCards(day: string, wanted: Periods, client: TransactionCl
     if (unpaid === 0 || !isWanted(dueOn, wanted)) continue
     const { id, name } = account
     const columns = { kind: 'card_due', accountId: id, name, amount: unpaid } as const
-    reminders.push(await save({ ...columns, dueOn, madeOn: day }, cardRecipients(account), client))
+    const recipients = await viewersOf(account, client)
+    reminders.push(await save({ ...columns, dueOn, madeOn: day }, recipients, client))
   }
 
   return reminders
-}
-
-/** The only place that decides who is reminded of a card. Each gets one, once. */
-function cardRecipients({ userId }: Account): number[] {
-  return [userId]
 }
 
 function save(

@@ -1,5 +1,6 @@
 import AccountTransformer from '#transformers/account_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
+import { hasHiddenAccounts } from '#services/account_access'
 import { accountOverview } from '#services/accounts'
 import { categoryTotals, monthTotals } from '#services/reports'
 import { recentEntries } from '#services/transactions'
@@ -37,6 +38,8 @@ export default class DashboardController {
       comingMore: Math.max(0, coming.length - COMING_ROWS),
       today: today(now),
       summary,
+      /** Archived ones too: income and net leave out what is on them */
+      hasHiddenAccounts: await hasHiddenAccounts(member),
       topCategories: spending.categories
         .slice(0, TOP_CATEGORIES)
         .map(({ categoryId, name, archived, total }) => ({ categoryId, name, archived, total })),

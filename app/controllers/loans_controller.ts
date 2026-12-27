@@ -1,10 +1,9 @@
 import LoanTransformer from '#transformers/loan_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
 import { AttachmentError, removeFiles, saveWithAttachments } from '#services/attachments'
-import { canSeeEntry, canSeeLoan } from '#services/account_access'
 import { today } from '#services/dates'
 import { formatTaka } from '#services/money'
-import { archivedBalanceWarnings, findEntryOrFail } from '#services/transactions'
+import { archivedBalanceWarnings } from '#services/transactions'
 import {
   addRepayment,
   createLoan,
@@ -23,7 +22,7 @@ import { validateRemovals } from '#validators/transaction'
 import { errors as lucidErrors } from '@adonisjs/lucid'
 import { errors as vineErrors } from '@vinejs/vine'
 import { memberOf } from '#middleware/household_middleware'
-import type { HouseholdRef } from '#services/households'
+import type { Member } from '#services/households'
 import type Transaction from '#models/transaction'
 import type { HttpContext, HttpRequest } from '@adonisjs/core/http'
 
@@ -41,20 +40,19 @@ async function asFieldError<T>(write: () => Promise<T>): Promise<T> {
   }
 }
 
-/** A loan with its entries, or a 404 */
-async function findLoanOrFail(household: HouseholdRef, id: number) {
-  const found = await findLoan(household, Number(id))
+/** A loan that the member can see with its entries, or a 404 */
+async function findLoanOrFail(member: Member, id: number) {
+  const found = await findLoan(member, Number(id))
   if (!found) throw new lucidErrors.E_ROW_NOT_FOUND()
 
   return found
 }
 
-/** A repayment of the loan in the URL, or a 404 */
-async function findRepaymentOrFail(household: HouseholdRef, params: HttpContext['params']) {
-  const entry = await findEntryOrFail(household, Number(params.entryId))
-  if (entry.loanId !== Number(params.id) || entry.loanPart !== 'repayment') {
-    throw new lucidErrors.E_ROW_NOT_FOUND()
-  }
+/** A repayment of the loan in the URL, which they see if they see the loan, or a 404 */
+async function findRepaymentOrFail(member: Member, params: HttpContext['params']) {
+  const { entries } = await findLoanOrFail(member, params.id)
+  const entry = entries.find(({ id }) => id === Number(params.entryId))
+  if (entry?.loanPart !== 'repayment') throw new lucidErrors.E_ROW_NOT_FOUND()
 
   return entry
 }
@@ -152,7 +150,7 @@ export default class LoansController {
   }
 
   async update(ctx: HttpContext) {
-    const { params, request, response, session } = ctx
+    const { params, request, session } = ctx
     const member = memberOf(ctx)
     const before = await findLoanOrFail(member, params.id)
     const { id, predatesApp } = before.loan
@@ -178,7 +176,7 @@ export default class LoansController {
     }
 
     session.flash('success', 'Saved the loan')
-    response.redirect().toRoute('loans.show', { id })
+    await this.#toLoan(ctx, id)
   }
 
   /** A button without a form, so a refusal is shown as a toast */
@@ -186,18 +184,16 @@ export default class LoansController {
     const { params, response, session } = ctx
     const member = memberOf(ctx)
     const { loan } = await findLoanOrFail(member, params.id)
-    // Asked first, as its entries are deleted with it
-    const amount = (await canSeeLoan(member, loan)) ? ` of ৳${formatTaka(loan.amount)}` : ''
 
     try {
       const { opening, storagePaths } = await deleteLoan(loan.id, member)
       await removeFiles(storagePaths)
-      session.flash('success', `Deleted the loan${amount}`)
+      session.flash('success', `Deleted the loan of ৳${formatTaka(loan.amount)}`)
       await this.#warn(ctx, accountsOf(opening))
     } catch (error) {
       if (!(error instanceof LoanError)) throw error
       session.flash('error', error.message)
-      return response.redirect().toRoute('loans.show', { id: loan.id })
+      return this.#toLoan(ctx, loan.id)
     }
 
     response.redirect().toRoute('loans.index')
@@ -222,7 +218,7 @@ export default class LoansController {
   }
 
   async updateRepayment(ctx: HttpContext) {
-    const { params, request, response, session } = ctx
+    const { params, request, session } = ctx
     const member = memberOf(ctx)
     const before = await findRepaymentOrFail(member, params)
     const replaced = accountsOf(before)
@@ -239,27 +235,36 @@ export default class LoansController {
 
     session.flash('success', `Saved repayment of ৳${formatTaka(input.amount)}`)
     await this.#warn(ctx, [...replaced, ...accountsOf(entry)])
-    response.redirect().toRoute('loans.show', { id: before.loanId! })
+    await this.#toLoan(ctx, before.loanId!)
   }
 
   /** A button without a form, so a refusal is shown as a toast */
   async destroyRepayment(ctx: HttpContext) {
-    const { params, response, session } = ctx
+    const { params, session } = ctx
     const member = memberOf(ctx)
     const { id, loanId } = await findRepaymentOrFail(member, params)
 
     try {
       const entry = await deleteRepayment(id, member)
       await removeFiles(entry.attachments.map((file) => file.storagePath))
-      const amount = (await canSeeEntry(member, entry)) ? ` of ৳${formatTaka(entry.amount)}` : ''
-      session.flash('success', `Deleted repayment${amount}`)
+      session.flash('success', `Deleted repayment of ৳${formatTaka(entry.amount)}`)
       await this.#warn(ctx, accountsOf(entry))
     } catch (error) {
       if (!(error instanceof LoanError)) throw error
       session.flash('error', error.message)
     }
 
-    response.redirect().toRoute('loans.show', { id: loanId! })
+    await this.#toLoan(ctx, loanId!)
+  }
+
+  /**
+   * Back to the loan, or to the list if it is not theirs to see any more: they may have
+   * seen it only through the account that it was just taken off
+   */
+  async #toLoan(ctx: HttpContext, id: number) {
+    const redirect = ctx.response.redirect()
+    if (await findLoan(memberOf(ctx), id)) return redirect.toRoute('loans.show', { id })
+    redirect.toRoute('loans.index')
   }
 
   async #warn(ctx: HttpContext, accountIds: (number | null)[]) {

@@ -134,7 +134,14 @@ const numbersIn = (value: unknown): number[] =>
  */
 const isTheirs = ({ row }: Stored) => numbersIn(row).some((number) => number >= LARGE)
 
-const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
+export const isObject = (value: unknown): value is object =>
+  typeof value === 'object' && value !== null
+
+/** The amounts and other numbers in a text, "৳1,23,456.00" as paisa */
+export const numbersInText = (text: string) =>
+  (text.replace(UUID, '').match(/(?<!\w)\d[\d,]*(\.\d+)?(?!\w)/g) ?? []).map((number) =>
+    Number(number.replace(/[,.]/g, ''))
+  )
 
 /**
  * Replaces what differs from one request to the next: times, random names, and
@@ -316,10 +323,9 @@ async function build(
     }
     if (typeof value === 'string') {
       const text = withoutName(value)
-      const numbers = text.replace(UUID, '').match(/(?<!\w)\d[\d,]*(\.\d+)?(?!\w)/g) ?? []
       return [
         ...[...secrets].filter((secret) => text.includes(secret)),
-        ...numbers.flatMap((number) => leaksIn(Number(number.replace(/[,.]/g, '')), sent)),
+        ...numbersInText(text).flatMap((number) => leaksIn(number, sent)),
       ]
     }
     if (!isObject(value)) return []

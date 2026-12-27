@@ -2,7 +2,7 @@ import Account from '#models/account'
 import Category from '#models/category'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
-import { accessTo, accountInCharge, cannotSpend } from '#services/account_access'
+import { accessTo, accountInCharge, canSeeEntry, cannotSpend } from '#services/account_access'
 import { findBalance } from '#services/balances'
 import { isDate, today } from '#services/dates'
 import { memberIds } from '#services/household_members'
@@ -23,7 +23,8 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * Rights: every write needs "Add expenses" on the account whose money it is about
  * ("accountInCharge"), in the household that is open. Changing an entry needs
  * it on the account it had as well. Who recorded it does not matter. This is asked
- * once the accounts are locked (see app/services/account_access.ts).
+ * once the accounts are locked (see app/services/account_access.ts). Before that,
+ * an entry that the member cannot see is refused as one that does not exist.
  *
  * Locking: a cash count must not miss an entry that is being saved. So every
  * write first locks the accounts it affects "for share", and a cash count locks
@@ -126,6 +127,13 @@ export async function updateEntry(
 
   return inTransaction(options, async (client) => {
     const entry = await lockEntry(id, member, client)
+    // All at once, so that the order is by id
+    await lockAccounts(
+      member,
+      [row.fromAccountId, row.toAccountId, entry.fromAccountId, entry.toAccountId],
+      client
+    )
+    await checkIsThere(member, entry, client)
     const owners = await checkReferences(member, row, entry, client)
 
     const before = spendingOf(entry)
@@ -150,6 +158,7 @@ export async function deleteEntry(
     const entry = await lockEntry(id, member, client)
     const payment = await lockPaymentOf(entry, client)
     const accounts = await lockAccounts(member, [entry.fromAccountId, entry.toAccountId], client)
+    await checkIsThere(member, entry, client)
     await checkCanChange(member, entry, accounts, client)
 
     if (payment) await reopenPayment(payment, client)
@@ -412,6 +421,9 @@ export async function checkCanChange(
   )
 }
 
+const GONE = 'This entry no longer exists'
+
+/** Loan entries too, so that "checkIsThere" can say the right thing about them */
 async function lockEntry(
   id: number,
   { householdId }: HouseholdRef,
@@ -420,14 +432,21 @@ async function lockEntry(
   const entry = isId(id)
     ? await Transaction.query({ client }).where({ id, householdId }).forUpdate().first()
     : null
-  if (!entry) {
-    throw new LedgerError('entry', 'This entry no longer exists')
-  }
+  if (!entry) throw new LedgerError('entry', GONE)
+
+  return entry
+}
+
+/**
+ * Refuses an entry that the member cannot see like one that does not exist, and a
+ * loan entry they can see with where to change it. Call it with the accounts of
+ * the entry locked, and before anything else is said about it.
+ */
+async function checkIsThere(member: Member, entry: Transaction, client: TransactionClientContract) {
+  if (!(await canSeeEntry(member, entry, client))) throw new LedgerError('entry', GONE)
   if (entry.type === 'loan') {
     throw new LedgerError('entry', 'This entry belongs to a loan. Change it from the loan instead')
   }
-
-  return entry
 }
 
 /** Accounts that no member of the household owns are passed over */

@@ -1,12 +1,11 @@
 import PushDelivery from '#models/push_delivery'
 import PushSubscription from '#models/push_subscription'
-import NotificationRecipient from '#models/notification_recipient'
 import { DateTime } from 'luxon'
 import { generateRequestDetails } from 'web-push'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import { alertBody, alertTitle } from '#services/alert_text'
-import { alertMessages } from '#services/notifications'
+import { alertMessages, currentCopies } from '#services/notifications'
 import { statusOf } from '#services/invitation_status'
 import { pushKeys, type PushKeys } from '#services/push_keys'
 import type Notification from '#models/notification'
@@ -153,18 +152,19 @@ async function claimDue(): Promise<PushDelivery[]> {
 
 /**
  * Drops what was queued for a device before someone else took it over, as its
- * subscription is then theirs, and an invitation that can no longer be answered.
+ * subscription is then theirs, an invitation that can no longer be answered, and the
+ * bill of a card whose balance they can no longer see.
  * Asks at the last moment, whatever happened since.
  */
 async function onlyWanted(deliveries: PushDelivery[]): Promise<PushDelivery[]> {
   if (deliveries.length === 0) return []
 
-  const recipients = await NotificationRecipient.query().whereIn('notificationId', [
+  const recipients = await currentCopies().whereIn('notificationId', [
     ...new Set(deliveries.map(({ notificationId }) => notificationId)),
   ])
-  const copies = new Set(recipients.map((row) => `${row.notificationId} ${row.userId}`))
+  const wanted = new Set(recipients.map((row) => `${row.notificationId} ${row.userId}`))
   const isTheirs = ({ notificationId, pushSubscription }: PushDelivery) =>
-    copies.has(`${notificationId} ${pushSubscription.userId}`)
+    wanted.has(`${notificationId} ${pushSubscription.userId}`)
   const isOver = ({ notification: { kind, invitation } }: PushDelivery) =>
     kind === 'invited' && statusOf(invitation) !== 'open'
   const isWanted = (delivery: PushDelivery) => isTheirs(delivery) && !isOver(delivery)

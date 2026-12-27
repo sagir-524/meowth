@@ -42,14 +42,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type User from '#models/user'
 import type Account from '#models/account'
-import { removePeople, memberFor, inDefaultHousehold } from '#tests/helpers/households'
-import type { HouseholdRef } from '#services/households'
+import { removePeople, memberFor, firstMember } from '#tests/helpers/households'
+import type { Member } from '#services/households'
 
-/** The household that "createCategory" and "createPerson" use. Set before each test. */
-let ours: HouseholdRef
+/** The first person, in the household that "createCategory" and "createPerson" use. Set before each test. */
+let ours: Member
 
 async function inOurHousehold() {
-  ours = await inDefaultHousehold()
+  ours = await firstMember()
 }
 
 type Home = { person: User; bank: Account; cash: Account }
@@ -97,9 +97,10 @@ const balances = async ({ bank, cash }: Home) => [
   (await findBalance(cash.id))!.balance,
 ]
 
-/** Repaid, outstanding and whether it is settled */
+/** Repaid, outstanding and whether it is settled, as whoever added it sees it */
 async function state(loanId: number) {
-  const { repaid, outstanding, settled } = (await findLoan(await inDefaultHousehold(), loanId))!
+  const { createdBy, householdId } = await Loan.findOrFail(loanId)
+  const { repaid, outstanding, settled } = (await findLoan({ id: createdBy, householdId }, loanId))!
   return [repaid, outstanding, settled]
 }
 
@@ -231,7 +232,7 @@ test.group('Loans', (group) => {
     assert.isNull(opening)
     assert.deepEqual(await balances(home), [100_000, 50_000])
     assert.deepEqual(await state(loan.id), [0, 30_000, false])
-    assert.deepEqual(await loanTotals(ours), { owedToUs: 30_000, owedByUs: 0 })
+    assert.deepEqual(await loanTotals(memberFor(person)), { owedToUs: 30_000, owedByUs: 0 })
 
     await addRepayment(loan.id, repay(cash, 30_000), memberFor(person))
     assert.deepEqual(await balances(home), [100_000, 80_000])
@@ -449,7 +450,7 @@ test.group('Loans', (group) => {
     const { loan, opening } = await createLoan(loanInput(home), memberFor(person))
     const entry = await addRepayment(loan.id, repay(cash, 100), memberFor(person))
 
-    const found = (await findLoan(await inDefaultHousehold(), loan.id))!
+    const found = (await findLoan(await firstMember(), loan.id))!
     assert.deepEqual(
       found.entries.map((one) => one.id),
       [entry.id, opening!.id]
@@ -458,8 +459,8 @@ test.group('Loans', (group) => {
     assert.equal(found.entries[0].creator.id, person.id)
     assert.isNull(found.entries[0].category)
     assert.lengthOf(found.entries[0].attachments, 0)
-    assert.isNull(await findLoan(await inDefaultHousehold(), 0))
-    assert.isNull(await findLoan(await inDefaultHousehold(), 2_147_483_648))
+    assert.isNull(await findLoan(await firstMember(), 0))
+    assert.isNull(await findLoan(await firstMember(), 2_147_483_648))
   })
 
   test('change no report or budget figure', async ({ assert }) => {

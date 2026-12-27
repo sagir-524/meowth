@@ -1,6 +1,15 @@
 /** Helpers for showing entries and linking to the list of them */
 import { urlFor } from '~/client'
 
+/** Of another household, on an account of this one. The server sends nothing else of it. */
+export type OtherEntry = {
+  date: string
+  direction: 'in' | 'out'
+  amount: number
+  /** Only for someone who belongs to that household too */
+  household: string | null
+}
+
 /** The list of one account's entries, of all time */
 export function entriesHref(accountId: number) {
   return `${urlFor('transactions.index')}?account=${accountId}&month=all`

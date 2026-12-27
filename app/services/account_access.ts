@@ -7,6 +7,8 @@ import type Loan from '#models/loan'
 import type Transaction from '#models/transaction'
 import type { Member } from '#services/households'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
+import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
+import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybuilder'
 
 /**
  * Who may do what with an account. The only place that decides. The owner may do
@@ -19,6 +21,11 @@ import type { QueryClientContract, TransactionClientContract } from '@adonisjs/l
  * - "manage": change, archive and restore it
  *
  * Only the owner deletes an account and changes who may do what.
+ *
+ * An entry or a loan that someone cannot see does not exist for them, whatever
+ * else they may do with its account. Each of those rules is here twice: as a
+ * condition for lists ("onlyVisibleEntries", "onlyVisibleLoans") and for one row
+ * that is there already ("canSeeEntry", "canSeeLoan"). A test compares the two.
  *
  * Locking: a write locks the account first and asks here after that, in a query
  * of its own, which sees what the lock waited for. "setAccess" locks the account
@@ -79,6 +86,93 @@ export async function accessTo(
 export function viewableAccountIds(member: Member) {
   return reachable(member).select('accounts.id').whereRaw(allowed('view'), [member.id])
 }
+
+/**
+ * Whether the household has accounts whose balance the member cannot see, archived
+ * ones too, so that figures about "their" accounts are not about all of them
+ */
+export async function hasHiddenAccounts(member: Member): Promise<boolean> {
+  const hidden = await reachable(member)
+    .select('accounts.id')
+    .whereRaw(`not ${allowed('view')}`, [member.id])
+    .first()
+
+  return hidden !== null
+}
+
+/**
+ * The ids of the accounts whose balance a person may see in any household, for
+ * "whereIn". Takes the column of the query around it that has the person. Only for
+ * the reminders of a card, which belong to no household.
+ */
+export function viewableAnywhere(userColumn: string) {
+  return db
+    .from('accounts')
+    .select('accounts.id')
+    .whereColumn('accounts.user_id', userColumn)
+    .orWhereIn(
+      'accounts.id',
+      db
+        .from('account_permissions')
+        .select('account_id')
+        .whereColumn('account_permissions.user_id', userColumn)
+        .where('can_view', true)
+    )
+}
+
+/** Everyone to whom "viewableAnywhere" gives this account, each once, the owner first */
+export async function viewersOf(
+  { id, userId }: Pick<Account, 'id' | 'userId'>,
+  client: QueryClientContract
+): Promise<number[]> {
+  // PostgreSQL removes these rows when either of the two leaves the household
+  const given = await AccountPermission.query({ client })
+    .where({ accountId: id, canView: true })
+    .orderBy('userId')
+
+  return [...new Set([userId, ...given.map((row) => row.userId)])]
+}
+
+/** Keeps the entries of a query on "transactions" that "canSeeEntry" allows */
+export function onlyVisibleEntries<Query extends Conditions>(query: Query, member: Member): Query {
+  // Both builders take these calls, but their types do not combine
+  const builder = query as DatabaseQueryBuilderContract
+  builder
+    .where('transactions.household_id', member.householdId)
+    .where((visible) =>
+      visible
+        .where('transactions.type', 'expense')
+        .orWhere('transactions.created_by', member.id)
+        .orWhereIn('transactions.from_account_id', viewableAccountIds(member))
+        .orWhereIn('transactions.to_account_id', viewableAccountIds(member))
+    )
+
+  return query
+}
+
+/** Keeps the loans of a query on "loans" that "canSeeLoan" allows */
+export function onlyVisibleLoans<Query extends Conditions>(query: Query, member: Member): Query {
+  const builder = query as DatabaseQueryBuilderContract
+  builder.where('loans.household_id', member.householdId).where((visible) =>
+    visible.where('loans.created_by', member.id).orWhere((used) =>
+      used.where('loans.predates_app', false).whereExists(
+        db
+          .from('transactions as used')
+          .whereColumn('used.loan_id', 'loans.id')
+          .where((either) =>
+            either
+              .whereIn('used.from_account_id', viewableAccountIds(member))
+              .orWhereIn('used.to_account_id', viewableAccountIds(member))
+          )
+      )
+    )
+  )
+
+  return query
+}
+
+/** A query of either kind, or the one a relation is loaded or searched with */
+type Conditions = DatabaseQueryBuilderContract | ModelQueryBuilderContract<any>
 
 /**
  * The account that a person needs "spend" on to write an entry: the one the money

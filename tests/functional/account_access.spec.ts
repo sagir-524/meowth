@@ -94,6 +94,9 @@ async function setup() {
   }
 }
 
+/** What the owner recorded, but for expenses, exists only for those who see the balance */
+const SEEN: Partial<Rights> = { view: true }
+
 type Setup = Awaited<ReturnType<typeof setup>>
 
 async function stored() {
@@ -118,6 +121,8 @@ const REFUSED: [
   /** The field, or null for a toast after a button without a form */
   field: string | null,
   message: string,
+  /** What they need to get that far. Without it, the answer is a 404. */
+  rights?: Partial<Rights>,
 ][] = [
   [
     'an expense',
@@ -182,8 +187,17 @@ const REFUSED: [
     (s) => ({ ...money, person: 'A', direction: 'lent', accountId: s.own.id }),
     'loan',
     CANNOT_CHANGE,
+    SEEN,
   ],
-  ['a deleted loan', 'DELETE', (s) => `/loans/${s.unpaid.id}`, () => ({}), null, CANNOT_CHANGE],
+  [
+    'a deleted loan',
+    'DELETE',
+    (s) => `/loans/${s.unpaid.id}`,
+    () => ({}),
+    null,
+    CANNOT_CHANGE,
+    SEEN,
+  ],
   [
     'a repayment',
     'POST',
@@ -191,6 +205,7 @@ const REFUSED: [
     (s) => ({ ...money, accountId: s.cash.id }),
     'accountId',
     CANNOT_USE,
+    SEEN,
   ],
   [
     'a changed repayment',
@@ -199,6 +214,7 @@ const REFUSED: [
     (s) => ({ ...money, accountId: s.own.id }),
     'repayment',
     CANNOT_CHANGE,
+    SEEN,
   ],
   [
     'a deleted repayment',
@@ -207,6 +223,7 @@ const REFUSED: [
     () => ({}),
     null,
     CANNOT_CHANGE,
+    SEEN,
   ],
   [
     'a planned cost',
@@ -283,10 +300,15 @@ const REFUSED: [
 test.group('Account access, over HTTP', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
 
-  for (const [title, method, path, body, field, message] of REFUSED) {
+  for (const [title, method, path, body, field, message, rights] of REFUSED) {
     test(`refuses ${title} next to what is wrong`, async ({ assert }) => {
       const all = await setup()
       const before = await stored()
+      if (rights) {
+        const unseen = await all.visit(path(all), strings(body(all)), method, '/household')
+        assert.equal(unseen.status, 404)
+        await all.give(rights)
+      }
 
       const response = await all.visit(path(all), strings(body(all)), method, '/household')
       assert.equal(response.status, 302)
@@ -368,15 +390,20 @@ test.group('Account access, over HTTP', (group) => {
     }
     await give({ spend: true, manage: true })
 
-    assert.deepEqual(await flashAfter(`/transactions/${income.id}`), { success: 'Deleted income' })
+    for (const path of [
+      `/transactions/${income.id}`,
+      `/loans/${lent.id}/repayments/${repayment.id}`,
+      `/loans/${unpaid.id}`,
+    ]) {
+      const response = await visit(path, {}, 'DELETE', '/household')
+      assert.equal(response.status, 404)
+      const { flash } = await inertiaPage(visit, '/household')
+      assert.deepEqual(flash, {})
+    }
     // Everyone may see the expenses of the household
     assert.deepEqual(await flashAfter(`/transactions/${expense.id}`), {
       success: 'Deleted expense of ৳1.00',
     })
-    assert.deepEqual(await flashAfter(`/loans/${lent.id}/repayments/${repayment.id}`), {
-      success: 'Deleted repayment',
-    })
-    assert.deepEqual(await flashAfter(`/loans/${unpaid.id}`), { success: 'Deleted the loan' })
 
     await visit(`/accounts/${cash.id}/count`, { countedAmount: '1' }, 'POST', '/household')
     const { props } = await inertiaPage(visit, '/household')
@@ -385,6 +412,12 @@ test.group('Account access, over HTTP', (group) => {
     })
 
     await give({ spend: true, view: true })
+    assert.deepEqual(await flashAfter(`/transactions/${income.id}`), {
+      success: 'Deleted income of ৳42.00',
+    })
+    assert.deepEqual(await flashAfter(`/loans/${lent.id}/repayments/${repayment.id}`), {
+      success: 'Deleted repayment of ৳3.00',
+    })
     assert.deepEqual(await flashAfter(`/loans/${lent.id}`), {
       success: 'Deleted the loan of ৳10.00',
     })

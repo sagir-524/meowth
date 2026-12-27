@@ -352,14 +352,24 @@ test.group('Entries of two households', (group) => {
     // 100,000 + 50,000 - 20,000 + 7,000 - 3,000
     assert.equal(await balanceOf(bank), 134_000)
 
-    for (const { member, category, entries, income, expense, limit } of [
-      { member: home, category: food, entries: 2, income: 50_000, expense: 20_000, limit: 25_000 },
+    for (const { member, category, entries, income, expense, net, limit } of [
+      {
+        member: home,
+        category: food,
+        entries: 2,
+        income: 50_000,
+        expense: 20_000,
+        net: 30_000,
+        limit: 25_000,
+      },
       {
         member: other,
         category: otherFood,
         entries: 3,
         income: 7_000,
         expense: 4_000,
+        // Without the 1,000 from the cash of the owner, whose balance is private
+        net: 4_000,
         limit: 5_000,
       },
     ]) {
@@ -370,7 +380,6 @@ test.group('Entries of two households', (group) => {
       assert.deepEqual(list.totals, { income, expense })
       assert.lengthOf(await recentEntries(member, 10), entries)
 
-      const net = income - expense
       assert.deepEqual(await monthTotals(member, month), { month, income, expense, net })
       const series = await monthSeries(member, month, 2)
       assert.include(series[1], { income, expense })
@@ -393,15 +402,23 @@ test.group('Entries of two households', (group) => {
       assert.equal(accounts.find((row) => row.account.id === bank.id)!.balance, 134_000)
     }
 
-    // By account: 2 at home, and 2 of the 3 in the other
+    // By account: 2 at home, and 2 of the 3 in the other. The list has those of the
+    // other one as well, in the count but not in the totals
     const byAccount = { ...all, accountId: bank.id }
     const atHome = await listEntries(home, byAccount)
     const inOther = await listEntries(other, byAccount)
     assert.deepEqual(
       [atHome, inOther].map((list) => [list.pagination.total, list.totals]),
       [
-        [2, { income: 50_000, expense: 20_000 }],
-        [2, { income: 7_000, expense: 3_000 }],
+        [4, { income: 50_000, expense: 20_000 }],
+        [4, { income: 7_000, expense: 3_000 }],
+      ]
+    )
+    assert.deepEqual(
+      [atHome, inOther].map((list) => [list.entries.length, list.otherEntries.length]),
+      [
+        [2, 2],
+        [2, 2],
       ]
     )
   })

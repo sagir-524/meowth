@@ -24,25 +24,28 @@ import {
   loanColumns,
   insertEntry,
 } from '#tests/helpers/ledger'
-import { inDefaultHousehold, memberFor } from '#tests/helpers/households'
-import type { HouseholdRef } from '#services/households'
+import { firstMember, memberFor } from '#tests/helpers/households'
+import type { Member } from '#services/households'
 
-/** The household that "createCategory" and "createPerson" use. Set before each test. */
-let ours: HouseholdRef
+/** The first person, in the household that "createCategory" and "createPerson" use. Set before each test. */
+let ours: Member
 
 async function inOurHousehold() {
-  ours = await inDefaultHousehold()
+  ours = await firstMember()
 }
 
 const MONTH = '2026-03'
 
 async function household() {
   const person = await createPerson()
+  const cash = await createAccount({ type: 'cash', userId: person.id, openingBalance: 100_000 })
+  // Whoever reads the reports sees all accounts, unless a test is about that
+  await giveAccess(cash, ours, { view: true })
 
   return {
     person,
     bank: await createAccount({ openingBalance: 10_000_000 }),
-    cash: await createAccount({ type: 'cash', userId: person.id, openingBalance: 100_000 }),
+    cash,
     otherCash: await createAccount({ type: 'cash' }),
     card: await createAccount(cardFields),
     food: await createCategory({ name: 'Food' }),

@@ -5,7 +5,13 @@ import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
 import { accessTo, type Access } from '#services/account_access'
-import { findBalance, listBalances, listOwnBalances, type AccountBalance } from '#services/balances'
+import {
+  findBalance,
+  listBalances,
+  listOwnBalances,
+  type AccountBalance,
+  type CardStatus,
+} from '#services/balances'
 import { memberIds } from '#services/household_members'
 import type { HouseholdRef, Member, PersonRef } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -63,14 +69,26 @@ const NAME_TAKEN = 'accounts_active_name_unique'
 
 type UserRef = { id: number }
 
+/** An account as one member sees it. Nothing here tells what they may not know. */
+export type ListedAccount = {
+  /** With "user" loaded. Its own columns still have the opening balance and the limit. */
+  account: Account
+  access: Access
+  /** Null without "See balance" */
+  balance: number | null
+  /** Null without "See balance" too, and on what is not a card */
+  card: CardStatus | null
+  /** Null for everyone but the owner, as only they can delete it */
+  hasEntries: boolean | null
+}
+
 export type AccountOverview = {
-  /**
-   * Every account of the household's members, archived ones too, by name, with
-   * "user" loaded
-   */
-  accounts: (AccountBalance & { hasEntries: boolean })[]
-  /** Totals of the accounts that are not archived */
+  /** Every account of the household's members, archived ones too, by name */
+  accounts: ListedAccount[]
+  /** Totals of the accounts that are not archived and whose balance the member can see */
   totals: AccountTotals
+  /** How many accounts that are not archived the totals leave out, as they are private */
+  hiddenAccounts: number
 }
 
 export type AccountTotals = {
@@ -97,8 +115,15 @@ function totalsOf(balances: AccountBalance[]): AccountTotals {
   return totals
 }
 
-export async function accountOverview(household: HouseholdRef): Promise<AccountOverview> {
-  const balances = await listBalances(household, { includeArchived: true })
+const NO_ACCESS: Access = { view: false, spend: false, manage: false, owner: false }
+
+export async function accountOverview(member: Member): Promise<AccountOverview> {
+  const balances = await listBalances(member, { includeArchived: true })
+  const rights = await accessTo(
+    member,
+    balances.map(({ account }) => account.id)
+  )
+  const accessOf = ({ id }: Account) => rights.get(id) ?? NO_ACCESS
   const people = await User.query().whereIn(
     'id',
     balances.map(({ account }) => account.userId)
@@ -112,7 +137,7 @@ export async function accountOverview(household: HouseholdRef): Promise<AccountO
   const used: { id: number }[] = await db
     .from('accounts')
     .select('id')
-    .whereIn('user_id', memberIds(household))
+    .where('user_id', member.id)
     .where((either) =>
       either
         .whereExists(db.from('transactions').whereColumn('from_account_id', 'accounts.id'))
@@ -121,8 +146,20 @@ export async function accountOverview(household: HouseholdRef): Promise<AccountO
   const usedIds = new Set(used.map((row) => row.id))
 
   return {
-    accounts: balances.map((item) => ({ ...item, hasEntries: usedIds.has(item.account.id) })),
-    totals: totalsOf(balances),
+    accounts: balances.map(({ account, balance, card }) => {
+      const access = accessOf(account)
+
+      return {
+        account,
+        access,
+        balance: access.view ? balance : null,
+        card: access.view ? card : null,
+        hasEntries: access.owner ? usedIds.has(account.id) : null,
+      }
+    }),
+    totals: totalsOf(balances.filter(({ account }) => accessOf(account).view)),
+    hiddenAccounts: balances.filter(({ account }) => !account.archivedAt && !accessOf(account).view)
+      .length,
   }
 }
 
