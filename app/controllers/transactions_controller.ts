@@ -5,6 +5,7 @@ import UserTransformer from '#transformers/user_transformer'
 import { createEntry, deleteEntry, LedgerError, updateEntry } from '#services/ledger'
 import { AttachmentError, removeFiles, saveWithAttachments } from '#services/attachments'
 import { currentMonth } from '#services/dates'
+import { canSeeEntry } from '#services/account_access'
 import { costPaidBy } from '#services/scheduled_payments'
 import { formatTaka } from '#services/money'
 import {
@@ -102,7 +103,8 @@ export default class TransactionsController {
       const entry = await deleteEntry(id, member)
       await removeFiles(entry.attachments.map((attachment) => attachment.storagePath))
       const due = cost === null ? '' : `. "${cost}" is due again`
-      session.flash('success', `Deleted ${entry.type} of ৳${formatTaka(entry.amount)}${due}`)
+      const amount = (await canSeeEntry(member, entry)) ? ` of ৳${formatTaka(entry.amount)}` : ''
+      session.flash('success', `Deleted ${entry.type}${amount}${due}`)
       await this.#warn(ctx, [entry.fromAccountId, entry.toAccountId])
     } catch (error) {
       // A button without a form, so a refusal is shown as a toast

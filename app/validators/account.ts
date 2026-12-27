@@ -47,15 +47,37 @@ const card = vine.create({
   dueDay: day(),
 })
 
-for (const validator of [accountTypeValidator, moneyAccount, card]) {
+/** What someone sends who may change the account but not see its balance */
+const moneyAccountWithoutBalance = vine.create({ name: name() })
+
+const cardWithoutBalance = vine.create({
+  name: name(),
+  statementDay: day(),
+  dueDay: day(),
+})
+
+for (const validator of [
+  accountTypeValidator,
+  moneyAccount,
+  card,
+  moneyAccountWithoutBalance,
+  cardWithoutBalance,
+]) {
   validator.messagesProvider = messagesProvider
 }
 
-/** Reads an account form, whose fields depend on the type */
+/**
+ * Reads an account form, whose fields depend on the type. Without "seesBalance",
+ * the figures that give the balance away are not even looked at.
+ */
 export async function validateAccount(
   request: HttpRequest,
-  type: AccountType
+  type: AccountType,
+  { seesBalance }: { seesBalance: boolean }
 ): Promise<AccountInput> {
+  if (!seesBalance) {
+    return request.validateUsing(type === 'card' ? cardWithoutBalance : moneyAccountWithoutBalance)
+  }
   if (type !== 'card') return request.validateUsing(moneyAccount)
 
   const { openingSide, amountOwed, ...input } = await request.validateUsing(card)

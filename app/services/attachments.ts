@@ -3,6 +3,7 @@ import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
 import Attachment from '#models/attachment'
+import { accessTo, accountInCharge } from '#services/account_access'
 import { detectType } from '#services/file_type'
 import {
   attachmentMessages,
@@ -12,6 +13,7 @@ import {
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
+import type Transaction from '#models/transaction'
 import type { HouseholdRef, Member } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
@@ -42,6 +44,8 @@ export class AttachmentError extends Error {
   name = 'AttachmentError'
   readonly field = 'attachments'
 }
+
+type EntryRow = Pick<Transaction, 'id' | 'householdId' | 'fromAccountId' | 'toAccountId'>
 
 const MAX_NAME = 200
 const MAX_ID = 2_147_483_647
@@ -99,9 +103,10 @@ async function check(uploads: Upload[]) {
  *
  * "write" creates or changes the entry with the client it is given. It has to
  * leave the entry's row locked (the ledger does), so that two changes at once
- * cannot go over the limit together.
+ * cannot go over the limit together, and its accounts, so that access cannot be
+ * taken away meanwhile. Changing files needs the same right as changing the entry.
  */
-export async function saveWithAttachments<T extends { id: number; householdId: number }>(
+export async function saveWithAttachments<T extends EntryRow>(
   write: (client: TransactionClientContract) => Promise<T>,
   { add, removeIds }: AttachmentChanges,
   member: Member
@@ -126,6 +131,7 @@ export async function saveWithAttachments<T extends { id: number; householdId: n
       if (saved.householdId !== member.householdId) {
         throw new AttachmentError('This entry does not exist')
       }
+      if (files.length || removeIds.length) await checkCanAttach(saved, member, client)
       removed = await removeRows(saved, removeIds, client)
 
       if (files.length) {
@@ -160,6 +166,15 @@ export async function saveWithAttachments<T extends { id: number; householdId: n
 
   await removeFiles(removed)
   return entry
+}
+
+/** The ledger checks this too, but "write" need not be the ledger's */
+async function checkCanAttach(entry: EntryRow, member: Member, client: TransactionClientContract) {
+  const id = accountInCharge(entry)
+  const access = await accessTo(member, [id], client)
+  if (id === null || !access.get(id)?.spend) {
+    throw new AttachmentError('You cannot change the files of this entry')
+  }
 }
 
 /**

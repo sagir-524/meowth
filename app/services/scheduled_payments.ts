@@ -58,22 +58,33 @@ export async function saveNextDue(item: ScheduledItem, client: TransactionClient
   await item.merge({ nextDueOn: firstUnpaidDate(item, payments) }).save()
 }
 
+type PaidDate = { payment: ScheduledPayment; item: ScheduledItem }
+
 /**
- * Makes the due date that an entry paid unpaid again, if there is one. For the
- * ledger, which has locked the entry and is about to delete it. The database
- * makes sure that the payment and its item are of the entry's household.
+ * Locks the scheduled item that an entry paid, if there is one. For the ledger,
+ * which has locked the entry. The database makes sure that the payment and its
+ * item are of the entry's household.
  */
-export async function reopenPaymentOf(entry: Transaction, client: TransactionClientContract) {
+export async function lockPaymentOf(
+  entry: Transaction,
+  client: TransactionClientContract
+): Promise<PaidDate | null> {
   const payment = await ScheduledPayment.findBy('transactionId', entry.id, { client })
-  if (!payment) return
+  if (!payment) return null
 
   const item = await ScheduledItem.query({ client })
     .where('id', payment.scheduledItemId)
     .forUpdate()
     .first()
   // Deleted while this waited, along with its payments
-  if (!item) return
+  return item && { payment, item }
+}
 
+/** Makes that due date unpaid again. Call it before the entry is deleted. */
+export async function reopenPayment(
+  { payment, item }: PaidDate,
+  client: TransactionClientContract
+) {
   await payment.merge({ transactionId: null }).save()
   await saveNextDue(item, client)
 }

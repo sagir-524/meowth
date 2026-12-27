@@ -46,6 +46,7 @@ import {
   cardFields,
   createAccount,
   createCategory,
+  giveAccess,
   insertEntry,
   waitForLocks,
 } from '#tests/helpers/ledger'
@@ -330,6 +331,7 @@ test.group('Scheduled costs and loans of two households', (group) => {
   test('changing the usual account changes its owner too', async ({ assert }) => {
     const { owner, person, other, bank, otherHousing } = await personInBoth()
     const theirs = await createAccount({ userId: owner.id })
+    await giveAccess(theirs, person, { spend: true })
     const item = await createScheduledItem(cost(otherHousing, bank), other, { now: NOW })
 
     for (const [account, ownerId] of [

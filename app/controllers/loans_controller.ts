@@ -1,6 +1,7 @@
 import LoanTransformer from '#transformers/loan_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
 import { AttachmentError, removeFiles, saveWithAttachments } from '#services/attachments'
+import { canSeeEntry, canSeeLoan } from '#services/account_access'
 import { today } from '#services/dates'
 import { formatTaka } from '#services/money'
 import { archivedBalanceWarnings, findEntryOrFail } from '#services/transactions'
@@ -185,11 +186,13 @@ export default class LoansController {
     const { params, response, session } = ctx
     const member = memberOf(ctx)
     const { loan } = await findLoanOrFail(member, params.id)
+    // Asked first, as its entries are deleted with it
+    const amount = (await canSeeLoan(member, loan)) ? ` of ৳${formatTaka(loan.amount)}` : ''
 
     try {
       const { opening, storagePaths } = await deleteLoan(loan.id, member)
       await removeFiles(storagePaths)
-      session.flash('success', `Deleted the loan of ৳${formatTaka(loan.amount)}`)
+      session.flash('success', `Deleted the loan${amount}`)
       await this.#warn(ctx, accountsOf(opening))
     } catch (error) {
       if (!(error instanceof LoanError)) throw error
@@ -248,7 +251,8 @@ export default class LoansController {
     try {
       const entry = await deleteRepayment(id, member)
       await removeFiles(entry.attachments.map((file) => file.storagePath))
-      session.flash('success', `Deleted repayment of ৳${formatTaka(entry.amount)}`)
+      const amount = (await canSeeEntry(member, entry)) ? ` of ৳${formatTaka(entry.amount)}` : ''
+      session.flash('success', `Deleted repayment${amount}`)
       await this.#warn(ctx, accountsOf(entry))
     } catch (error) {
       if (!(error instanceof LoanError)) throw error

@@ -1,10 +1,12 @@
 import Loan from '#models/loan'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
+import { canSeeLoan } from '#services/account_access'
 import { addDays, dateText, isDate, today } from '#services/dates'
 import {
   checkAccounts,
   checkAmountAndDate,
+  checkCanChange,
   isId,
   LedgerError,
   lockAccounts,
@@ -31,6 +33,12 @@ import type { QueryClientContract, TransactionClientContract } from '@adonisjs/l
  * with the loan. Holding the loan, nothing else can add to its repayments, so
  * they are read after that lock, in a query of their own, which sees what the
  * lock waited for.
+ *
+ * Rights: writing a loan entry needs "Add expenses" on its account, whichever way
+ * the money goes, and deleting a loan needs it on the accounts of all its entries.
+ * A loan that predates the app is changed and deleted only by whoever added it.
+ * This is checked before anything that would tell an amount, and the messages name
+ * amounts only to people who may see the loan.
  *
  * Households: a loan belongs to the household it was made in, for good, with all
  * its entries. One of another household does not exist here. Every query says so
@@ -199,6 +207,12 @@ export async function updateLoan(
     const opening = await lockOpening(id, member, client)
     const loan = await lockLoan(id, member, client)
 
+    let owners = null
+    if (opening) {
+      const row = sides(details.direction, 'opening', checkAccountId(input.accountId))
+      owners = await fromLedger(() => checkAccounts(member, row, opening, client), 'loan')
+    } else checkAddedBy(member, loan)
+
     const { total, first } = await repaymentsOf(loan.id, client)
     if (total > 0 && details.direction !== loan.direction) {
       throw new LoanError(
@@ -209,7 +223,9 @@ export async function updateLoan(
     if (details.amount < total) {
       throw new LoanError(
         'amount',
-        `${taka(total)} has been repaid already, so the amount cannot be less`
+        (await canSeeLoan(member, loan, client))
+          ? `${taka(total)} has been repaid already, so the amount cannot be less`
+          : 'More than this has been repaid already'
       )
     }
     if (first !== null && details.date > first) {
@@ -221,9 +237,7 @@ export async function updateLoan(
     loan.merge(details)
 
     if (opening) {
-      const row = openingRow(loan, input.accountId)
-      const owners = await fromLedger(() => checkAccounts(member, row, opening, client))
-      await opening.merge({ ...row, ...owners }).save()
+      await opening.merge({ ...openingRow(loan, input.accountId), ...owners }).save()
     }
     await loan.save()
 
@@ -241,6 +255,18 @@ export async function deleteLoan(
     const opening = await lockOpening(id, member, client)
     const loan = await lockLoan(id, member, client)
 
+    if (loan.predatesApp) checkAddedBy(member, loan)
+    // Holding the loan, no other entry can be added to it
+    const entries = await Transaction.query({ client }).where('loanId', loan.id).orderBy('id')
+    const accounts = await lockAccounts(
+      member,
+      entries.flatMap((entry) => [entry.fromAccountId, entry.toAccountId]),
+      client
+    )
+    for (const entry of entries) {
+      await fromLedger(() => checkCanChange(member, entry, accounts, client), 'loan')
+    }
+
     const { total } = await repaymentsOf(loan.id, client)
     if (total > 0) {
       throw new LoanError('loan', 'Delete the repayments first')
@@ -248,7 +274,6 @@ export async function deleteLoan(
 
     let storagePaths: string[] = []
     if (opening) {
-      await lockAccounts(member, [opening.fromAccountId, opening.toAccountId], client)
       await opening.load('attachments')
       storagePaths = opening.attachments.map((file) => file.storagePath)
       await opening.delete()
@@ -278,9 +303,11 @@ export async function addRepayment(
 
   return inTransaction(options, async (client) => {
     const loan = await lockLoan(loanId, member, client)
+    const moved = sides(loan.direction, 'repayment', checkAccountId(input.accountId))
+    const owners = await fromLedger(() => checkAccounts(member, moved, null, client))
     const { total } = await repaymentsOf(loan.id, client)
-    const row = repaymentRow(loan, input, loan.amount - total)
-    const owners = await fromLedger(() => checkAccounts(member, row, null, client))
+    const seen = await canSeeLoan(member, loan, client)
+    const row = repaymentRow(loan, input, loan.amount - total, seen)
 
     return Transaction.create(
       { ...row, ...owners, householdId: member.householdId, createdBy: member.id },
@@ -302,9 +329,11 @@ export async function updateRepayment(
     // The loan of an entry never changes, so the locked row names the right one
     const entry = await lockRepayment(entryId, member, client)
     const loan = await lockLoan(entry.loanId!, member, client)
+    const moved = sides(loan.direction, 'repayment', checkAccountId(input.accountId))
+    const owners = await fromLedger(() => checkAccounts(member, moved, entry, client), 'repayment')
     const { total } = await repaymentsOf(loan.id, client)
-    const row = repaymentRow(loan, input, loan.amount - (total - entry.amount))
-    const owners = await fromLedger(() => checkAccounts(member, row, entry, client))
+    const seen = await canSeeLoan(member, loan, client)
+    const row = repaymentRow(loan, input, loan.amount - (total - entry.amount), seen)
 
     return entry.merge({ ...row, ...owners }).save()
   })
@@ -323,7 +352,8 @@ export async function deleteRepayment(
   return inTransaction(options, async (client) => {
     const entry = await lockRepayment(entryId, member, client)
     await lockLoan(entry.loanId!, member, client)
-    await lockAccounts(member, [entry.fromAccountId, entry.toAccountId], client)
+    const accounts = await lockAccounts(member, [entry.fromAccountId, entry.toAccountId], client)
+    await fromLedger(() => checkCanChange(member, entry, accounts, client), 'repayment')
     await entry.load('attachments')
     await entry.delete()
 
@@ -447,9 +477,15 @@ function openingRow(loan: Loan, accountId: number | null) {
   }
 }
 
-/** Checks a repayment against its loan. "room" is what it may be at most. */
-function repaymentRow(loan: Loan, input: RepaymentInput, room: number) {
+/**
+ * Checks a repayment against its loan. "room" is what it may be at most, which is
+ * only told to someone who may see the loan ("seen").
+ */
+function repaymentRow(loan: Loan, input: RepaymentInput, room: number, seen: boolean) {
   const { amount, date } = input
+  if (amount > room && !seen) {
+    throw new LoanError('amount', 'This is more than what is still owed')
+  }
   if (room === 0) {
     throw new LoanError('amount', 'This loan is already repaid in full')
   }
@@ -479,6 +515,13 @@ function checkAccountId(accountId: number | null): number {
   if (!isId(accountId)) throw new LoanError('accountId', 'Choose an account')
 
   return accountId
+}
+
+/** A loan without an entry has no account whose owner could allow it */
+function checkAddedBy({ id }: Member, loan: Loan) {
+  if (loan.createdBy !== id) {
+    throw new LoanError('loan', 'Only the person who added this loan can change or delete it')
+  }
 }
 
 async function lockOpening(
@@ -555,19 +598,24 @@ function toSummary(loan: Loan): LoanSummary {
 
 const taka = (paisa: number) => `৳${formatTaka(paisa)}`
 
-/** The ledger's errors as this service's own. Both accounts are one field here. */
-function asLoanError(error: unknown) {
+/**
+ * The ledger's errors as this service's own. Both accounts are one field here, and
+ * "whole" is what stands for the entry itself.
+ */
+function asLoanError(error: unknown, whole: 'loan' | 'repayment' = 'loan') {
   if (!(error instanceof LedgerError)) return error
 
   const { field, message } = error
+  if (field === 'entry') return new LoanError(whole, message)
+
   return new LoanError(field === 'amount' || field === 'date' ? field : 'accountId', message)
 }
 
-async function fromLedger<T>(check: () => Promise<T>): Promise<T> {
+async function fromLedger<T>(check: () => Promise<T>, whole?: 'loan' | 'repayment'): Promise<T> {
   try {
     return await check()
   } catch (error) {
-    throw asLoanError(error)
+    throw asLoanError(error, whole)
   }
 }
 

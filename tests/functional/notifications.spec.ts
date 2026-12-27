@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
 import transmit from '@adonisjs/transmit/services/main'
+import Account from '#models/account'
 import type User from '#models/user'
 import Category from '#models/category'
 import Notification from '#models/notification'
@@ -14,7 +15,13 @@ import { listNotifications, markRead, PER_PAGE, unreadCount } from '#services/no
 import { runReminders } from '#services/reminders'
 import { resetPassword } from '#services/user_accounts'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
-import { cardFields, createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+import {
+  cardFields,
+  createAccount,
+  createCategory,
+  createPerson,
+  giveAccess,
+} from '#tests/helpers/ledger'
 import { addItem } from '#tests/helpers/scheduled'
 import { memberFor, inDefaultHousehold } from '#tests/helpers/households'
 import type { HouseholdRef } from '#services/households'
@@ -57,6 +64,7 @@ async function limits() {
 
 /** Saves an expense and checks it, as the worker does */
 async function spend(user: User, amount: number, category: Category, accountId: number) {
+  await giveAccess(await Account.findOrFail(accountId), user, { spend: true })
   const entry = await createEntry(
     {
       type: 'expense',
@@ -185,6 +193,7 @@ test.group('Live channel', (group) => {
   test('a signed-in screen receives the reminders of a day, and lists them', async ({ assert }) => {
     const { visit, user } = await signedIn()
     const bank = await createAccount()
+    await giveAccess(bank, user, { spend: true })
     const visa = await createAccount({
       ...cardFields,
       name: 'Visa',

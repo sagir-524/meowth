@@ -1,4 +1,6 @@
+import Account from '#models/account'
 import { test } from '@japa/runner'
+import { setAccess } from '#services/account_access'
 import { alertChannel } from '#services/alert_text'
 import { limitStatuses } from '#services/budgets'
 import { currentMonth, today } from '#services/dates'
@@ -276,6 +278,13 @@ const SERVICES: Record<string, ServiceCall> = {
   'updateRepayment': ({ repayment: entry, bank: accountId }, member) =>
     updateRepayment(entry, { ...repaid, accountId }, member),
   'deleteRepayment': ({ repayment: entry }, member) => deleteRepayment(entry, member),
+  'setAccess': ({ bank: account, relative }, member) =>
+    setAccess(account, relative, { view: true, spend: true, manage: true }, member),
+  // The account is one's own here, so only the person can be the reason
+  'setAccess, for a person of theirs': async ({ relative }, member) => {
+    const own = await Account.query().where('userId', member.id).orderBy('id').firstOrFail()
+    return setAccess(own.id, relative, { view: false, spend: true, manage: false }, member)
+  },
   'limitStatuses': ({ food }, member) => limitStatuses(member, food, month),
 }
 

@@ -9,7 +9,7 @@ import { currentMonth, today } from '#services/dates'
 import { createLoan, type NewLoanInput } from '#services/loans'
 import { categoryTotals, monthTotals } from '#services/reports'
 import { browser, inertiaPage } from '#tests/helpers/browser'
-import { createAccount, createPerson } from '#tests/helpers/ledger'
+import { createAccount, createPerson, giveAccess } from '#tests/helpers/ledger'
 import { fakes } from '#tests/helpers/files'
 import { readdir, rm } from 'node:fs/promises'
 import { inDefaultHousehold, memberFor } from '#tests/helpers/households'
@@ -68,6 +68,9 @@ async function setup() {
 
   const bank = await createAccount({ openingBalance: 100_000 })
   const cash = await createAccount({ type: 'cash', openingBalance: 50_000 })
+  // They are the first person's
+  await giveAccess(bank, person, { view: true, spend: true })
+  await giveAccess(cash, person, { view: true, spend: true })
 
   const loanFields = (fields: Record<string, string> = {}) => ({
     person: 'Rahim',

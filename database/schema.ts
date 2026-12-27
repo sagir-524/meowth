@@ -7,6 +7,31 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
+export class AccountPermissionSchema extends BaseModel {
+  static $columns = ['accountId', 'canManage', 'canSpend', 'canView', 'createdAt', 'householdId', 'id', 'ownerId', 'updatedAt', 'userId'] as const
+  $columns = AccountPermissionSchema.$columns
+  @column()
+  declare accountId: number
+  @column()
+  declare canManage: boolean
+  @column()
+  declare canSpend: boolean
+  @column()
+  declare canView: boolean
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare householdId: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare ownerId: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare userId: number
+}
+
 export class AccountSchema extends BaseModel {
   static $columns = ['archivedAt', 'createdAt', 'creditLimit', 'dueDay', 'id', 'name', 'openingBalance', 'statementDay', 'type', 'updatedAt', 'userId'] as const
   $columns = AccountSchema.$columns

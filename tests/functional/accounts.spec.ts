@@ -192,21 +192,23 @@ test.group('Accounts', (group) => {
     )
 
     await visit(`/accounts/${cash.id}`, { name: 'Mine', openingBalance: '1' }, 'PUT')
-    assert.deepEqual(await errorsAfter(visit), { account: 'Only its owner can change "Theirs"' })
+    assert.deepEqual(await errorsAfter(visit), {
+      account: 'You cannot change "Theirs". Its owner can let you manage it',
+    })
 
     await visit(`/accounts/${cash.id}/count`, { countedAmount: '1' })
     assert.deepEqual(await errorsAfter(visit), {
-      countedAmount: 'Only its owner can count "Theirs"',
+      countedAmount: 'You cannot count "Theirs"',
     })
 
-    for (const [path, method, name] of [
-      [`${cash.id}/archive`, 'POST', 'Theirs'],
-      [`${old.id}/restore`, 'POST', 'Old'],
-      [`${old.id}`, 'DELETE', 'Old'],
+    for (const [path, method, message] of [
+      [`${cash.id}/archive`, 'POST', 'You cannot change "Theirs". Its owner can let you manage it'],
+      [`${old.id}/restore`, 'POST', 'You cannot change "Old". Its owner can let you manage it'],
+      [`${old.id}`, 'DELETE', 'Only its owner can delete "Old"'],
     ]) {
       await visit(`/accounts/${path}`, {}, method)
       const { flash } = await accountsPage(visit)
-      assert.equal(flash?.error, `Only its owner can change "${name}"`)
+      assert.equal(flash?.error, message)
     }
 
     await cash.refresh()

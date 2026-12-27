@@ -33,6 +33,7 @@ import {
   createAccount,
   createCategory,
   createPerson,
+  giveAccess,
   loanColumns,
   insertEntry,
 } from '#tests/helpers/ledger'
@@ -90,8 +91,9 @@ async function assertConstraint(assert: Assert, constraint: string, write: () =>
 async function spender() {
   const person = await createPerson()
   const cash = await createAccount({ type: 'cash', openingBalance: 100_000 })
-  const spend = (category: Category, amount: number, month = MONTH, from: Account = cash) =>
-    createEntry(
+  const spend = async (category: Category, amount: number, month = MONTH, from: Account = cash) => {
+    await giveAccess(from, person, { spend: true })
+    return createEntry(
       {
         type: 'expense',
         amount,
@@ -102,6 +104,7 @@ async function spender() {
       },
       memberFor(person)
     )
+  }
 
   return { person, cash, spend }
 }
@@ -825,6 +828,7 @@ test.group('Budget service, transactions and concurrent writes', (group) => {
   test('reads and writes inside the transaction it is given', async ({ assert }) => {
     const person = await createPerson()
     const cash = await createAccount({ type: 'cash' })
+    await giveAccess(cash, person, { spend: true })
     made.push(cash, { delete: () => removePeople(person.id) })
     const food = await category()
     const groceries = await category({ parentId: food.id })

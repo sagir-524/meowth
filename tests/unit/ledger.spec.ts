@@ -16,6 +16,7 @@ import {
   createAccount,
   createCategory,
   createPerson,
+  giveAccess,
   loanColumns,
   insertEntry,
 } from '#tests/helpers/ledger'
@@ -587,6 +588,7 @@ test.group('Ledger | cash count', (group) => {
 
   test('corrects a balance that was below zero', async ({ assert }) => {
     const { otherCash, food, person } = await household()
+    await giveAccess(otherCash, person, { spend: true })
     await createEntry(expense(otherCash, food, 700), memberFor(person))
 
     const { expected, difference } = await countCash(
@@ -611,7 +613,7 @@ test.group('Ledger | cash count', (group) => {
       await assertRefused(assert, 'accountId', /Only cash/, count(id, 1))
     }
     await assertRefused(assert, 'accountId', /does not exist/, count(0, 1))
-    await assertRefused(assert, 'accountId', /Only its owner/, count(otherCash.id, 1))
+    await assertRefused(assert, 'accountId', /You cannot count/, count(otherCash.id, 1))
     await archive(cash)
     await assertRefused(assert, 'accountId', /is archived/, count(cash.id, 1))
   })

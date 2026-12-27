@@ -1,0 +1,406 @@
+import Attachment from '#models/attachment'
+import Transaction from '#models/transaction'
+import { test } from '@japa/runner'
+import db from '@adonisjs/lucid/services/db'
+import testUtils from '@adonisjs/core/services/test_utils'
+import type { Rights } from '#services/account_access'
+import { today } from '#services/dates'
+import { createEntry } from '#services/ledger'
+import { addRepayment, createLoan } from '#services/loans'
+import { createScheduledItem } from '#services/scheduled_items'
+import { inertiaPage } from '#tests/helpers/browser'
+import {
+  cardFields,
+  createAccount,
+  createCategory,
+  createPerson,
+  giveAccess,
+} from '#tests/helpers/ledger'
+import { memberFor } from '#tests/helpers/households'
+import { signedIn } from '#tests/helpers/reports'
+
+/**
+ * What the app answers when someone uses an account that is not theirs. Which
+ * rights each action needs is in "tests/unit/account_access.spec.ts".
+ */
+
+const date = today()
+const CANNOT_USE = 'You cannot add expenses to "Shared cash". Its owner can allow it'
+const CANNOT_CHANGE =
+  'You cannot change or delete this entry, because you cannot add expenses to "Shared cash"'
+const CANNOT_MANAGE = 'You cannot change "Shared cash". Its owner can let you manage it'
+
+/** "owner" has entries of each kind on their cash, and someone else is signed in */
+async function setup() {
+  const owner = await createPerson({ fullName: 'Owner' })
+  const { visit, person } = await signedIn()
+  const by = memberFor(owner)
+  const cash = await createAccount({
+    name: 'Shared cash',
+    type: 'cash',
+    userId: owner.id,
+    openingBalance: 777_777,
+  })
+  const own = await createAccount({ name: 'Own', userId: person.id, openingBalance: 50_000 })
+  const food = await createCategory()
+  const salary = await createCategory({ kind: 'income' })
+  const details = { date, note: null }
+  const loan = { ...details, person: 'Rahim', direction: 'lent' as const, dueOn: null }
+  const lent = await createLoan(
+    { ...loan, amount: 1_000, accountId: cash.id, predatesApp: false },
+    by
+  )
+  const unpaid = await createLoan(
+    { ...loan, amount: 1_000, accountId: cash.id, predatesApp: false },
+    by
+  )
+
+  return {
+    owner,
+    visit,
+    person,
+    cash,
+    own,
+    food,
+    salary,
+    expense: await createEntry(
+      { ...details, type: 'expense', amount: 100, fromAccountId: cash.id, categoryId: food.id },
+      by
+    ),
+    income: await createEntry(
+      { ...details, type: 'income', amount: 4_200, toAccountId: cash.id, categoryId: salary.id },
+      by
+    ),
+    lent: lent.loan,
+    unpaid: unpaid.loan,
+    repayment: await addRepayment(
+      lent.loan.id,
+      { ...details, amount: 300, accountId: cash.id },
+      by
+    ),
+    cost: await createScheduledItem(
+      {
+        name: 'Rent',
+        amount: 500,
+        categoryId: food.id,
+        accountId: null,
+        frequency: 'monthly',
+        nextDueOn: date,
+        note: null,
+      },
+      by
+    ),
+    give: (rights: Partial<Rights>) => giveAccess(cash, person, rights),
+  }
+}
+
+type Setup = Awaited<ReturnType<typeof setup>>
+
+async function stored() {
+  const tables = ['transactions', 'accounts', 'loans', 'scheduled_items', 'attachments']
+  const rows = []
+  for (const table of tables) rows.push(await db.from(table).select('*').orderBy('id'))
+
+  return rows
+}
+
+const strings = (values: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(values).map(([key, value]) => [key, String(value)]))
+
+const money = { amount: '5', date, note: '' }
+
+/** Requests that the forms and buttons send, and where the refusal shows */
+const REFUSED: [
+  title: string,
+  method: string,
+  path: (s: Setup) => string,
+  body: (s: Setup) => Record<string, unknown>,
+  /** The field, or null for a toast after a button without a form */
+  field: string | null,
+  message: string,
+][] = [
+  [
+    'an expense',
+    'POST',
+    () => '/transactions',
+    (s) => ({ ...money, type: 'expense', fromAccountId: s.cash.id, categoryId: s.food.id }),
+    'fromAccountId',
+    CANNOT_USE,
+  ],
+  [
+    'an income',
+    'POST',
+    () => '/transactions',
+    (s) => ({ ...money, type: 'income', toAccountId: s.cash.id, categoryId: s.salary.id }),
+    'toAccountId',
+    CANNOT_USE,
+  ],
+  [
+    'a transfer out',
+    'POST',
+    () => '/transactions',
+    (s) => ({ ...money, type: 'transfer', fromAccountId: s.cash.id, toAccountId: s.own.id }),
+    'fromAccountId',
+    CANNOT_USE,
+  ],
+  [
+    'a changed entry',
+    'PUT',
+    (s) => `/transactions/${s.expense.id}`,
+    (s) => ({ ...money, type: 'expense', fromAccountId: s.own.id, categoryId: s.food.id }),
+    'entry',
+    CANNOT_CHANGE,
+  ],
+  [
+    'a deleted entry',
+    'DELETE',
+    (s) => `/transactions/${s.expense.id}`,
+    () => ({}),
+    null,
+    CANNOT_CHANGE,
+  ],
+  [
+    'a loan',
+    'POST',
+    () => '/loans',
+    (s) => ({ ...money, person: 'A', direction: 'lent', accountId: s.cash.id }),
+    'accountId',
+    CANNOT_USE,
+  ],
+  [
+    'a borrowed loan',
+    'POST',
+    () => '/loans',
+    (s) => ({ ...money, person: 'A', direction: 'borrowed', accountId: s.cash.id }),
+    'accountId',
+    CANNOT_USE,
+  ],
+  [
+    'a changed loan',
+    'PUT',
+    (s) => `/loans/${s.lent.id}`,
+    (s) => ({ ...money, person: 'A', direction: 'lent', accountId: s.own.id }),
+    'loan',
+    CANNOT_CHANGE,
+  ],
+  ['a deleted loan', 'DELETE', (s) => `/loans/${s.unpaid.id}`, () => ({}), null, CANNOT_CHANGE],
+  [
+    'a repayment',
+    'POST',
+    (s) => `/loans/${s.lent.id}/repayments`,
+    (s) => ({ ...money, accountId: s.cash.id }),
+    'accountId',
+    CANNOT_USE,
+  ],
+  [
+    'a changed repayment',
+    'PUT',
+    (s) => `/loans/${s.lent.id}/repayments/${s.repayment.id}`,
+    (s) => ({ ...money, accountId: s.own.id }),
+    'repayment',
+    CANNOT_CHANGE,
+  ],
+  [
+    'a deleted repayment',
+    'DELETE',
+    (s) => `/loans/${s.lent.id}/repayments/${s.repayment.id}`,
+    () => ({}),
+    null,
+    CANNOT_CHANGE,
+  ],
+  [
+    'a planned cost',
+    'POST',
+    () => '/scheduled',
+    (s) => ({
+      ...{ name: 'A', amount: '5', frequency: 'monthly', nextDueOn: date },
+      ...{ accountId: s.cash.id, categoryId: s.food.id },
+    }),
+    'accountId',
+    CANNOT_USE,
+  ],
+  [
+    'an account set on a cost',
+    'PUT',
+    (s) => `/scheduled/${s.cost.id}`,
+    (s) => ({
+      ...{ name: 'A', amount: '5', frequency: 'monthly', nextDueOn: date },
+      ...{ accountId: s.cash.id, categoryId: s.food.id },
+    }),
+    'accountId',
+    CANNOT_USE,
+  ],
+  [
+    'a paid cost',
+    'POST',
+    (s) => `/scheduled/${s.cost.id}/pay`,
+    (s) => ({ dueOn: date, amount: '5', date, fromAccountId: s.cash.id }),
+    'fromAccountId',
+    CANNOT_USE,
+  ],
+  [
+    'a changed account',
+    'PUT',
+    (s) => `/accounts/${s.cash.id}`,
+    () => ({ name: 'Mine', openingBalance: '1' }),
+    'account',
+    CANNOT_MANAGE,
+  ],
+  [
+    'a cash count',
+    'POST',
+    (s) => `/accounts/${s.cash.id}/count`,
+    () => ({ countedAmount: '1' }),
+    'countedAmount',
+    'You cannot count "Shared cash"',
+  ],
+  [
+    'an archived account',
+    'POST',
+    (s) => `/accounts/${s.cash.id}/archive`,
+    () => ({}),
+    null,
+    CANNOT_MANAGE,
+  ],
+  [
+    'a restored account',
+    'POST',
+    (s) => `/accounts/${s.cash.id}/restore`,
+    () => ({}),
+    null,
+    CANNOT_MANAGE,
+  ],
+  [
+    'a deleted account',
+    'DELETE',
+    (s) => `/accounts/${s.cash.id}`,
+    () => ({}),
+    null,
+    'Only its owner can delete "Shared cash"',
+  ],
+]
+
+test.group('Account access, over HTTP', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  for (const [title, method, path, body, field, message] of REFUSED) {
+    test(`refuses ${title} next to what is wrong`, async ({ assert }) => {
+      const all = await setup()
+      const before = await stored()
+
+      const response = await all.visit(path(all), strings(body(all)), method, '/household')
+      assert.equal(response.status, 302)
+
+      const { props, flash } = await inertiaPage(all.visit, '/household')
+      if (field) assert.deepEqual(props.errors, { [field]: message })
+      else assert.equal(flash?.error, message)
+      assert.isUndefined(flash?.success)
+      assert.deepEqual(await stored(), before)
+    })
+  }
+
+  test('refuses a file for an entry of an account that is not theirs', async ({ assert }) => {
+    const { visit, expense, cash, food } = await setup()
+    const form = new FormData()
+    const fields = { ...money, type: 'expense', fromAccountId: cash.id, categoryId: food.id }
+    for (const [key, value] of Object.entries(fields)) form.append(key, String(value))
+    form.append('attachments[0]', new File(['%PDF-1.4 new'], 'new.pdf'))
+
+    await visit(`/transactions/${expense.id}`, form, 'PUT', '/household')
+
+    const { props } = await inertiaPage(visit, '/household')
+    assert.deepEqual(props.errors, { entry: CANNOT_CHANGE })
+    assert.lengthOf(await Attachment.all(), 0)
+  })
+
+  test('answers every guess of a hidden opening balance alike', async ({ assert }) => {
+    const { visit, person, owner, cash, give } = await setup()
+    const visa = await createAccount({
+      ...cardFields,
+      name: 'Visa',
+      userId: owner.id,
+      openingBalance: -4_000,
+    })
+    await give({ manage: true })
+    await giveAccess(visa, person, { manage: true })
+    const answer = async (id: number, body: Record<string, string>) => {
+      const response = await visit(`/accounts/${id}`, body, 'PUT', '/household')
+      const { props, flash } = await inertiaPage(visit, '/household')
+      return [response.status, response.headers.get('location'), props.errors, flash]
+    }
+
+    const without = await answer(cash.id, { name: 'Purse' })
+    assert.deepEqual(without, [302, '/accounts', {}, { success: 'Saved "Purse"' }])
+    for (const openingBalance of ['7777.77', '1', '', 'abc', '99999999999999']) {
+      assert.deepEqual(await answer(cash.id, { name: 'Purse', openingBalance }), without)
+    }
+
+    const days = { name: 'Visa', statementDay: '3', dueDay: '4' }
+    const card = await answer(visa.id, days)
+    assert.deepEqual(card, [302, '/accounts', {}, { success: 'Saved "Visa"' }])
+    for (const figures of [
+      { amountOwed: '40', creditLimit: '50000', openingSide: 'owed' },
+      { amountOwed: '1', creditLimit: '1', openingSide: 'overpaid' },
+      { amountOwed: 'abc', creditLimit: '-1', openingSide: 'x' },
+    ]) {
+      assert.deepEqual(await answer(visa.id, { ...days, ...figures }), card)
+    }
+
+    await cash.refresh()
+    await visa.refresh()
+    assert.equal(cash.openingBalance, 777_777)
+    assert.deepEqual([visa.openingBalance, visa.creditLimit, visa.dueDay], [-4_000, 5_000_000, 4])
+    // Whoever sees the balance has to send it, and can change it
+    await give({ manage: true, view: true })
+    const [, , errors] = await answer(cash.id, { name: 'Purse' })
+    assert.deepEqual(errors, { openingBalance: 'Enter the opening balance' })
+    await answer(cash.id, { name: 'Purse', openingBalance: '5' })
+    await cash.refresh()
+    assert.equal(cash.openingBalance, 500)
+  })
+
+  test('names no hidden amount after a deletion or a refused count', async ({ assert }) => {
+    const { visit, cash, income, expense, unpaid, repayment, lent, give } = await setup()
+    const flashAfter = async (path: string) => {
+      await visit(path, {}, 'DELETE', '/household')
+      const { flash } = await inertiaPage(visit, '/household')
+      return flash
+    }
+    await give({ spend: true, manage: true })
+
+    assert.deepEqual(await flashAfter(`/transactions/${income.id}`), { success: 'Deleted income' })
+    // Everyone may see the expenses of the household
+    assert.deepEqual(await flashAfter(`/transactions/${expense.id}`), {
+      success: 'Deleted expense of ৳1.00',
+    })
+    assert.deepEqual(await flashAfter(`/loans/${lent.id}/repayments/${repayment.id}`), {
+      success: 'Deleted repayment',
+    })
+    assert.deepEqual(await flashAfter(`/loans/${unpaid.id}`), { success: 'Deleted the loan' })
+
+    await visit(`/accounts/${cash.id}/count`, { countedAmount: '1' }, 'POST', '/household')
+    const { props } = await inertiaPage(visit, '/household')
+    assert.deepEqual(props.errors, {
+      countedAmount: 'You cannot count "Shared cash", because you cannot see its balance',
+    })
+
+    await give({ spend: true, view: true })
+    assert.deepEqual(await flashAfter(`/loans/${lent.id}`), {
+      success: 'Deleted the loan of ৳10.00',
+    })
+  })
+
+  test('lets them do what they were given', async ({ assert }) => {
+    const { visit, person, cash, food, give } = await setup()
+    await give({ spend: true, view: true, manage: true })
+    const entry = { ...money, type: 'expense', fromAccountId: cash.id, categoryId: food.id }
+
+    await visit('/transactions', strings(entry), 'POST', '/household')
+    const saved = await Transaction.findByOrFail('createdBy', person.id)
+    assert.deepEqual([saved.fromAccountId, saved.amount], [cash.id, 500])
+
+    await visit(`/accounts/${cash.id}/count`, { countedAmount: '100' }, 'POST', '/household')
+    const { flash } = await inertiaPage(visit, '/household')
+    assert.match(flash!.success, /^Recorded ৳/)
+  })
+})

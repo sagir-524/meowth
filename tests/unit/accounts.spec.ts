@@ -16,7 +16,12 @@ import {
   restoreAccount,
   updateAccount,
 } from '#services/accounts'
-import { createAccount as account, createCategory, createPerson } from '#tests/helpers/ledger'
+import {
+  createAccount as account,
+  createCategory,
+  createPerson,
+  giveAccess,
+} from '#tests/helpers/ledger'
 import { inDefaultHousehold, memberFor } from '#tests/helpers/households'
 
 async function assertRefused(
@@ -38,6 +43,7 @@ async function assertRefused(
 
 async function spend(accountId: number, amount: number) {
   const [person, category] = [await createPerson(), await createCategory()]
+  await giveAccess(await Account.findOrFail(accountId), person, { spend: true })
 
   return createEntry(
     {
@@ -115,7 +121,7 @@ test.group('Account service', (group) => {
     assert.equal(visa.userId, person.id)
   })
 
-  test('lets only the owner change an account', async ({ assert }) => {
+  test('lets nobody else change an account by default', async ({ assert }) => {
     const [owner, other] = [await createPerson(), await createPerson()]
     const bank = await account({ name: 'City', userId: owner.id })
     const old = await account({ userId: owner.id, archivedAt: DateTime.now() })
@@ -124,10 +130,12 @@ test.group('Account service', (group) => {
       () => updateAccount(bank.id, { name: 'X', openingBalance: 9 }, memberFor(other)),
       () => archiveAccount(bank.id, memberFor(other)),
       () => restoreAccount(old.id, memberFor(other)),
-      () => deleteAccount(bank.id, memberFor(other)),
     ]) {
-      await assertRefused(assert, 'account', /Only its owner can change/, write)
+      await assertRefused(assert, 'account', /You cannot change/, write)
     }
+    await assertRefused(assert, 'account', /Only its owner can delete/, () =>
+      deleteAccount(bank.id, memberFor(other))
+    )
 
     await bank.refresh()
     await old.refresh()

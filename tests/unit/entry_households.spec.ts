@@ -47,6 +47,7 @@ import { createOtherHousehold, createPerson, enter, memberFor } from '#tests/hel
 import {
   createAccount,
   createCategory,
+  giveAccess,
   insertEntry,
   loanColumns,
   waitForLocks,
@@ -432,6 +433,7 @@ test.group('Entries of two households', (group) => {
       toOwnerId: owner.id,
     })
     // The side that is no longer used loses its owner too
+    await giveAccess(bank, owner, { spend: true })
     await updateEntry(entry.id, spend(theirCash.id, otherFood.id, 300), memberFor(owner))
     await entry.refresh()
     assert.include(entry.serialize(), { fromOwnerId: owner.id, toOwnerId: null })
@@ -529,6 +531,7 @@ test.group('Entries of two households', (group) => {
       },
     ])
     await same.merge({ archivedAt: same.createdAt, openingBalance: 100 }).save()
+    await giveAccess(same, home, { view: true })
     const [warning] = await archivedBalanceWarnings(home, [same.id])
     assert.match(warning, /^"City Bank" \(shanta@example\.com\) is archived but now holds/)
   })
@@ -570,7 +573,9 @@ test.group('Entries of two households', (group) => {
 
     const error = await refused(() => createEntry(spend(cash.id, food.id, 1), outsider))
 
-    assert.equal(error.constraint, 'transactions_creator_member_foreign')
+    // Before PostgreSQL has to refuse the creator, as the group below tests
+    assert.equal(error.field, 'fromAccountId')
+    assert.match(error.message, /You cannot add expenses/)
     assert.notEqual(theirs.householdId, mine.householdId)
   })
 })

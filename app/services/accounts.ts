@@ -4,6 +4,7 @@ import ScheduledItem from '#models/scheduled_item'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
+import { accessTo, type Access } from '#services/account_access'
 import { findBalance, listBalances, listOwnBalances, type AccountBalance } from '#services/balances'
 import { memberIds } from '#services/household_members'
 import type { HouseholdRef, Member, PersonRef } from '#services/households'
@@ -13,8 +14,8 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * Creating, changing, archiving and deleting accounts. An account belongs to the
  * person who added it, who uses it in every household they belong to. So the
  * accounts of a household are those of its members, and any other does not exist
- * there. Members see all of them and can record entries on them, but only the
- * owner can change an account.
+ * there. The owner decides which members may record entries on it and change it
+ * (see app/services/account_access.ts), and only the owner can delete it.
  *
  * Whether an account is empty or has entries counts all households, not only the
  * open one.
@@ -157,7 +158,15 @@ export async function createAccount(
   )
 }
 
-/** Changes an account. Its type stays, and archived accounts cannot be changed. */
+/**
+ * Changes an account. Its type stays, and archived accounts cannot be changed.
+ *
+ * Someone who may change it but not see its balance cannot change what would give
+ * the balance away: the opening balance and a card's credit limit. Those are left
+ * as they are, whatever is sent, and the outcome is the same for every value, so
+ * that nobody can find the balance by guessing. For everyone, a figure that is
+ * missing stays as it is.
+ */
 export async function updateAccount(
   id: number,
   input: AccountInput,
@@ -165,13 +174,13 @@ export async function updateAccount(
 ): Promise<Account> {
   return mapConflicts(() =>
     db.transaction(async (client) => {
-      const account = await lockOwnAccount(id, member, client)
+      const { account, access } = await lockAccount(id, 'manage', member, client)
       // A new opening balance could give an archived account a hidden balance
       if (account.archivedAt) {
         throw new AccountError('account', 'Restore this account before changing it')
       }
 
-      return account.merge(toColumns(account.type, input)).save()
+      return account.merge(toChanges(account.type, input, access.view)).save()
     })
   )
 }
@@ -182,7 +191,7 @@ export async function updateAccount(
  */
 export async function archiveAccount(id: number, member: Member): Promise<Account> {
   return db.transaction(async (client) => {
-    const account = await lockOwnAccount(id, member, client)
+    const { account } = await lockAccount(id, 'manage', member, client)
     if (account.archivedAt) return account
 
     // Read after the lock, so that it includes what the lock waited for
@@ -200,7 +209,7 @@ export async function restoreAccount(id: number, member: Member): Promise<Accoun
   let name = ''
   try {
     return await db.transaction(async (client) => {
-      const account = await lockOwnAccount(id, member, client)
+      const { account } = await lockAccount(id, 'manage', member, client)
       name = account.name
       account.archivedAt = null
       return account.save()
@@ -227,7 +236,7 @@ export async function deleteAccount(id: number, member: Member): Promise<Account
       .orderBy('id')
       .forUpdate()
 
-    const account = await lockOwnAccount(id, member, client)
+    const { account } = await lockAccount(id, 'owner', member, client)
     const entry = await Transaction.query({ client })
       .where('fromAccountId', account.id)
       .orWhere('toAccountId', account.id)
@@ -267,15 +276,29 @@ export async function createCashAccountFor(
   }
 }
 
-/** Locks an account for a change, which only its owner can make */
-async function lockOwnAccount(id: number, member: Member, client: TransactionClientContract) {
+/** Locks an account for a change that needs "Manage", or that only its owner can make */
+async function lockAccount(
+  id: number,
+  needs: 'manage' | 'owner',
+  member: Member,
+  client: TransactionClientContract
+): Promise<{ account: Account; access: Access }> {
   const { id: accountId } = await findAccountOrFail(member, id, client)
   const account = await Account.query({ client }).where('id', accountId).forUpdate().firstOrFail()
-  if (account.userId !== member.id) {
-    throw new AccountError('account', `Only its owner can change "${account.name}"`)
+
+  // Asked after the lock, so that access taken away while it waited counts
+  const rights = await accessTo(member, [accountId], client)
+  const access = rights.get(accountId)
+  if (!access?.[needs]) {
+    throw new AccountError(
+      'account',
+      needs === 'owner'
+        ? `Only its owner can delete "${account.name}"`
+        : `You cannot change "${account.name}". Its owner can let you manage it`
+    )
   }
 
-  return account
+  return { account, access }
 }
 
 function toColumns(type: AccountType, input: AccountInput) {
@@ -293,6 +316,17 @@ function toColumns(type: AccountType, input: AccountInput) {
   }
 
   return { name, openingBalance: input.openingBalance! }
+}
+
+/** The columns to change, without figures that are missing or may not be changed */
+function toChanges(type: AccountType, input: AccountInput, seesBalance: boolean) {
+  const columns: Partial<ReturnType<typeof toColumns>> = toColumns(type, input)
+  const opening = type === 'card' ? input.amountOwed : input.openingBalance
+
+  if (!seesBalance || opening === undefined) delete columns.openingBalance
+  if (!seesBalance || input.creditLimit === undefined) delete columns.creditLimit
+
+  return columns
 }
 
 async function mapConflicts<T>(write: () => Promise<T>): Promise<T> {

@@ -4,7 +4,9 @@ import Loan from '#models/loan'
 import Category from '#models/category'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
+import { setAccess, type Rights } from '#services/account_access'
 import { createPerson, defaultHousehold } from '#tests/helpers/households'
+import type { Member } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 export { createPerson }
@@ -27,6 +29,27 @@ export async function createAccount(fields: Partial<Account> = {}) {
   }
 
   return Account.create({ name: `Account ${++names}`, type: 'bank', ...fields, userId })
+}
+
+/**
+ * Lets someone use another member's account, as its owner does in the app: in the
+ * household they have open, or in that of the member given. Only what is named is
+ * given. Does nothing for one's own.
+ */
+export async function giveAccess(
+  { id, userId }: Account,
+  person: User | Member,
+  rights: Partial<Rights>
+): Promise<void> {
+  if (userId === person.id) return
+  const householdId = 'householdId' in person ? person.householdId : person.currentHouseholdId!
+
+  await setAccess(
+    id,
+    person.id,
+    { view: false, spend: false, manage: false, ...rights },
+    { id: userId, householdId }
+  )
 }
 
 /** In the default household unless told otherwise */

@@ -30,7 +30,13 @@ import {
   type RepaymentInput,
 } from '#services/loans'
 import { categoryTotals, compareMonths, monthSeries, monthTotals } from '#services/reports'
-import { createAccount, createCategory, createPerson, waitForLocks } from '#tests/helpers/ledger'
+import {
+  createAccount,
+  createCategory,
+  createPerson,
+  giveAccess,
+  waitForLocks,
+} from '#tests/helpers/ledger'
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -50,11 +56,15 @@ type Home = { person: User; bank: Account; cash: Account }
 
 /** The bank holds 1,00,000 paisa and cash 50,000 */
 async function household(): Promise<Home> {
-  return {
+  const home = {
     person: await createPerson(),
     bank: await createAccount({ openingBalance: 100_000 }),
     cash: await createAccount({ type: 'cash', openingBalance: 50_000 }),
   }
+  await giveAccess(home.bank, home.person, { spend: true })
+  await giveAccess(home.cash, home.person, { spend: true })
+
+  return home
 }
 
 /** 30,000 paisa lent from the bank on 10 January 2026, unless given otherwise */
@@ -292,6 +302,7 @@ test.group('Loans', (group) => {
 
   test('refuses bad loans', async ({ assert }) => {
     const archived = await createAccount({ archivedAt: DateTime.now() })
+    await giveAccess(archived, home.person, { spend: true })
     const cases: [LoanField, RegExp, Partial<NewLoanInput>][] = [
       ['person', /Enter the name/, { person: ' ' }],
       ['person', /100 characters/, { person: 'x'.repeat(101) }],
@@ -321,6 +332,7 @@ test.group('Loans', (group) => {
     const { person, cash } = home
     const { loan } = await createLoan(loanInput(home), memberFor(person))
     const archived = await createAccount({ archivedAt: DateTime.now() })
+    await giveAccess(archived, person, { spend: true })
     const cases: [LoanField, RegExp, Partial<RepaymentInput>][] = [
       ['amount', /greater than zero/, { amount: 0 }],
       ['date', /from 10 January 2026, so it cannot be repaid earlier/, { date: '2026-01-09' }],

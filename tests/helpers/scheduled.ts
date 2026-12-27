@@ -2,7 +2,7 @@ import type User from '#models/user'
 import type Account from '#models/account'
 import type Category from '#models/category'
 import db from '@adonisjs/lucid/services/db'
-import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+import { createAccount, createCategory, createPerson, giveAccess } from '#tests/helpers/ledger'
 import { removePeople, memberFor } from '#tests/helpers/households'
 import {
   createScheduledItem,
@@ -16,11 +16,14 @@ export const NOW = new Date('2026-03-15T06:00:00Z')
 export type Home = { person: User; bank: Account; housing: Category }
 
 export async function household(): Promise<Home> {
-  return {
+  const home = {
     person: await createPerson(),
     bank: await createAccount({ openingBalance: 100_000 }),
     housing: await createCategory({ name: 'Housing' }),
   }
+  await giveAccess(home.bank, home.person, { spend: true })
+
+  return home
 }
 
 /** Rent of 15,000 paisa, monthly on the 31st unless given otherwise */

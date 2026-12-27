@@ -12,6 +12,7 @@ import {
   createAccount as account,
   createCategory as category,
   createPerson,
+  giveAccess,
 } from '#tests/helpers/ledger'
 import { memberFor } from '#tests/helpers/households'
 
@@ -81,8 +82,12 @@ function form(home: Household, type: string, fields: Record<string, string> = {}
   return { ...details, ...accounts[type], ...fields } as Record<string, string>
 }
 
-const spend = (home: Household, person: User, fields: Partial<EntryInput> = {}) =>
-  createEntry(
+/** Its accounts are the first person's, so anyone else is given access first */
+async function spend(home: Household, person: User, fields: Partial<EntryInput> = {}) {
+  await giveAccess(home.cash, person, { view: true, spend: true })
+  await giveAccess(home.bank, person, { view: true, spend: true })
+
+  return createEntry(
     {
       type: 'expense',
       amount: 500,
@@ -94,6 +99,7 @@ const spend = (home: Household, person: User, fields: Partial<EntryInput> = {}) 
     } as EntryInput,
     memberFor(person)
   )
+}
 
 const archive = (item: Account) => item.merge({ archivedAt: DateTime.now() }).save()
 

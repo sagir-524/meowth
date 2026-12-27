@@ -6,6 +6,7 @@ import PushDelivery from '#models/push_delivery'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
 import { archiveAccount, createAccount } from '#services/accounts'
+import { setAccess } from '#services/account_access'
 import { saveAlert } from '#services/alert_delivery'
 import { saveWithAttachments } from '#services/attachments'
 import { setDefaultLimit, setMonthLimit, setSavingsTarget } from '#services/budgets'
@@ -73,6 +74,17 @@ export async function fillHousehold({ household, owner, recorder, marked }: Opti
     },
     owner
   )
+
+  // Someone else in it, who may do some things with the accounts of the owner. The
+  // recorder may use those that the entries below are on.
+  const relative = await createPerson({ household, fullName: text('relative') })
+  const asOwner = { id: owner.id, householdId: household.id }
+  await setAccess(bank.id, relative.id, { view: true, spend: false, manage: true }, asOwner)
+  if (recorder.id !== owner.id) {
+    for (const { id } of [bank, card]) {
+      await setAccess(id, recorder.id, { view: true, spend: true, manage: true }, asOwner)
+    }
+  }
 
   const category = (name: string, parentId: number | null = null) =>
     createCategory(member, { name: text(name), kind: 'expense', parentId })
@@ -257,6 +269,8 @@ export async function fillHousehold({ household, owner, recorder, marked }: Opti
   return {
     household: household.id,
     person: owner.id,
+    /** A member who was given access to "bank" */
+    relative: relative.id,
     bank: bank.id,
     wallet: wallet.id,
     cash: cash.id,

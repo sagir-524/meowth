@@ -24,7 +24,7 @@ import {
   memberFor,
   removePeople,
 } from '#tests/helpers/households'
-import { cardFields, createAccount, createCategory } from '#tests/helpers/ledger'
+import { cardFields, createAccount, createCategory, giveAccess } from '#tests/helpers/ledger'
 import { NOW } from '#tests/helpers/scheduled'
 
 /**
@@ -167,6 +167,15 @@ test.group('Personal Safe to spend', (group) => {
     const all = await people()
     const { me, home, other, flatmate, colleague, stranger, bank } = all
 
+    for (const [owned, by] of [
+      [bank, memberFor(flatmate)],
+      [bank, memberFor(colleague)],
+      [all.flatmateBank, home],
+      [all.colleagueBank, other],
+    ] as const) {
+      await giveAccess(owned, by, { spend: true })
+    }
+
     // Mine: my account, added by someone else, in both households
     await cost(memberFor(flatmate), all.food, bank, 1)
     await cost(memberFor(colleague), all.otherFood, bank, 2)
@@ -218,6 +227,9 @@ test.group('Personal net', (group) => {
     const { me, home, other, flatmate, account, bank } = all
     const old = await account(me, { openingBalance: 0 })
     const card = await account(me, { ...cardFields })
+    await giveAccess(bank, flatmate, { spend: true })
+    await giveAccess(all.flatmateBank, home, { spend: true })
+    await giveAccess(all.colleagueBank, other, { spend: true })
 
     await earn(home, bank, all.salary, 50_000)
     await earn(other, bank, all.otherSalary, 7_000)

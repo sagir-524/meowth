@@ -5,8 +5,8 @@ import { setSavingsTarget } from '#services/budgets'
 import { createEntry } from '#services/ledger'
 import { safeToSpend } from '#services/safe_to_spend'
 import { markPaid } from '#services/scheduled_items'
-import { cardFields, createAccount } from '#tests/helpers/ledger'
-import { addItem, household, NOW, payment } from '#tests/helpers/scheduled'
+import { cardFields, createAccount, giveAccess } from '#tests/helpers/ledger'
+import { addItem, household, NOW, payment, type Home } from '#tests/helpers/scheduled'
 import { memberFor, defaultHousehold } from '#tests/helpers/households'
 
 /**
@@ -26,10 +26,12 @@ async function figures(now = NOW) {
 }
 
 /** The bank has 100,000 paisa. A card owes 7,000, a wallet holds 5,000. */
-async function withCard(openingBalance = -7_000) {
+async function withCard({ person }: Home, openingBalance = -7_000) {
   await createAccount({ type: 'wallet', openingBalance: 5_000 })
+  const card = await createAccount({ ...cardFields, name: 'Visa', openingBalance })
+  await giveAccess(card, person, { spend: true })
 
-  return createAccount({ ...cardFields, name: 'Visa', openingBalance })
+  return card
 }
 
 test.group('Safe to spend', (group) => {
@@ -40,7 +42,7 @@ test.group('Safe to spend', (group) => {
     assert,
   }) => {
     const home = await household()
-    await withCard()
+    await withCard(home)
     await setSavingsTarget(me, 10_000, { now: NOW })
     await addItem(home, { amount: 15_000, nextDueOn: '2026-03-31' })
 
@@ -88,7 +90,7 @@ test.group('Safe to spend', (group) => {
     .with([{ from: 'bank' }, { from: 'card' }] as const)
     .run(async ({ assert }, { from }) => {
       const home = await household()
-      const card = await withCard()
+      const card = await withCard(home)
       const rent = await addItem(home, { nextDueOn: '2026-03-10' })
       const before = await figures()
 
@@ -106,7 +108,7 @@ test.group('Safe to spend', (group) => {
 
   test('does not count a card bill again, and leaves out archived accounts', async ({ assert }) => {
     const home = await household()
-    const card = await withCard()
+    const card = await withCard(home)
     await createAccount({ openingBalance: 999, archivedAt: DateTime.now() })
     await createAccount({
       ...cardFields,
@@ -134,8 +136,7 @@ test.group('Safe to spend', (group) => {
   test('is not raised by an overpaid card, and has no savings without a target', async ({
     assert,
   }) => {
-    await household()
-    await withCard(4_000)
+    await withCard(await household(), 4_000)
 
     const { cardsOwed, savings, result } = await figures()
 

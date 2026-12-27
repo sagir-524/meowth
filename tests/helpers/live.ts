@@ -16,7 +16,9 @@ export async function listen(visit: Browser, uid: string, channel: string) {
       let found
       while ((found = buffer.match(/data: (.*)\n\n/))) {
         buffer = buffer.slice(found.index! + found[0].length)
-        messages.push(JSON.parse(found[1]))
+        const message = JSON.parse(found[1])
+        // Sent every 25 seconds to keep the stream open
+        if (message.channel !== '$$transmit/ping') messages.push(message)
       }
     }
   })()

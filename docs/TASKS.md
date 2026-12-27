@@ -196,7 +196,7 @@ The app must not be opened to the public before task 5.2 is done.
 | 2.2 | Forgotten password | Sonnet | Yes |
 | 2.3 | Invitations | Opus | Yes |
 | 2.4 | Invitation notifications | Opus | Yes |
-| 3.1 | Permissions on writes | Opus |  |
+| 3.1 | Permissions on writes | Opus | Yes |
 | 3.2 | Privacy on reads | Opus |  |
 | 3.3 | Access dialog and private balances on screen | Sonnet |  |
 | 4.1 | Household or personal: data and services | Sonnet |  |

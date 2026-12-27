@@ -3,7 +3,7 @@ import { DateTime } from 'luxon'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { createEntry } from '#services/ledger'
 import { upcoming } from '#services/upcoming'
-import { cardFields, createAccount } from '#tests/helpers/ledger'
+import { cardFields, createAccount, giveAccess } from '#tests/helpers/ledger'
 import { addItem, household, type Home } from '#tests/helpers/scheduled'
 import { inDefaultHousehold, memberFor } from '#tests/helpers/households'
 
@@ -89,6 +89,7 @@ test.group('Upcoming', (group) => {
     const bank = await createAccount({ openingBalance: 100_000 })
     const home = await household()
     const card = await visa(-10_000, DateTime.fromISO('2026-03-25T00:00:00Z'))
+    await giveAccess(bank, home.person, { spend: true })
 
     assert.deepEqual(await at('2026-03-25', 7), [])
 

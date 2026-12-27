@@ -4,6 +4,7 @@ import ScheduledItem from '#models/scheduled_item'
 import ScheduledPayment from '#models/scheduled_payment'
 import db from '@adonisjs/lucid/services/db'
 import { addDays, isDate, today, type Frequency } from '#services/dates'
+import { accessTo, cannotSpend } from '#services/account_access'
 import { createEntry, isId, LedgerError, MAX_AMOUNT } from '#services/ledger'
 import { memberIds } from '#services/household_members'
 import { saveNextDue, unpaidDates } from '#services/scheduled_payments'
@@ -17,6 +18,10 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * Households: an item belongs to the household it was made in, for good, with its
  * category and the expenses that pay it. One of another household does not exist
  * here. Every query says so itself, so that no such row is locked either.
+ *
+ * Rights: the plans are the household's, so every member can add, change and
+ * delete them. Setting another account needs "Add expenses" on it, and so does
+ * paying from one, which the ledger checks.
  *
  * Locking: every change locks the item "for update" first, then accounts, then
  * the category, which is the ledger's order (see app/services/ledger.ts).
@@ -334,15 +339,16 @@ function checkDueDate(date: string | null, now?: Date): string {
 
 /**
  * Locks and checks the account, which a member has to own, and the category. An
- * item can keep archived ones. Returns the owner of the account, which has to be
- * saved with it.
+ * item can keep archived ones, and an account that this member may not use.
+ * Returns the owner of the account, which has to be saved with it.
  */
 async function checkReferences(
-  { householdId }: Member,
+  member: Member,
   { accountId, categoryId }: ScheduledItemInput,
   current: ScheduledItem | null,
   client: TransactionClientContract
 ): Promise<number | null> {
+  const { householdId } = member
   let ownerId: number | null = null
   if (accountId !== null) {
     const account = isId(accountId)
@@ -353,6 +359,10 @@ async function checkReferences(
           .first()
       : null
     if (!account) throw new ScheduledItemError('accountId', 'This account does not exist')
+    const access = await accessTo(member, [accountId], client)
+    if (accountId !== current?.accountId && !access.get(accountId)?.spend) {
+      throw new ScheduledItemError('accountId', cannotSpend(account))
+    }
     if (account.archivedAt && accountId !== current?.accountId) {
       throw new ScheduledItemError(
         'accountId',

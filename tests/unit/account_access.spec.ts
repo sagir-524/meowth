@@ -1,0 +1,1066 @@
+import type Account from '#models/account'
+import AccountPermission from '#models/account_permission'
+import Attachment from '#models/attachment'
+import type Category from '#models/category'
+import Household from '#models/household'
+import HouseholdMember from '#models/household_member'
+import Loan from '#models/loan'
+import Transaction from '#models/transaction'
+import type User from '#models/user'
+import { test } from '@japa/runner'
+import type { Assert } from '@japa/assert'
+import { DateTime } from 'luxon'
+import { rm } from 'node:fs/promises'
+import app from '@adonisjs/core/services/app'
+import db from '@adonisjs/lucid/services/db'
+import testUtils from '@adonisjs/core/services/test_utils'
+import {
+  AccessError,
+  accessTo,
+  canSeeEntry,
+  canSeeLoan,
+  setAccess,
+  viewableAccountIds,
+  type Rights,
+} from '#services/account_access'
+import {
+  archiveAccount,
+  deleteAccount,
+  restoreAccount,
+  updateAccount,
+  type AccountInput,
+} from '#services/accounts'
+import { attachmentsPath, saveWithAttachments } from '#services/attachments'
+import { today } from '#services/dates'
+import type { Member } from '#services/households'
+import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger'
+import {
+  addRepayment,
+  createLoan,
+  deleteLoan,
+  deleteRepayment,
+  updateLoan,
+  updateRepayment,
+} from '#services/loans'
+import {
+  createScheduledItem,
+  deleteScheduledItem,
+  markPaid,
+  updateScheduledItem,
+  type ScheduledItemInput,
+} from '#services/scheduled_items'
+import { archivedBalanceWarnings } from '#services/transactions'
+import {
+  createOtherHousehold,
+  createPerson,
+  enter,
+  memberFor,
+  removePeople,
+} from '#tests/helpers/households'
+import {
+  cardFields,
+  createAccount,
+  createCategory,
+  giveAccess,
+  insertEntry,
+  waitForLocks,
+} from '#tests/helpers/ledger'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+
+const details = () => ({ date: today(), note: null as string | null })
+
+const NOTHING: Rights = { view: false, spend: false, manage: false }
+
+/** All eight ways to set the switches */
+const COMBINATIONS: Rights[] = [false, true].flatMap((view) =>
+  [false, true].flatMap((spend) => [false, true].map((manage) => ({ view, spend, manage })))
+)
+
+const spend = (from: Account, category: Category, amount = 100) => ({
+  ...details(),
+  type: 'expense' as const,
+  amount,
+  fromAccountId: from.id,
+  categoryId: category.id,
+})
+const earn = (to: Account, category: Category, amount = 100) => ({
+  ...details(),
+  type: 'income' as const,
+  amount,
+  toAccountId: to.id,
+  categoryId: category.id,
+})
+const move = (from: Account, to: Account, amount = 100) => ({
+  ...details(),
+  type: 'transfer' as const,
+  amount,
+  fromAccountId: from.id,
+  toAccountId: to.id,
+})
+const lending = (account: Account | null, direction: 'lent' | 'borrowed' = 'lent') => ({
+  ...details(),
+  person: 'Rahim',
+  direction,
+  amount: 1_000,
+  dueOn: null,
+  accountId: account?.id ?? null,
+})
+const repaying = (account: Account, amount = 10) => ({
+  ...details(),
+  amount,
+  accountId: account.id,
+})
+const costing = (category: Category, account: Account | null): ScheduledItemInput => ({
+  name: 'Rent',
+  amount: 500,
+  categoryId: category.id,
+  accountId: account?.id ?? null,
+  frequency: 'monthly',
+  nextDueOn: today(),
+  note: null,
+})
+const paying = (account: Account) => ({
+  dueOn: today(),
+  amount: 500,
+  date: today(),
+  fromAccountId: account.id,
+})
+
+/** The rows are taken back, but the files that were stored are not */
+const removeStored = () => rm(attachmentsPath(), { recursive: true, force: true })
+
+async function refusal(write: () => Promise<unknown>) {
+  try {
+    await write()
+  } catch (error) {
+    return error as Error & { field?: string; constraint?: string }
+  }
+  throw new Error('Expected a refusal')
+}
+
+async function messageOf(write: () => Promise<unknown>) {
+  const { message } = await refusal(write)
+  return message
+}
+
+/** All rows that a write could touch */
+async function stored() {
+  const tables = [
+    ...['transactions', 'loans', 'attachments', 'accounts', 'account_permissions'],
+    ...['scheduled_items', 'scheduled_payments'],
+  ]
+  const rows = []
+  for (const table of tables) rows.push(await db.from(table).select('*').orderBy('id'))
+
+  return rows
+}
+
+/**
+ * Two members of one household. The account that everything is about belongs to
+ * "owner", who has recorded something of each kind on it. "guest" gets rights.
+ */
+async function home() {
+  const owner = await createPerson({ fullName: 'Owner' })
+  const guest = await createPerson({ fullName: 'Guest' })
+  const cash = await createAccount({
+    name: 'Shared',
+    type: 'cash',
+    userId: owner.id,
+    openingBalance: 10_000,
+  })
+  const food = await createCategory()
+  const salary = await createCategory({ kind: 'income' })
+  const asOwner = memberFor(owner)
+  const lent = await createLoan({ ...lending(cash), predatesApp: false }, asOwner)
+  const borrowed = await createLoan({ ...lending(cash, 'borrowed'), predatesApp: false }, asOwner)
+  const unpaid = await createLoan({ ...lending(cash), predatesApp: false }, asOwner)
+  const expense = await createEntry(spend(cash, food), asOwner)
+  const file = await Attachment.create({
+    transactionId: expense.id,
+    originalName: 'a.pdf',
+    mimeType: 'application/pdf',
+    size: 1,
+    storagePath: `not-there-${expense.id}`,
+    uploadedBy: owner.id,
+  })
+
+  return {
+    owner,
+    guest,
+    /** The account in question, with money on it */
+    cash,
+    /** Of the same owner, with the same rights: an empty one, and an archived one */
+    spare: await createAccount({ name: 'Spare', userId: owner.id }),
+    closed: await createAccount({
+      name: 'Closed',
+      userId: owner.id,
+      archivedAt: DateTime.now(),
+    }),
+    food,
+    salary,
+    expense,
+    file,
+    income: await createEntry(earn(cash, salary), asOwner),
+    lent: lent.loan,
+    borrowed: borrowed.loan,
+    /** Without repayments, so that it can be deleted */
+    unpaid: unpaid.loan,
+    repayment: await addRepayment(lent.loan.id, repaying(cash), asOwner),
+    cost: await createScheduledItem(costing(food, cash), asOwner),
+    otherCost: await createScheduledItem(costing(food, null), asOwner),
+  }
+}
+
+type Home = Awaited<ReturnType<typeof home>>
+
+/** What an action gets: the home, who acts, and things on an account of their own */
+type Scene = Home & {
+  by: Member
+  own: Account
+  ownExpense: Transaction
+  /** Away from "cash", which its account "own" allows, and the other way round */
+  away: Transaction
+  into: Transaction
+}
+
+type Needs = 'nothing' | 'spend' | 'manage' | 'manage and view' | 'owner'
+
+/** The rules. "nothing" is allowed for every member. */
+const ALLOWS: Record<Needs, (rights: Rights, isOwner: boolean) => boolean> = {
+  'nothing': () => true,
+  'spend': ({ spend: can }, isOwner) => isOwner || can,
+  'manage': ({ manage }, isOwner) => isOwner || manage,
+  'manage and view': ({ manage, view }, isOwner) => isOwner || (manage && view),
+  'owner': (_, isOwner) => isOwner,
+}
+
+const rename = { name: 'Renamed' }
+const attach = (add: { tmpPath: string; name: string; size: number }[], removeIds: number[]) => ({
+  add,
+  removeIds,
+})
+/** A file that is always there */
+const receipt = () => ({
+  tmpPath: app.makePath('public/icons/icon-192.png'),
+  name: 'a.png',
+  size: 1,
+})
+
+/** Every action on an account, and what someone else than its owner needs for it */
+const ACTIONS: [title: string, needs: Needs, run: (scene: Scene) => Promise<unknown>][] = [
+  ['record an expense', 'spend', ({ cash, food, by }) => createEntry(spend(cash, food), by)],
+  ['record an income', 'spend', ({ cash, salary, by }) => createEntry(earn(cash, salary), by)],
+  ['transfer out of it', 'spend', ({ cash, own, by }) => createEntry(move(cash, own), by)],
+  ['transfer into it', 'nothing', ({ cash, own, by }) => createEntry(move(own, cash), by)],
+
+  [
+    'change only the note of its expense',
+    'spend',
+    ({ cash, food, expense, by }) =>
+      updateEntry(expense.id, { ...spend(cash, food), note: 'New' }, by),
+  ],
+  [
+    'change its income',
+    'spend',
+    ({ cash, salary, income, by }) => updateEntry(income.id, earn(cash, salary, 7), by),
+  ],
+  [
+    'change a transfer out of it',
+    'spend',
+    ({ cash, own, away, by }) => updateEntry(away.id, move(cash, own, 7), by),
+  ],
+  [
+    'change a transfer into it',
+    'nothing',
+    ({ cash, own, into, by }) => updateEntry(into.id, move(own, cash, 7), by),
+  ],
+  [
+    'move its expense to an own account',
+    'spend',
+    ({ own, food, expense, by }) => updateEntry(expense.id, spend(own, food), by),
+  ],
+  [
+    'move an own expense onto it',
+    'spend',
+    ({ cash, food, ownExpense, by }) => updateEntry(ownExpense.id, spend(cash, food), by),
+  ],
+  [
+    'turn an own expense into its income',
+    'spend',
+    ({ cash, salary, ownExpense, by }) => updateEntry(ownExpense.id, earn(cash, salary), by),
+  ],
+  [
+    'turn its expense into a transfer to it',
+    'spend',
+    ({ cash, own, expense, by }) => updateEntry(expense.id, move(own, cash), by),
+  ],
+
+  ['delete its expense', 'spend', ({ expense, by }) => deleteEntry(expense.id, by)],
+  ['delete its income', 'spend', ({ income, by }) => deleteEntry(income.id, by)],
+  ['delete a transfer out of it', 'spend', ({ away, by }) => deleteEntry(away.id, by)],
+  ['delete a transfer into it', 'nothing', ({ into, by }) => deleteEntry(into.id, by)],
+
+  [
+    'lend from it',
+    'spend',
+    ({ cash, by }) => createLoan({ ...lending(cash), predatesApp: false }, by),
+  ],
+  [
+    'borrow into it',
+    'spend',
+    ({ cash, by }) => createLoan({ ...lending(cash, 'borrowed'), predatesApp: false }, by),
+  ],
+  [
+    'change who its loan is with',
+    'spend',
+    ({ cash, lent, by }) => updateLoan(lent.id, { ...lending(cash), person: 'Karim' }, by),
+  ],
+  [
+    'move its loan to an own account',
+    'spend',
+    ({ own, lent, by }) => updateLoan(lent.id, lending(own), by),
+  ],
+  ['delete its loan', 'spend', ({ unpaid, by }) => deleteLoan(unpaid.id, by)],
+  [
+    'receive a repayment on it',
+    'spend',
+    ({ cash, lent, by }) => addRepayment(lent.id, repaying(cash), by),
+  ],
+  [
+    'repay from it',
+    'spend',
+    ({ cash, borrowed, by }) => addRepayment(borrowed.id, repaying(cash), by),
+  ],
+  [
+    'change a repayment on it',
+    'spend',
+    ({ cash, repayment, by }) => updateRepayment(repayment.id, repaying(cash, 20), by),
+  ],
+  [
+    'move a repayment on it to an own account',
+    'spend',
+    ({ own, repayment, by }) => updateRepayment(repayment.id, repaying(own), by),
+  ],
+  ['delete a repayment on it', 'spend', ({ repayment, by }) => deleteRepayment(repayment.id, by)],
+
+  [
+    'plan a cost with it',
+    'spend',
+    ({ cash, food, by }) => createScheduledItem(costing(food, cash), by),
+  ],
+  [
+    'set it on a cost',
+    'spend',
+    ({ cash, food, otherCost, by }) => updateScheduledItem(otherCost.id, costing(food, cash), by),
+  ],
+  [
+    'change a cost that has it',
+    'nothing',
+    ({ cash, food, cost, by }) =>
+      updateScheduledItem(cost.id, { ...costing(food, cash), amount: 7 }, by),
+  ],
+  [
+    'take it off a cost',
+    'nothing',
+    ({ food, cost, by }) => updateScheduledItem(cost.id, costing(food, null), by),
+  ],
+  ['delete a cost that has it', 'nothing', ({ cost, by }) => deleteScheduledItem(cost.id, by)],
+  ['pay a cost from it', 'spend', ({ cash, cost, by }) => markPaid(cost.id, paying(cash), by)],
+  [
+    'pay a cost that has it from an own account',
+    'nothing',
+    ({ own, cost, by }) => markPaid(cost.id, paying(own), by),
+  ],
+
+  // As the entry form does, and with a write that checks nothing by itself
+  [
+    'attach a file to its expense',
+    'spend',
+    ({ cash, food, expense, by }) =>
+      saveWithAttachments(
+        (client) => updateEntry(expense.id, spend(cash, food), by, { client }),
+        attach([receipt()], []),
+        by
+      ),
+  ],
+  [
+    'attach a file without changing its expense',
+    'spend',
+    ({ expense, by }) => saveWithAttachments(async () => expense, attach([receipt()], []), by),
+  ],
+  [
+    'remove a file without changing its expense',
+    'spend',
+    ({ expense, file, by }) => saveWithAttachments(async () => expense, attach([], [file.id]), by),
+  ],
+
+  [
+    'count its cash',
+    'manage and view',
+    ({ cash, by }) => countCash({ accountId: cash.id, countedAmount: 1 }, by),
+  ],
+  ['change it', 'manage', ({ cash, by }) => updateAccount(cash.id, rename, by)],
+  ['archive it', 'manage', ({ spare, by }) => archiveAccount(spare.id, by)],
+  ['restore it', 'manage', ({ closed, by }) => restoreAccount(closed.id, by)],
+  ['delete it', 'owner', ({ spare, by }) => deleteAccount(spare.id, by)],
+  [
+    'change who may use it',
+    'owner',
+    ({ cash, owner, guest, by }) =>
+      setAccess(cash.id, by.id === owner.id ? guest.id : owner.id, { ...NOTHING, spend: true }, by),
+  ],
+]
+
+/** The home, with things of the person who acts */
+async function sceneFor(all: Home, person: User): Promise<Scene> {
+  const own = await createAccount({ name: 'Own', userId: person.id, openingBalance: 5_000 })
+  const row = { date: today(), createdBy: all.owner.id }
+
+  return {
+    ...all,
+    by: memberFor(person),
+    own,
+    ownExpense: await createEntry(spend(own, all.food), memberFor(person)),
+    away: await insertEntry({
+      ...row,
+      type: 'transfer',
+      amount: 5,
+      fromAccountId: all.cash.id,
+      toAccountId: own.id,
+    }),
+    into: await insertEntry({
+      ...row,
+      type: 'transfer',
+      amount: 5,
+      fromAccountId: own.id,
+      toAccountId: all.cash.id,
+    }),
+  }
+}
+
+async function giveAll({ cash, spare, closed }: Home, person: User, rights: Rights) {
+  for (const account of [cash, spare, closed]) await giveAccess(account, person, rights)
+}
+
+/** Runs something and takes back all that it stored. Needs a global transaction. */
+async function takingBack(run: () => Promise<void>) {
+  await db.rawQuery('savepoint attempt')
+  try {
+    await run()
+  } finally {
+    await db.rawQuery('rollback to savepoint attempt')
+    await db.rawQuery('release savepoint attempt')
+  }
+}
+
+const named = (rights: Rights) =>
+  Object.entries(rights)
+    .filter(([, on]) => on)
+    .map(([name]) => name)
+    .join(' + ') || 'no rights'
+
+test.group('Account access, every action', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.timeout(20_000)
+  group.teardown(removeStored)
+
+  for (const [title, needs, run] of ACTIONS) {
+    test(`to ${title} takes: ${needs}`, async ({ assert }) => {
+      const all = await home()
+      const people = [
+        { who: 'the owner', person: all.owner, rights: NOTHING, isOwner: true },
+        { who: 'without a row', person: all.guest, rights: null, isOwner: false },
+        ...COMBINATIONS.map((rights) => ({
+          who: named(rights),
+          person: all.guest,
+          rights,
+          isOwner: false,
+        })),
+      ]
+
+      for (const { who, person, rights, isOwner } of people) {
+        await takingBack(async () => {
+          if (rights && !isOwner) await giveAll(all, person, rights)
+          const scene = await sceneFor(all, person)
+          const before = await stored()
+
+          if (ALLOWS[needs](rights ?? NOTHING, isOwner)) {
+            await run(scene)
+            assert.notDeepEqual(await stored(), before, who)
+            return
+          }
+
+          const error = await refusal(() => run(scene))
+          assert.match(error.name, /^(Ledger|Loan|ScheduledItem|Attachment|Account|Access)Error$/)
+          assert.isString(error.field, who)
+          // Also no digits, as they could be an amount
+          assert.notMatch(error.message, /[৳\d]/, who)
+          assert.deepEqual(await stored(), before, who)
+        })
+      }
+    })
+  }
+
+  test('shows a refusal on the field that is wrong', async ({ assert }) => {
+    const all = await home()
+    const scene = await sceneFor(all, all.guest)
+    const { cash, own, food, salary, by } = scene
+    const loan = { ...lending(own), predatesApp: false }
+    const mine = await createLoan(loan, by)
+    const myRepayment = await addRepayment(mine.loan.id, repaying(own), by)
+
+    // A choice in the form, or the entry itself when it is not theirs to change
+    for (const [field, write] of [
+      ['fromAccountId', () => createEntry(spend(cash, food), by)],
+      ['toAccountId', () => createEntry(earn(cash, salary), by)],
+      ['fromAccountId', () => updateEntry(scene.ownExpense.id, spend(cash, food), by)],
+      ['entry', () => updateEntry(all.expense.id, spend(own, food), by)],
+      ['entry', () => deleteEntry(all.expense.id, by)],
+      ['accountId', () => createLoan({ ...loan, accountId: cash.id }, by)],
+      ['accountId', () => updateLoan(mine.loan.id, lending(cash), by)],
+      ['loan', () => updateLoan(all.lent.id, lending(own), by)],
+      ['loan', () => deleteLoan(all.unpaid.id, by)],
+      ['accountId', () => addRepayment(mine.loan.id, repaying(cash), by)],
+      ['accountId', () => updateRepayment(myRepayment.id, repaying(cash), by)],
+      ['repayment', () => updateRepayment(all.repayment.id, repaying(own), by)],
+      ['repayment', () => deleteRepayment(all.repayment.id, by)],
+      ['accountId', () => createScheduledItem(costing(food, cash), by)],
+      ['fromAccountId', () => markPaid(all.cost.id, paying(cash), by)],
+      ['accountId', () => countCash({ accountId: cash.id, countedAmount: 1 }, by)],
+      ['account', () => updateAccount(cash.id, rename, by)],
+    ] as const) {
+      const error = await refusal(write)
+      assert.equal(error.field, field, String(write))
+    }
+  })
+})
+
+test.group('Account access', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  test('answers the same for one account and for a list', async ({ assert }) => {
+    const { owner, guest, cash } = await home()
+    const viewable = async (member: Member) => {
+      const rows: { id: number }[] = await viewableAccountIds(member)
+      return rows.some(({ id }) => id === cash.id)
+    }
+
+    for (const rights of COMBINATIONS) {
+      await giveAccess(cash, guest, rights)
+      const access = await accessTo(memberFor(guest), [cash.id, null, undefined, 0, 2 ** 40])
+      assert.deepEqual([...access], [[cash.id, { ...rights, owner: false }]])
+      assert.equal(await viewable(memberFor(guest)), rights.view)
+    }
+    const access = await accessTo(memberFor(owner), [cash.id])
+    assert.deepEqual(access.get(cash.id), { view: true, spend: true, manage: true, owner: true })
+    assert.isTrue(await viewable(memberFor(owner)))
+  })
+
+  test('replaces what was given, and keeps no row for nothing', async ({ assert }) => {
+    const { owner, guest, cash } = await home()
+    const rows = async () => {
+      const found = await AccountPermission.all()
+      return found.map(({ accountId, ownerId, householdId, userId, ...row }) => [
+        [accountId, ownerId, householdId, userId],
+        [row.$attributes.canView, row.$attributes.canSpend, row.$attributes.canManage],
+      ])
+    }
+    const key = [cash.id, owner.id, owner.currentHouseholdId, guest.id]
+    const give = (rights: Partial<Rights>) =>
+      setAccess(cash.id, guest.id, { ...NOTHING, ...rights }, memberFor(owner))
+
+    await give({ view: true, spend: true })
+    assert.deepEqual(await rows(), [[key, [true, true, false]]])
+    await give({ manage: true })
+    assert.deepEqual(await rows(), [[key, [false, false, true]]])
+    await give({})
+    assert.deepEqual(await rows(), [])
+    await give({})
+    assert.deepEqual(await rows(), [])
+  })
+
+  test('is given only by the owner, and only to another member', async ({ assert }) => {
+    const { owner, guest, cash } = await home()
+    const { owner: outsider, household } = await createOtherHousehold()
+    const theirs = await createAccount({ userId: outsider.id })
+    const all = { view: true, spend: true, manage: true }
+    await giveAccess(cash, guest, all)
+
+    for (const [field, message, write] of [
+      ['account', /Only its owner/, () => setAccess(cash.id, guest.id, all, memberFor(guest))],
+      ['account', /Only its owner/, () => setAccess(cash.id, owner.id, all, memberFor(guest))],
+      ['person', /your own account/, () => setAccess(cash.id, owner.id, all, memberFor(owner))],
+      ['person', /not in this/, () => setAccess(cash.id, outsider.id, all, memberFor(owner))],
+      ['person', /not in this/, () => setAccess(cash.id, 2_147_483_647, all, memberFor(owner))],
+      ['person', /not in this/, () => setAccess(cash.id, 2 ** 40, all, memberFor(owner))],
+    ] as const) {
+      const error = await refusal(write)
+      assert.instanceOf(error, AccessError)
+      assert.equal(error.field, field)
+      assert.match(error.message, message)
+    }
+    // As for one that does not exist
+    for (const id of [theirs.id, 2_147_483_647, 0, 2 ** 40]) {
+      const error = await refusal(() => setAccess(id, guest.id, all, memberFor(owner)))
+      assert.equal(error.message, 'Row not found')
+    }
+    // Nor for one's own account through a household one is not in
+    const elsewhere = { id: owner.id, householdId: household.id }
+    const error = await refusal(() => setAccess(cash.id, outsider.id, all, elsewhere))
+    assert.equal(error.message, 'Row not found')
+    assert.lengthOf(await AccountPermission.all(), 1)
+  })
+
+  test('counts only in the household it was given in, also when both are in both', async ({
+    assert,
+  }) => {
+    const { owner, guest, cash, food, expense } = await home()
+    const [inHome, guestInHome] = [memberFor(owner), memberFor(guest)]
+    const { household } = await createOtherHousehold()
+    await enter(owner, household)
+    await enter(guest, household)
+    const inOther = memberFor(guest)
+    const otherFood = await createCategory({ householdId: household.id })
+    await setAccess(cash.id, guest.id, { view: true, spend: true, manage: true }, inHome)
+
+    const access = await accessTo(inOther, [cash.id])
+    assert.deepEqual(access.get(cash.id), { ...NOTHING, owner: false })
+    const viewable: { id: number }[] = await viewableAccountIds(inOther)
+    assert.notInclude(
+      viewable.map(({ id }) => id),
+      cash.id
+    )
+    for (const write of [
+      () => createEntry(spend(cash, otherFood), inOther),
+      () => updateAccount(cash.id, rename, inOther),
+      () => countCash({ accountId: cash.id, countedAmount: 1 }, inOther),
+      () => createScheduledItem(costing(otherFood, cash), inOther),
+      () => createLoan({ ...lending(cash), predatesApp: false }, inOther),
+    ]) {
+      const error = await refusal(write)
+      assert.match(error.message, /You cannot/)
+    }
+    const gone = await refusal(() => deleteEntry(expense.id, inOther))
+    assert.equal(gone.message, 'This entry no longer exists')
+
+    await createEntry(spend(cash, food), guestInHome)
+    // Taking it away in one leaves the other alone
+    await setAccess(cash.id, guest.id, { ...NOTHING, spend: true }, memberFor(owner))
+    await setAccess(cash.id, guest.id, NOTHING, inHome)
+    await createEntry(spend(cash, otherFood), inOther)
+    const error = await refusal(() => createEntry(spend(cash, food), guestInHome))
+    assert.match(error.message, /You cannot add expenses to "Shared"/)
+  })
+
+  test('whoever recorded something has no right to it by that', async ({ assert }) => {
+    const { owner, guest, cash, food } = await home()
+    const by = memberFor(guest)
+    await giveAccess(cash, guest, { spend: true })
+    const entry = await createEntry(spend(cash, food), by)
+    const { loan, opening } = await createLoan({ ...lending(cash), predatesApp: false }, by)
+    const repayment = await addRepayment(loan.id, repaying(cash), by)
+    const cost = await createScheduledItem(costing(food, cash), by)
+    await giveAccess(cash, guest, NOTHING)
+    const before = await stored()
+
+    for (const write of [
+      () => updateEntry(entry.id, spend(cash, food), by),
+      () => deleteEntry(entry.id, by),
+      () => updateLoan(loan.id, lending(cash), by),
+      () => deleteLoan(loan.id, by),
+      () => updateRepayment(repayment.id, repaying(cash), by),
+      () => deleteRepayment(repayment.id, by),
+      () => markPaid(cost.id, paying(cash), by),
+      () => saveWithAttachments(async () => opening!, attach([receipt()], []), by),
+    ]) {
+      const error = await refusal(write)
+      assert.match(error.message, /^You cannot/)
+    }
+    assert.deepEqual(await stored(), before)
+    // The owner can, whoever recorded it
+    await deleteEntry(entry.id, memberFor(owner))
+  })
+
+  test('deleting a loan needs the accounts of all its entries', async ({ assert }) => {
+    const { owner, guest, cash } = await home()
+    const other = await createAccount({ name: 'Other', userId: owner.id })
+    const { loan } = await createLoan({ ...lending(cash), predatesApp: false }, memberFor(owner))
+    await addRepayment(loan.id, repaying(other), memberFor(owner))
+    await giveAccess(cash, guest, { spend: true })
+
+    const hidden = await refusal(() => deleteLoan(loan.id, memberFor(guest)))
+    assert.match(hidden.message, /You cannot .* "Other"/)
+
+    await giveAccess(other, guest, { spend: true })
+    const { message } = await refusal(() => deleteLoan(loan.id, memberFor(guest)))
+    assert.equal(message, 'Delete the repayments first')
+  })
+
+  test('a loan from before the app is only for whoever added it', async ({ assert }) => {
+    const { owner, guest, cash } = await home()
+    const old = { ...lending(null), predatesApp: true }
+    const { loan } = await createLoan(old, memberFor(owner))
+    await giveAccess(cash, guest, { view: true, spend: true, manage: true })
+
+    for (const write of [
+      () => updateLoan(loan.id, lending(null), memberFor(guest)),
+      () => deleteLoan(loan.id, memberFor(guest)),
+    ]) {
+      const error = await refusal(write)
+      assert.equal(error.field, 'loan')
+      assert.match(error.message, /Only the person who added this loan/)
+    }
+    await updateLoan(loan.id, { ...lending(null), person: 'Karim' }, memberFor(owner))
+    await deleteLoan(loan.id, memberFor(owner))
+    assert.isNull(await Loan.find(loan.id))
+  })
+})
+
+test.group('Account access, what stays hidden', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  test('nobody finds the opening balance or credit limit by guessing', async ({ assert }) => {
+    const { owner, guest, cash } = await home()
+    const visa = await createAccount({
+      ...cardFields,
+      name: 'Visa',
+      userId: owner.id,
+      openingBalance: -4_000,
+      creditLimit: 9_000,
+    })
+    await giveAccess(cash, guest, { spend: true, manage: true })
+    await giveAccess(visa, guest, { spend: true, manage: true })
+
+    const outcome = async (account: Account, input: Partial<AccountInput>) => {
+      await updateAccount(account.id, { name: account.name, ...input }, memberFor(guest))
+      await account.refresh()
+      const { updatedAt, ...columns } = account.$attributes
+      return columns
+    }
+    const days = { statementDay: 3, dueDay: 4 }
+
+    // Missing, right, wrong, and one that the database would refuse
+    for (const openingBalance of [undefined, 10_000, 0, -5, 2 ** 60]) {
+      const found = await outcome(cash, { openingBalance })
+      assert.equal(found.openingBalance, 10_000)
+      assert.deepEqual(found, await outcome(cash, {}))
+    }
+    for (const figures of [
+      {},
+      { amountOwed: 4_000, creditLimit: 9_000 },
+      { amountOwed: 1, creditLimit: 1 },
+      { amountOwed: -1, creditLimit: -1 },
+    ]) {
+      const found = await outcome(visa, { ...days, ...figures })
+      assert.include(found, { openingBalance: -4_000, creditLimit: 9_000, ...days })
+    }
+
+    // With "See balance" they can be changed, and are left alone when missing
+    await giveAccess(visa, guest, { view: true, manage: true })
+    const seen = await outcome(visa, { ...days, amountOwed: 5_000 })
+    assert.include(seen, { openingBalance: -5_000, creditLimit: 9_000 })
+    const more = await outcome(visa, { ...days, creditLimit: 8_000 })
+    assert.include(more, { openingBalance: -5_000, creditLimit: 8_000 })
+  })
+
+  test('a count says the same whatever was counted', async ({ assert }) => {
+    const { guest, cash } = await home()
+    await giveAccess(cash, guest, { spend: true, manage: true })
+    const messages = new Set<string>()
+
+    // 9,010 is right: 10,000 with 2,000 lent, 1,000 borrowed, 100 spent and earned, 10 repaid
+    for (const countedAmount of [9_010, 9_009, 0, 1]) {
+      const { message } = await refusal(() =>
+        countCash({ accountId: cash.id, countedAmount }, memberFor(guest))
+      )
+      messages.add(message)
+    }
+
+    assert.deepEqual(
+      [...messages],
+      ['You cannot count "Shared", because you cannot see its balance']
+    )
+  })
+
+  test('an account that is not empty is not archived, without its amount', async ({ assert }) => {
+    const { guest, cash } = await home()
+    await giveAccess(cash, guest, { manage: true })
+
+    const { message } = await refusal(() => archiveAccount(cash.id, memberFor(guest)))
+
+    assert.equal(message, 'Move or spend the remaining balance first')
+  })
+
+  test('warns about an archived account only people who see its balance', async ({ assert }) => {
+    const { owner, guest, cash } = await home()
+    await cash.merge({ archivedAt: DateTime.now() }).save()
+
+    for (const rights of COMBINATIONS) {
+      await giveAccess(cash, guest, rights)
+      const warnings = await archivedBalanceWarnings(memberFor(guest), [cash.id])
+      assert.lengthOf(warnings, rights.view ? 1 : 0)
+    }
+    assert.lengthOf(await archivedBalanceWarnings(memberFor(owner), [cash.id]), 1)
+  })
+
+  test('a loan tells its amounts only to people who may see it', async ({ assert }) => {
+    const { guest, cash, lent } = await home()
+    // 1,000 lent and 10 repaid
+    const tooMuch = () => addRepayment(lent.id, repaying(cash, 991), memberFor(guest))
+    const tooLittle = () => updateLoan(lent.id, { ...lending(cash), amount: 9 }, memberFor(guest))
+    const messages = async () => [await messageOf(tooMuch), await messageOf(tooLittle)]
+
+    // Nothing at all without the right, whatever the amount
+    for (const message of await messages()) assert.match(message, /You cannot/)
+
+    await giveAccess(cash, guest, { spend: true })
+    assert.deepEqual(await messages(), [
+      'This is more than what is still owed',
+      'More than this has been repaid already',
+    ])
+    await addRepayment(lent.id, repaying(cash, 990), memberFor(guest))
+    const { message } = await refusal(tooMuch)
+    assert.equal(message, 'This is more than what is still owed')
+
+    await giveAccess(cash, guest, { spend: true, view: true })
+    assert.match(await messageOf(tooMuch), /already repaid in full/)
+    assert.match(await messageOf(tooLittle), /^৳10\.00 has been repaid already/)
+  })
+
+  test('says who may see an entry and a loan', async ({ assert }) => {
+    const all = await home()
+    const { owner, guest, cash, expense, income, repayment, lent } = all
+    const by = memberFor(guest)
+    const { away } = await sceneFor(all, guest)
+    const own = await createLoan({ ...lending(null), predatesApp: true }, memberFor(owner))
+    await addRepayment(own.loan.id, repaying(cash), memberFor(owner))
+    const seen = async (member: Member) => [
+      await canSeeEntry(member, expense),
+      await canSeeEntry(member, income),
+      await canSeeEntry(member, repayment),
+      // Into an account of the guest
+      await canSeeEntry(member, away),
+      await canSeeLoan(member, lent),
+      // From before the app
+      await canSeeLoan(member, own.loan),
+    ]
+
+    assert.deepEqual(await seen(memberFor(owner)), [true, true, true, true, true, true])
+    assert.deepEqual(await seen(by), [true, false, false, true, false, false])
+    await giveAccess(cash, guest, { spend: true, manage: true })
+    assert.deepEqual(await seen(by), [true, false, false, true, false, false])
+    await giveAccess(cash, guest, { view: true })
+    assert.deepEqual(await seen(by), [true, true, true, true, true, false])
+    // What one recorded oneself stays
+    await giveAccess(cash, guest, { spend: true })
+    const earned = await createEntry(earn(cash, all.salary), by)
+    assert.isTrue(await canSeeEntry(by, earned))
+  })
+})
+
+test.group('Account access, in the database', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  const row = (owner: User, guest: User, cash: Account): Partial<AccountPermission> => ({
+    accountId: cash.id,
+    ownerId: owner.id,
+    householdId: owner.currentHouseholdId!,
+    userId: guest.id,
+    canView: true,
+    canSpend: false,
+    canManage: false,
+  })
+
+  async function assertRefused(assert: Assert, constraint: string, write: () => Promise<unknown>) {
+    const savepoint = await db.transaction()
+    const error = await refusal(write).finally(() => savepoint.rollback())
+    assert.equal(error.constraint, constraint, error.message)
+  }
+
+  test('refuses what makes no sense', async ({ assert }) => {
+    const { owner, guest, cash } = await home()
+    const { household, owner: outsider } = await createOtherHousehold()
+    const good = row(owner, guest, cash)
+    await AccountPermission.create(good)
+
+    for (const [constraint, fields] of [
+      ['account_permissions_account_id_household_id_user_id_unique', {}],
+      ['account_permissions_user_member_foreign', { userId: outsider.id }],
+      // The owner of the account is not in that household
+      [
+        'account_permissions_owner_member_foreign',
+        { householdId: household.id, userId: outsider.id },
+      ],
+      // A member, but not the owner of this account
+      ['account_permissions_account_foreign', { ownerId: guest.id, userId: owner.id }],
+      ['account_permissions_not_owner_check', { userId: owner.id }],
+      ['account_permissions_some_check', { canView: false }],
+    ] as const) {
+      await assertRefused(assert, constraint, () =>
+        AccountPermission.create({ ...good, ...fields })
+      )
+    }
+  })
+
+  test('forgets the rights when someone leaves or the account goes', async ({ assert }) => {
+    const owner = await createPerson()
+    const [first, second] = [await createPerson(), await createPerson()]
+    const cash = await createAccount({ userId: owner.id })
+    const bank = await createAccount({ userId: second.id })
+    const count = async () => {
+      const rows = await AccountPermission.all()
+      return rows.map(({ accountId, userId }) => [accountId, userId])
+    }
+    await giveAccess(cash, first, { view: true })
+    await giveAccess(cash, second, { view: true })
+    await giveAccess(bank, first, { view: true })
+    const leave = ({ id }: User) => HouseholdMember.query().where('userId', id).delete()
+
+    // The one who was given it
+    await first.merge({ currentHouseholdId: null }).save()
+    await leave(first)
+    assert.deepEqual(await count(), [[cash.id, second.id]])
+
+    // The one who gave it
+    await enter(first, await Household.findOrFail(owner.currentHouseholdId!))
+    await giveAccess(bank, owner, { view: true })
+    await second.merge({ currentHouseholdId: null }).save()
+    await leave(second)
+    assert.deepEqual(await count(), [])
+
+    const third = await createPerson()
+    await giveAccess(cash, third, { view: true })
+    await cash.delete()
+    assert.deepEqual(await count(), [])
+  })
+})
+
+/**
+ * These need rows that other connections can see, so there is no transaction
+ * around them and they delete their own rows.
+ */
+test.group('Account access, taken away during a write', (group) => {
+  let all: Home
+  let by: Member
+
+  group.each.timeout(20_000)
+  group.each.setup(async () => {
+    all = await home()
+    by = memberFor(all.guest)
+    await giveAll(all, all.guest, { view: true, spend: true, manage: true })
+
+    return async () => {
+      const people = [all.owner.id, all.guest.id]
+      await db.from('scheduled_items').whereIn('created_by', people).delete()
+      await db.from('transactions').whereIn('created_by', people).delete()
+      await db.from('loans').whereIn('created_by', people).delete()
+      await db.from('accounts').whereIn('user_id', people).delete()
+      await db.from('categories').whereIn('id', [all.food.id, all.salary.id]).delete()
+      await removePeople(...people)
+    }
+  })
+
+  /** Every kind of write that locks an account, on "cash" unless it needs another */
+  const WRITES: [string, (on: Home, member: Member) => Promise<unknown>][] = [
+    ['a new expense', ({ cash, food }, m) => createEntry(spend(cash, food), m)],
+    ['a new income', ({ cash, salary }, m) => createEntry(earn(cash, salary), m)],
+    ['a change', ({ cash, food, expense }, m) => updateEntry(expense.id, spend(cash, food, 9), m)],
+    ['a deletion', ({ expense }, m) => deleteEntry(expense.id, m)],
+    ['a cash count', ({ cash }, m) => countCash({ accountId: cash.id, countedAmount: 1 }, m)],
+    ['a new loan', ({ cash }, m) => createLoan({ ...lending(cash), predatesApp: false }, m)],
+    ['a changed loan', ({ cash, lent }, m) => updateLoan(lent.id, lending(cash), m)],
+    ['a deleted loan', ({ unpaid }, m) => deleteLoan(unpaid.id, m)],
+    ['a repayment', ({ cash, lent }, m) => addRepayment(lent.id, repaying(cash), m)],
+    [
+      'a changed repayment',
+      ({ cash, repayment }, m) => updateRepayment(repayment.id, repaying(cash, 9), m),
+    ],
+    ['a deleted repayment', ({ repayment }, m) => deleteRepayment(repayment.id, m)],
+    ['a planned cost', ({ cash, food }, m) => createScheduledItem(costing(food, cash), m)],
+    ['a paid cost', ({ cash, cost }, m) => markPaid(cost.id, paying(cash), m)],
+    ['a changed account', ({ cash }, m) => updateAccount(cash.id, rename, m)],
+    ['an archived account', ({ spare }, m) => archiveAccount(spare.id, m)],
+    ['a restored account', ({ closed }, m) => restoreAccount(closed.id, m)],
+    [
+      'an attached file',
+      ({ cash, food, expense }, m) =>
+        saveWithAttachments(
+          (client) => updateEntry(expense.id, spend(cash, food), m, { client }),
+          attach([receipt()], []),
+          m
+        ),
+    ],
+  ]
+
+  const takeAway = async (client?: TransactionClientContract) => {
+    for (const { id } of [all.cash, all.spare, all.closed]) {
+      await setAccess(id, all.guest.id, NOTHING, memberFor(all.owner), { client })
+    }
+  }
+
+  for (const [title, write] of WRITES) {
+    test(`refuses ${title} that waited for it`, async ({ assert }) => {
+      const removal = await db.transaction()
+      try {
+        await takeAway(removal)
+        const before = await stored()
+        // Still allowed for everyone else, as the removal is not committed
+        const access = await accessTo(by, [all.cash.id])
+        assert.isTrue(access.get(all.cash.id)!.spend)
+
+        const writing = refusal(() => write(all, by))
+        await waitForLocks(1)
+        await removal.commit()
+
+        const error = await writing
+        assert.match(error.message, /^You cannot/)
+        // Only the permissions are gone
+        const after = await stored()
+        assert.lengthOf(after[4], 0)
+        assert.deepEqual(after.toSpliced(4, 1), before.toSpliced(4, 1))
+      } finally {
+        if (!removal.isCompleted) await removal.rollback()
+      }
+    })
+  }
+
+  test('waits for an entry that is being saved, which stays', async ({ assert }) => {
+    const saving = await db.transaction()
+    try {
+      const entry = await createEntry(spend(all.cash, all.food), by, { client: saving })
+      const removing = takeAway()
+      await waitForLocks(1)
+      const access = await accessTo(by, [all.cash.id])
+      assert.isTrue(access.get(all.cash.id)!.spend)
+
+      await saving.commit()
+      await removing
+
+      assert.isNotNull(await Transaction.find(entry.id))
+      const now = await accessTo(by, [all.cash.id])
+      assert.isFalse(now.get(all.cash.id)!.spend)
+      const error = await refusal(() => createEntry(spend(all.cash, all.food), by))
+      assert.match(error.message, /You cannot add expenses/)
+    } finally {
+      if (!saving.isCompleted) await saving.rollback()
+    }
+  })
+
+  test('an entry that waited for a right that was given is saved', async ({ assert }) => {
+    await takeAway()
+    const giving = await db.transaction()
+    try {
+      const rights = { ...NOTHING, spend: true }
+      const { cash, guest, owner, food } = all
+      await setAccess(cash.id, guest.id, rights, memberFor(owner), { client: giving })
+      const writing = createEntry(spend(cash, food), by)
+      await waitForLocks(1)
+      await giving.commit()
+
+      const entry = await writing
+      assert.equal(entry.createdBy, guest.id)
+    } finally {
+      if (!giving.isCompleted) await giving.rollback()
+    }
+  })
+})

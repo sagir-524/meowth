@@ -2,6 +2,7 @@ import Account from '#models/account'
 import Category from '#models/category'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
+import { viewableAccountIds } from '#services/account_access'
 import { findBalance } from '#services/balances'
 import { monthRange, previousDay, today } from '#services/dates'
 import { memberIds, membersOf } from '#services/household_members'
@@ -212,7 +213,8 @@ export async function entryFormOptions({
 /**
  * A warning for each of these accounts that is archived but no longer empty, as
  * happens when an old entry is changed or deleted. Such money is left out of
- * the totals. Accounts of people outside the household are passed over.
+ * the totals. Accounts whose balance the member cannot see are passed over, as
+ * even a warning without the amount would say something about it.
  */
 export async function archivedBalanceWarnings(
   member: Member,
@@ -221,7 +223,7 @@ export async function archivedBalanceWarnings(
   const ids = [...new Set(accountIds)].filter((id) => id !== null)
   const archived = await Account.query()
     .whereIn('id', ids)
-    .whereIn('userId', memberIds(member))
+    .whereIn('id', viewableAccountIds(member))
     .whereNotNull('archivedAt')
     .preload('user')
   const warnings: string[] = []

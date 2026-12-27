@@ -19,7 +19,12 @@ import {
   updateCategory,
   type CategoryField,
 } from '#services/categories'
-import { createAccount, createCategory as category, createPerson } from '#tests/helpers/ledger'
+import {
+  createAccount,
+  createCategory as category,
+  createPerson,
+  giveAccess,
+} from '#tests/helpers/ledger'
 import { inDefaultHousehold, memberFor, removePeople } from '#tests/helpers/households'
 import type { HouseholdRef } from '#services/households'
 
@@ -277,6 +282,7 @@ test.group('Category service', (group) => {
   test('refuses to delete a category with entries', async ({ assert }) => {
     const person = await createPerson()
     const account = await createAccount({ openingBalance: 10_000 })
+    await giveAccess(account, person, { spend: true })
     const used = await category({ name: 'Used' })
     await createEntry(
       {
@@ -317,6 +323,7 @@ test.group('Category service', (group) => {
     const groceries = await category({ name: 'Groceries', parentId: food.id })
     const person = await createPerson()
     const account = await createAccount({ openingBalance: 10_000 })
+    await giveAccess(account, person, { spend: true })
     await createEntry(
       {
         type: 'expense',

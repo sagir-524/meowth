@@ -5,7 +5,7 @@ import { setMonthLimit } from '#services/budgets'
 import { sweepLimitChecks } from '#services/limit_checks'
 import { listNotifications, unreadCount } from '#services/notifications'
 import { browser } from '#tests/helpers/browser'
-import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
+import { createAccount, createCategory, createPerson, giveAccess } from '#tests/helpers/ledger'
 import { inDefaultHousehold } from '#tests/helpers/households'
 import type { HouseholdRef } from '#services/households'
 
@@ -23,6 +23,7 @@ test.group('Limit alerts, over HTTP', (group) => {
   test('an expense saved in the app alerts everyone', async ({ assert }) => {
     const [person, other] = [await createPerson(), await createPerson()]
     const cash = await createAccount({ type: 'cash' })
+    await giveAccess(cash, person, { spend: true })
     const food = await createCategory({ name: 'Food' })
     await setMonthLimit(ours, food.id, currentMonth(), 1_000_00)
     const visit = browser()

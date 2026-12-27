@@ -2,11 +2,12 @@ import Account from '#models/account'
 import Category from '#models/category'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
+import { accessTo, accountInCharge, cannotSpend } from '#services/account_access'
 import { findBalance } from '#services/balances'
 import { isDate, today } from '#services/dates'
 import { memberIds } from '#services/household_members'
 import { queueLimitCheck, spendingOf } from '#services/limit_check_queue'
-import { reopenPaymentOf } from '#services/scheduled_payments'
+import { lockPaymentOf, reopenPayment } from '#services/scheduled_payments'
 import type { HouseholdRef, Member } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
@@ -18,6 +19,11 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * Households: an entry belongs to the household it was made in, for good. One of
  * another household does not exist here, and neither does an account that no
  * member owns. Every query says so itself, so that no such row is locked either.
+ *
+ * Rights: every write needs "Add expenses" on the account whose money it is about
+ * ("accountInCharge"), in the household that is open. Changing an entry needs
+ * it on the account it had as well. Who recorded it does not matter. This is asked
+ * once the accounts are locked (see app/services/account_access.ts).
  *
  * Locking: a cash count must not miss an entry that is being saved. So every
  * write first locks the accounts it affects "for share", and a cash count locks
@@ -142,8 +148,11 @@ export async function deleteEntry(
 ): Promise<Transaction> {
   return inTransaction(options, async (client) => {
     const entry = await lockEntry(id, member, client)
-    await reopenPaymentOf(entry, client)
-    await lockAccounts(member, [entry.fromAccountId, entry.toAccountId], client)
+    const payment = await lockPaymentOf(entry, client)
+    const accounts = await lockAccounts(member, [entry.fromAccountId, entry.toAccountId], client)
+    await checkCanChange(member, entry, accounts, client)
+
+    if (payment) await reopenPayment(payment, client)
     await entry.load('attachments')
     await entry.delete()
 
@@ -164,7 +173,8 @@ export type CashCount = {
  * Makes the balance of a cash account match the money that was counted, by
  * recording the difference as unrecorded spending or income in the member's
  * household. The expected amount is the real balance, with the entries of all
- * households. Only the owner of the account can count it.
+ * households. So it needs both "See balance" and "Manage" on the account, unless
+ * it is one's own.
  */
 export async function countCash(
   input: { accountId: number; countedAmount: number },
@@ -190,8 +200,17 @@ export async function countCash(
     if (!account) {
       throw new LedgerError('accountId', 'This account does not exist')
     }
-    if (account.userId !== member.id) {
-      throw new LedgerError('accountId', `Only its owner can count "${account.name}"`)
+    const rights = await accessTo(member, [account.id], client)
+    const access = rights.get(account.id)
+    if (!access?.manage) {
+      throw new LedgerError('accountId', `You cannot count "${account.name}"`)
+    }
+    // Whatever was counted, or the answers would tell the balance
+    if (!access.view) {
+      throw new LedgerError(
+        'accountId',
+        `You cannot count "${account.name}", because you cannot see its balance`
+      )
     }
     if (account.type !== 'cash') {
       throw new LedgerError('accountId', 'Only cash accounts can be counted')
@@ -296,12 +315,13 @@ function toRow(input: EntryInput): EntryRow {
  * has to be one of the member's household. Returns the owners of the accounts.
  */
 async function checkReferences(
-  { householdId }: Member,
+  member: Member,
   row: EntryRow,
   current: Transaction | null,
   client: TransactionClientContract
 ): Promise<Owners> {
-  const owners = await checkAccounts({ householdId }, row, current, client)
+  const { householdId } = member
+  const owners = await checkAccounts(member, row, current, client)
 
   if (row.categoryId === null) {
     return owners
@@ -330,21 +350,24 @@ type Owners = { fromOwnerId: number | null; toOwnerId: number | null }
 
 /**
  * Locks "for share" and checks the accounts of a new or changed entry, and
- * locks the ones it had. It can keep an archived account it already has. Returns
- * the owners, which have to be saved with the accounts.
+ * locks the ones it had. It can keep an archived account it already has. The
+ * member needs "Add expenses" on the account in charge, and on the one that was.
+ * Returns the owners, which have to be saved with the accounts.
  */
 export async function checkAccounts(
-  household: HouseholdRef,
+  member: Member,
   row: Sides,
   current: Transaction | null,
   client: TransactionClientContract
 ): Promise<Owners> {
   const currentAccounts = [current?.fromAccountId, current?.toAccountId]
   const accounts = await lockAccounts(
-    household,
+    member,
     [row.fromAccountId, row.toAccountId, ...currentAccounts],
     client
   )
+  if (current) await checkCanChange(member, current, accounts, client)
+  const access = await accessTo(member, [accountInCharge(row)], client)
 
   for (const field of ['fromAccountId', 'toAccountId'] as const) {
     const id = row[field]
@@ -356,6 +379,9 @@ export async function checkAccounts(
     if (!account) {
       throw new LedgerError(field, 'This account does not exist')
     }
+    if (id === accountInCharge(row) && !access.get(id)?.spend) {
+      throw new LedgerError(field, cannotSpend(account))
+    }
     if (account.archivedAt && !currentAccounts.includes(id)) {
       throw new LedgerError(field, `"${account.name}" is archived. Choose another account`)
     }
@@ -363,6 +389,27 @@ export async function checkAccounts(
 
   const ownerOf = (id: number | null) => accounts.find((item) => item.id === id)?.userId ?? null
   return { fromOwnerId: ownerOf(row.fromAccountId), toOwnerId: ownerOf(row.toAccountId) }
+}
+
+/**
+ * Refuses to change or delete an entry without "Add expenses" on its account. Call
+ * it with the accounts of the entry locked.
+ */
+export async function checkCanChange(
+  member: Member,
+  entry: Sides,
+  accounts: Account[],
+  client: TransactionClientContract
+) {
+  const id = accountInCharge(entry)
+  const access = await accessTo(member, [id], client)
+  if (id !== null && access.get(id)?.spend) return
+
+  const name = accounts.find((account) => account.id === id)?.name
+  throw new LedgerError(
+    'entry',
+    `You cannot change or delete this entry, because you cannot add expenses to "${name}"`
+  )
 }
 
 async function lockEntry(

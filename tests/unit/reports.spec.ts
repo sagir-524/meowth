@@ -20,6 +20,7 @@ import {
   createAccount,
   createCategory,
   createPerson,
+  giveAccess,
   loanColumns,
   insertEntry,
 } from '#tests/helpers/ledger'
@@ -218,6 +219,8 @@ test.group('Report service', (group) => {
   test('leaves every kind of transfer out and counts a card purchase once', async ({ assert }) => {
     const { bank, cash, otherCash, card, food, person } = await household()
     const charges = await Category.findByOrFail('systemKey', 'bank_charges')
+    await giveAccess(bank, person, { spend: true })
+    await giveAccess(card, person, { spend: true })
     await createEntry(spend(cash, food, 2_500), memberFor(person)) // buy with cash
     await createEntry(move(bank, cash, 20_000), memberFor(person)) // ATM withdrawal
     await createEntry(move(cash, otherCash, 4_000), memberFor(person)) // give cash to family

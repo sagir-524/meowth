@@ -1,6 +1,7 @@
 import AccountTransformer from '#transformers/account_transformer'
 import UserTransformer from '#transformers/user_transformer'
 import { countCash, LedgerError, type CashCount } from '#services/ledger'
+import { accessTo } from '#services/account_access'
 import { membersOf } from '#services/household_members'
 import { formatTaka } from '#services/money'
 import {
@@ -57,7 +58,7 @@ export default class AccountsController {
 
   async store({ request, response, session, auth }: HttpContext) {
     const { type } = await request.validateUsing(accountTypeValidator)
-    const input = await validateAccount(request, type)
+    const input = await validateAccount(request, type, { seesBalance: true })
 
     const account = await asFieldError(() => createAccount(type, input, auth.getUserOrFail()))
 
@@ -68,10 +69,13 @@ export default class AccountsController {
   async update(ctx: HttpContext) {
     const { params, request, response, session } = ctx
     const member = memberOf(ctx)
-    const { type } = await findAccountOrFail(member, params.id)
-    const input = await validateAccount(request, type)
+    const { id, type } = await findAccountOrFail(member, params.id)
+    const access = await accessTo(member, [id])
+    // The service decides again once the account is locked
+    const seesBalance = access.get(id)?.view ?? false
+    const input = await validateAccount(request, type, { seesBalance })
 
-    const account = await asFieldError(() => updateAccount(params.id, input, member))
+    const account = await asFieldError(() => updateAccount(id, input, member))
 
     session.flash('success', `Saved "${account.name}"`)
     response.redirect().toRoute('accounts.index')

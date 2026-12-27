@@ -25,6 +25,7 @@ import {
   createAccount,
   createCategory,
   createPerson,
+  giveAccess,
   waitForLocks,
   loanColumns,
   insertEntry,
@@ -62,6 +63,7 @@ async function household() {
     bus: await createCategory({ name: 'Bus', parentId: transport.id }),
     salary: await createCategory({ name: 'Salary', kind: 'income' }),
   }
+  await giveAccess(home.cash, other, { spend: true })
   await setDefaultLimit(memberFor(home.person), food.id, 1_000, PAST)
   await setDefaultLimit(memberFor(home.person), home.groceries.id, 500, PAST)
   await setDefaultLimit(memberFor(home.person), home.eatingOut.id, 300, PAST)
