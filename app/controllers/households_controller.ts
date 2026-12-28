@@ -1,5 +1,6 @@
 import Household from '#models/household'
 import { memberOf } from '#middleware/household_middleware'
+import { storageShare } from '#services/attachments'
 import { membersOf } from '#services/household_members'
 import { createHousehold, HouseholdError, switchHousehold } from '#services/households'
 import { invitationsFor, invitationsOf } from '#services/invitations'
@@ -20,12 +21,13 @@ export default class HouseholdsController {
     })
   }
 
-  /** Who belongs to the open household. Only its owner sees who is invited. */
+  /** Who belongs to the open household. Only its owner sees who is invited and the storage used. */
   async show(ctx: HttpContext) {
     const { auth, inertia } = ctx
     const member = memberOf(ctx)
     const { ownerId } = await Household.findOrFail(member.householdId)
     const invitations = await invitationsOf(member)
+    const share = await storageShare(member)
 
     return inertia.render('households/show', {
       members: UserTransformer.transform(await membersOf(member)),
@@ -33,6 +35,8 @@ export default class HouseholdsController {
       invitations: invitations && InvitationTransformer.transform(invitations),
       // Their own, to other households
       received: ReceivedInvitationTransformer.transform(await invitationsFor(auth.getUserOrFail())),
+      // Left out for others, so that nothing tells them there is such a figure
+      ...(share === null ? {} : { storageShare: share }),
     })
   }
 

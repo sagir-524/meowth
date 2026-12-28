@@ -87,38 +87,39 @@ Inside a container `127.0.0.1` is the container itself. If PostgreSQL and Redis
 run in Docker, add `--network <their network>` to every command below and use
 their service names as the hosts.
 
-| Variable            | Needed            | Default                               | Meaning                                                                                       |
-| ------------------- | ----------------- | ------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `APP_KEY`           | yes               |                                       | Encrypts cookies. Keep it: a new one signs everyone out                                       |
-| `APP_URL`           | yes               |                                       | Public address people open, with `https://` in production. Links in mails are built from it   |
-| `APP_NAME`          | no                |                                       | Name in the logs                                                                              |
-| `DB_HOST`           | yes               |                                       | PostgreSQL host                                                                               |
-| `DB_PORT`           | no                | `5432`                                | PostgreSQL port                                                                               |
-| `DB_USER`           | yes               |                                       | PostgreSQL user                                                                               |
-| `DB_PASSWORD`       | yes               |                                       | PostgreSQL password                                                                           |
-| `DB_DATABASE`       | yes               |                                       | Database name. It must already exist                                                          |
-| `REDIS_HOST`        | yes               |                                       | Redis host                                                                                    |
-| `REDIS_PORT`        | no                | `6379`                                | Redis port                                                                                    |
-| `REDIS_PASSWORD`    | no                |                                       | Redis password, if it has one                                                                 |
-| `REDIS_KEY_PREFIX`  | yes               |                                       | Start of every Redis key, such as `meowth:`. Each installation sharing a Redis needs its own  |
-| `SMTP_HOST`         | yes in production | `127.0.0.1` (Mailpit)                 | Mail server                                                                                   |
-| `SMTP_PORT`         | yes in production | `1026` (Mailpit)                      | Mail server port                                                                              |
-| `SMTP_USERNAME`     | no                |                                       | Login for the mail server, if it needs one                                                    |
-| `SMTP_PASSWORD`     | no                |                                       | Password for that login                                                                       |
-| `SMTP_TLS`          | no                | see meaning                           | `tls`, `starttls` or `none`. Production: `tls` on port 465, else `starttls`. Elsewhere `none` |
-| `MAIL_FROM_ADDRESS` | yes in production | `meowth@localhost.test`               | Sender of every mail                                                                          |
-| `MAIL_FROM_NAME`    | no                | `Meowth`                              | Sender's name                                                                                 |
-| `ATTACHMENTS_PATH`  | no                | `/var/lib/meowth/attachments` (image) | Folder of attached files. Mount a volume there                                                |
-| `VAPID_PUBLIC_KEY`  | no                |                                       | Web push key. Push is off unless all three are set                                            |
-| `VAPID_PRIVATE_KEY` | no                |                                       | Web push key                                                                                  |
-| `VAPID_SUBJECT`     | no                |                                       | `mailto:you@example.com` or an `https://` address                                             |
-| `SESSION_DRIVER`    | no                | `redis`                               | Leave as it is (`memory` is for tests)                                                        |
-| `LIMITER_STORE`     | no                | `redis`                               | Where failed sign-ins are counted. Leave as it is                                             |
-| `NODE_ENV`          | no                | `production` (image)                  | Leave as it is                                                                                |
-| `HOST`              | no                | `0.0.0.0` (image)                     | Address the web server listens on                                                             |
-| `PORT`              | no                | `3333`                                | Port the web server listens on                                                                |
-| `LOG_LEVEL`         | no                | `info` (image)                        | `fatal`, `error`, `warn`, `info`, `debug` or `trace`                                          |
-| `TZ`                | no                | `UTC`                                 | Leave as it is. Days and months are always Bangladesh time                                    |
+| Variable                  | Needed            | Default                               | Meaning                                                                                       |
+| ------------------------- | ----------------- | ------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `APP_KEY`                 | yes               |                                       | Encrypts cookies. Keep it: a new one signs everyone out                                       |
+| `APP_URL`                 | yes               |                                       | Public address people open, with `https://` in production. Links in mails are built from it   |
+| `APP_NAME`                | no                |                                       | Name in the logs                                                                              |
+| `DB_HOST`                 | yes               |                                       | PostgreSQL host                                                                               |
+| `DB_PORT`                 | no                | `5432`                                | PostgreSQL port                                                                               |
+| `DB_USER`                 | yes               |                                       | PostgreSQL user                                                                               |
+| `DB_PASSWORD`             | yes               |                                       | PostgreSQL password                                                                           |
+| `DB_DATABASE`             | yes               |                                       | Database name. It must already exist                                                          |
+| `REDIS_HOST`              | yes               |                                       | Redis host                                                                                    |
+| `REDIS_PORT`              | no                | `6379`                                | Redis port                                                                                    |
+| `REDIS_PASSWORD`          | no                |                                       | Redis password, if it has one                                                                 |
+| `REDIS_KEY_PREFIX`        | yes               |                                       | Start of every Redis key, such as `meowth:`. Each installation sharing a Redis needs its own  |
+| `SMTP_HOST`               | yes in production | `127.0.0.1` (Mailpit)                 | Mail server                                                                                   |
+| `SMTP_PORT`               | yes in production | `1026` (Mailpit)                      | Mail server port                                                                              |
+| `SMTP_USERNAME`           | no                |                                       | Login for the mail server, if it needs one                                                    |
+| `SMTP_PASSWORD`           | no                |                                       | Password for that login                                                                       |
+| `SMTP_TLS`                | no                | see meaning                           | `tls`, `starttls` or `none`. Production: `tls` on port 465, else `starttls`. Elsewhere `none` |
+| `MAIL_FROM_ADDRESS`       | yes in production | `meowth@localhost.test`               | Sender of every mail                                                                          |
+| `MAIL_FROM_NAME`          | no                | `Meowth`                              | Sender's name                                                                                 |
+| `ATTACHMENTS_PATH`        | no                | `/var/lib/meowth/attachments` (image) | Folder of attached files. Mount a volume there                                                |
+| `ATTACHMENTS_TOTAL_LIMIT` | no                | `20gb`                                | Most that all attached files may take together, with `mb` or `gb`. A number alone is refused  |
+| `VAPID_PUBLIC_KEY`        | no                |                                       | Web push key. Push is off unless all three are set                                            |
+| `VAPID_PRIVATE_KEY`       | no                |                                       | Web push key                                                                                  |
+| `VAPID_SUBJECT`           | no                |                                       | `mailto:you@example.com` or an `https://` address                                             |
+| `SESSION_DRIVER`          | no                | `redis`                               | Leave as it is (`memory` is for tests)                                                        |
+| `LIMITER_STORE`           | no                | `redis`                               | Where failed sign-ins are counted. Leave as it is                                             |
+| `NODE_ENV`                | no                | `production` (image)                  | Leave as it is                                                                                |
+| `HOST`                    | no                | `0.0.0.0` (image)                     | Address the web server listens on                                                             |
+| `PORT`                    | no                | `3333`                                | Port the web server listens on                                                                |
+| `LOG_LEVEL`               | no                | `info` (image)                        | `fatal`, `error`, `warn`, `info`, `debug` or `trace`                                          |
+| `TZ`                      | no                | `UTC`                                 | Leave as it is. Days and months are always Bangladesh time                                    |
 
 The app refuses to start when a needed variable is missing, and the error names
 it. `APP_KEY`, `APP_URL`, the database, Redis and `REDIS_KEY_PREFIX` are needed

@@ -77,6 +77,7 @@ process.env.PORT = String(port)
 process.env.VITE_HMR_PORT = String(hmrPort)
 // A folder of this run's own, removed when it ends (see "bootstrap.ts")
 process.env.ATTACHMENTS_PATH = join(tmpdir(), `meowth-test-attachments-${name}-${process.pid}`)
+process.env.ATTACHMENTS_TOTAL_LIMIT = '20gb'
 // Throwaway keys, so that tests are the same with and without web push set up
 const vapid = generateVAPIDKeys()
 process.env.VAPID_PUBLIC_KEY = vapid.publicKey

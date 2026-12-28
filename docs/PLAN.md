@@ -81,6 +81,8 @@ Any log entry, including a loan repayment, can carry images or documents, and no
 - Files are stored in a folder set by an environment variable, on a persistent volume in production, with their details in PostgreSQL.
 - Only signed-in people who can see the entry can open them.
 - Images, PDF and office documents, up to 10 MB each and 10 for an entry. The type is decided by the content.
+- The files of a household can take up to 500 MB together, and there is a limit for the whole app. Deleting files or entries makes room. Only the owner sees how much is used, roughly, as it counts files of entries that they may not see.
+- A person can send files 60 times an hour and 300 times a day. Entries without files are not limited.
 
 ## Login and security
 

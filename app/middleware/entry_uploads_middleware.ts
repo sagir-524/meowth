@@ -4,6 +4,7 @@ import {
   MAX_ATTACHMENT_SIZE,
 } from '#services/attachment_rules'
 import { cleanName, type Upload } from '#services/attachments'
+import { countTowards, isTooMany, waitFor } from '#services/rate_limits'
 import { errors as vineErrors } from '@vinejs/vine'
 import { mkdtemp, open, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -21,6 +22,10 @@ declare module '@adonisjs/core/http' {
 /** Ten full files, and room for the rest of the form */
 const TOTAL_LIMIT = '101mb'
 
+/** Requests with files, for each person in all their households */
+const UPLOADS_PER_HOUR = 60
+const UPLOADS_PER_DAY = 300
+
 /**
  * Reads a multipart body. The body parser leaves it unread (see
  * "config/bodyparser.ts"), so this must run after "auth": nothing is taken from
@@ -33,6 +38,9 @@ export default class EntryUploadsMiddleware {
     const multipart = request.multipart
     ctx.uploads = []
     if (!multipart || !request.is(['multipart/form-data'])) return next()
+
+    // The app's forms are only multipart when they have files, so others do not count
+    await countUpload(ctx.auth.getUserOrFail().id)
 
     const uploads: Upload[] = ctx.uploads
     let folder: Promise<string> | undefined
@@ -83,6 +91,19 @@ export default class EntryUploadsMiddleware {
   }
 }
 
+/** On the attachments field, as the same form can still be saved without files */
+async function countUpload(userId: number) {
+  try {
+    await countTowards([
+      { key: `upload_hour:${userId}`, requests: UPLOADS_PER_HOUR, duration: '1 hour' },
+      { key: `upload_day:${userId}`, requests: UPLOADS_PER_DAY, duration: '1 day' },
+    ])
+  } catch (error) {
+    if (!isTooMany(error)) throw error
+    throw refusal(attachmentMessages.tooOften(waitFor(error)))
+  }
+}
+
 /** A message on the attachments field, instead of a "413" page */
 function tooLarge(uploads: Upload[]) {
   const large = uploads.find((upload) => upload.size > MAX_ATTACHMENT_SIZE)
@@ -93,5 +114,9 @@ function tooLarge(uploads: Upload[]) {
       ? attachmentMessages.tooMany(cleanName(uploads[MAX_ATTACHMENTS].name))
       : attachmentMessages.tooLargeTogether(last)
 
+  return refusal(message)
+}
+
+function refusal(message: string) {
   return new vineErrors.E_VALIDATION_ERROR([{ field: 'attachments', message, rule: 'attachment' }])
 }

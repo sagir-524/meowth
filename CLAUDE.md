@@ -62,7 +62,7 @@ When a change makes a guide wrong, correct it in the same change. Put new detail
 - **Household data needs a `Member`** (`memberOf(ctx)`). An id of another household behaves like one that does not exist.
 - **What someone may not see does not exist for them**, and no message or figure may hint at it. Only `account_access.ts` decides. Leave private figures out on the server, not on the screen.
 - **Every new route** needs a case in `tests/functional/isolation.spec.ts` and, if signed in, `tests/functional/privacy.spec.ts`. A new table is filled in `tests/helpers/full_household.ts`.
-- **Lock order**: entry, scheduled item or loan, accounts by id, category. Ask for rights after the accounts are locked.
+- **Lock order**: entry, scheduled item or loan, accounts by id, category, household storage. Ask for rights after the accounts are locked.
 - **Sign people in only with `signIn`**, and set `email_verified_at` only through `confirming`.
 - Nothing may tell whether an email address has an account, except registering with it. What would show in the time an answer takes goes into `afterAnswer`.
 - Never log or show passwords, tokens, push endpoints or addresses. New secret columns go in `SECRET` (`app/services/query_log.ts`).
