@@ -501,7 +501,8 @@ test.group('Attachment store | a bucket that is not available', (group) => {
   })
 
   test('a slow reader gets the whole file', async ({ assert, cleanup }) => {
-    limitStore(cleanup, { answer: 300, stall: 300 })
+    // Time enough for a store on a busy machine
+    limitStore(cleanup, { answer: 1500, stall: 1500 })
     const files = await newFiles(1, 8 * MB)
     const [{ content }] = files
     await storeFiles(files)
@@ -510,7 +511,7 @@ test.group('Attachment store | a bucket that is not available', (group) => {
     const pieces: Buffer[] = []
     for await (const piece of stream) {
       // Longer than both limits
-      if (pieces.length < 2) await wait(700)
+      if (pieces.length < 2) await wait(2000)
       pieces.push(piece)
     }
 
