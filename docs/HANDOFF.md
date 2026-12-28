@@ -42,7 +42,6 @@ Most important first.
 | **Nobody can leave** a household, be removed, pass on ownership or delete a household | Entries, loans and scheduled costs refer to `household_members` with `on delete restrict`, so removing a member who has any is refused by PostgreSQL                      | Needs its own design: what happens to their entries and accounts. A "former member" state is likely simpler than deleting                                                |
 | **Nobody can delete their account**                                                   | Same reason. May be a legal need, and there are no terms or privacy pages                                                                                                 | Plan with the above                                                                                                                                                      |
 | **No Content-Security-Policy**                                                        | Off in `config/shield.ts`. No hole was found; this would be a second line of defence                                                                                      | Do it after OneSignal, whose script it has to allow. `inertia_layout.edge` has an inline script                                                                          |
-| **Mails can be lost on a restart**                                                    | `sendMail` and `afterAnswer` work in memory, and the web server does not wait for them when it stops. Mails are never retried                                             | Wait for both when the app terminates, or send through the queue. Matters more with frequent `pm2 reload`                                                                |
 | **Reset mails can be used up**                                                        | Someone can ask for 10 a day for another person's address, which blocks that person's own requests for up to a day                                                        | Accept, or limit differently for each network                                                                                                                            |
 | Small leaks between members                                                           | "Manage" without "See balance" tells whether an account is at zero, as only an empty one can be archived. Deleting a category tells that it has entries, even hidden ones | Accept, or change the messages                                                                                                                                           |
 | Sign-in limits count whole IPv6 addresses                                             | Other limits count a `/64`                                                                                                                                                | Use `clientNetwork` in `login_throttle.ts`                                                                                                                               |
@@ -151,12 +150,8 @@ If PostgreSQL, Redis and the object store share the machine, measure with one we
 
 - Sessions, rate limits and the queue are in Redis, so any process can answer any request.
 - Live alerts work across processes: Transmit passes subscriptions and messages on through Redis.
-- `bin/server.js` and `ace.js` stop cleanly on PM2's `SIGINT`.
-
-**To fix first**
-
-- **Logout does not end live streams in the other web process.** `closeStreamsOf` (`app/services/live_streams.ts`) knows only its own, and the check every 30 seconds looks only for a changed password. After a logout, an open stream there could go on getting alerts. Send it to all processes through Redis.
-- **Mails in memory on a reload**, see "Known limits".
+- `bin/server.js` and `ace.js` stop cleanly on PM2's `SIGINT`, and first finish mails and other work in memory.
+- A logout ends the person's live streams in every web process.
 
 **For the configuration**
 
@@ -165,7 +160,7 @@ If PostgreSQL, Redis and the object store share the machine, measure with one we
 - Keep secrets out of the committed file. AdonisJS reads a `.env` from the app folder, or from the folder named in `ENV_PATH`, so it can stay outside `build/`. The web server and worker need the same values.
 - Set `ATTACHMENTS_PATH`, while files are on disk, to an absolute path outside `build/`, which each build replaces.
 - Do not set `wait_ready` without a change: PM2 waits for the message `ready`, and AdonisJS sends a different one. In cluster mode PM2 already waits until the port is open.
-- Set `kill_timeout` to about 20 seconds for the worker, as one push may take 10. PM2's default is far shorter.
+- Set `kill_timeout` to 25 seconds for both, see "Stopping" in [operations.md](guide/operations.md). PM2's default is far shorter.
 - Set `max_memory_restart` from measured use.
 - Set up `pm2 startup` and `pm2 save` for reboots, and rotate logs. They are JSON lines on stdout.
 - `HOST=127.0.0.1`, so that only the proxy reaches the app.

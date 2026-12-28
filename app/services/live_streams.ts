@@ -1,5 +1,6 @@
 import User from '#models/user'
 import logger from '@adonisjs/core/services/logger'
+import { onClosing, publishClosing } from '#services/stream_messages'
 import type { ServerResponse } from 'node:http'
 
 /**
@@ -34,8 +35,21 @@ export function trackStream(user: User, response: ServerResponse) {
   })
 }
 
-/** On logout: ends all of the person's streams. Other devices reconnect. */
+/**
+ * On logout: ends all of the person's streams, here at once and in the other web
+ * processes through Redis. Other devices reconnect.
+ */
 export function closeStreamsOf(userId: number) {
+  closeOwnStreamsOf(userId)
+  publishClosing(userId)
+}
+
+/** For each web process: ends its streams of whoever logs out in another */
+export function followClosings() {
+  onClosing(closeOwnStreamsOf)
+}
+
+function closeOwnStreamsOf(userId: number) {
   for (const stream of streams) {
     if (stream.userId === userId) stream.response.destroy()
   }
@@ -43,7 +57,8 @@ export function closeStreamsOf(userId: number) {
 
 /**
  * Ends the streams of anyone whose password changed since they opened, or who
- * is gone. A password reset runs in another process, so this asks the database.
+ * is gone. "closeStreamsOf" ends them at once, but its message is lost while
+ * Redis is down, so this asks the database.
  */
 export async function closeOutdatedStreams() {
   if (streams.size === 0) return

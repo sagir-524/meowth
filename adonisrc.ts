@@ -64,6 +64,8 @@ export default defineConfig({
     () => import('@adonisjs/queue/queue_provider'),
     () => import('@adonisjs/transmit/transmit_provider'),
     () => import('@adonisjs/mail/mail_provider'),
+    // Always the last, so that it is the first to shut down
+    () => import('#providers/stop_provider'),
   ],
 
   /*

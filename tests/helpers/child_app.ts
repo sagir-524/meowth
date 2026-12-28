@@ -1,7 +1,7 @@
 /**
  * Boots the app in a process of its own, with the environment it was started
  * with, and prints what one probe found. For settings that are read once, at
- * start. Run through "runChildApp".
+ * start. Run through "run_child_app.ts".
  */
 
 import 'reflect-metadata'
@@ -111,6 +111,15 @@ const probes = {
     server.close()
 
     return found
+  },
+
+  /** What "node ace user:reset-password" does, without its prompts */
+  async resetPassword() {
+    const { findUserByEmail, resetPassword } = await import('#services/user_accounts')
+    const user = await findUserByEmail(process.env.RESET_EMAIL!)
+    await resetPassword(user!, { password: 'another-one', passwordConfirmation: 'another-one' })
+
+    return { id: user!.id }
   },
 
   /** How many connections the pool opens for more queries than it allows */

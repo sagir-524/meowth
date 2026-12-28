@@ -3,8 +3,8 @@ import mail from '@adonisjs/mail/services/main'
 import logger from '@adonisjs/core/services/logger'
 import type { BaseMail } from '@adonisjs/mail'
 
-/** Mails on their way */
-const sending = new Set<Promise<void>>()
+/** Mails on their way, with their kinds */
+const sending = new Map<Promise<void>, string>()
 
 /**
  * Sends a mail without being waited for: a mail server that is slow or down must
@@ -13,12 +13,17 @@ const sending = new Set<Promise<void>>()
  */
 export function sendMail(message: BaseMail): void {
   const work: Promise<void> = deliver(message).finally(() => sending.delete(work))
-  sending.add(work)
+  sending.set(work, message.constructor.name)
 }
 
-/** For tests, which must not end before their mails are sent */
+/** For a process that stops, and tests, which must not end before their mails are sent */
 export async function mailsSettled(): Promise<void> {
-  await Promise.all(sending)
+  await Promise.all(sending.keys())
+}
+
+/** The kinds of those on their way, without any address */
+export function unsentMails(): string[] {
+  return [...sending.values()]
 }
 
 async function deliver(message: BaseMail) {

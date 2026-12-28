@@ -1,34 +1,11 @@
 import { test } from '@japa/runner'
-import { execFile } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
-import type { Probes } from '../helpers/child_app.js'
+import { found, start } from '#tests/helpers/run_child_app'
 
 /**
  * Settings are read once, when the app starts, so each test starts the app in a
  * process of its own. That takes seconds, so these have a longer time limit.
  */
 const TIME_LIMIT = 30_000
-
-const SCRIPT = fileURLToPath(new URL('../helpers/child_app.ts', import.meta.url))
-
-function start(probe: keyof Probes, env: Record<string, string>) {
-  return new Promise<{ failed: boolean; output: string }>((resolve) => {
-    execFile(
-      process.execPath,
-      ['--import=@poppinss/ts-exec', SCRIPT, probe],
-      { env: { ...process.env, ...env }, timeout: TIME_LIMIT - 5000 },
-      (error, stdout, stderr) => resolve({ failed: error !== null, output: stdout + stderr })
-    )
-  })
-}
-
-async function found<K extends keyof Probes>(probe: K, env: Record<string, string>) {
-  const { failed, output } = await start(probe, env)
-  const result = output.match(/^RESULT (.*)$/m)
-  if (failed || !result) throw new Error(`The app did not answer:\n${output}`)
-
-  return JSON.parse(result[1]) as Awaited<ReturnType<Probes[K]>>
-}
 
 test.group('Settings at start', () => {
   test('the app refuses to start with values that are not allowed', async ({ assert }) => {
