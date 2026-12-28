@@ -465,11 +465,13 @@ test.group('Answering an invitation', (group) => {
     const { household: home, owner: person } = await createOtherHousehold('Home')
     const row = await inviteTo(household, person.email)
 
+    // As their first household gave it
+    await Account.create({ name: 'Cash', type: 'cash', userId: person.id })
     await answerInvitation(row.id, 'accepted', person)
 
     assert.isTrue(await isMember(person, home))
     assert.isTrue(await isMember(person, household))
-    assert.lengthOf(await Account.query().where('userId', person.id), 0)
+    assert.lengthOf(await Account.query().where('userId', person.id), 1)
   })
 
   test('again with the same answer changes nothing, and another is refused', async ({ assert }) => {
