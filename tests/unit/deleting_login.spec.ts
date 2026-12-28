@@ -197,7 +197,10 @@ test.group('Deleting a login', (group) => {
     const { ben, cat, asAnn, asBen, asCat, benBank, benCash, annBank } = await family()
     const all = { view: true, spend: true, manage: true }
     await giveAccess(benCash, cat, all)
-    const add = async (...input: Parameters<typeof createLoan>) => (await createLoan(...input)).loan
+    const add = async (...input: Parameters<typeof createLoan>) => {
+      const { loan } = await createLoan(...input)
+      return loan
+    }
     const repaid = await add(lending(benBank, 'Repaid to Ann'), asBen)
     await addRepayment(repaid.id, repaying(annBank, 100), asBen)
     const onlyHis = await add(lending(benBank, 'Only his'), asBen)
@@ -476,9 +479,8 @@ test.group('Deleting a login', (group) => {
     ])
 
     assert.deepEqual(await everyRow(), before)
-    assert.deepEqual((await beforeDeletingLogin(ann)).blockedBy, [
-      { id: household.id, name: 'Family' },
-    ])
+    const { blockedBy } = await beforeDeletingLogin(ann)
+    assert.deepEqual(blockedBy, [{ id: household.id, name: 'Family' }])
   })
 
   test('needs the password, and counts wrong ones as failed sign-ins', async ({ assert }) => {

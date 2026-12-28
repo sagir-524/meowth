@@ -174,7 +174,8 @@ test.group('Deleting the own login', (group) => {
       assert.deepEqual(props.deleting, { deletes: [], leaves: [], blockedBy: [] })
 
       assert.equal(locationOf(await send(visit)), DONE)
-      assert.equal((await inertiaPage(visit, DONE)).component, 'account/deleted')
+      const { component } = await inertiaPage(visit, DONE)
+      assert.equal(component, 'account/deleted')
       assert.isFalse(await isSignedIn(visit))
     }
   })

@@ -350,6 +350,9 @@ test.group('The household middleware', () => {
       'POST /verify-email',
       'POST /verify-email/confirm',
       'POST /logout',
+      // Over all of the person's households, with checks of its own
+      'GET /account',
+      'POST /account/delete',
       'GET /households/create',
       'POST /households',
       'POST /households/:id/open',
