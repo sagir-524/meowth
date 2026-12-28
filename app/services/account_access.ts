@@ -231,6 +231,34 @@ export function onlyVisibleLoans<Query extends Conditions>(query: Query, member:
   return query
 }
 
+/**
+ * Keeps the loans that the member added and that nobody else in the household will see
+ * once they have left. The rules are those above, without them: a loan is then seen by
+ * those who can view an account of it, and that is at least the owner, if they stay.
+ */
+export function onlyLoansLostWith<Query extends Conditions>(query: Query, member: Member): Query {
+  const builder = query as DatabaseQueryBuilderContract
+  const staying = db
+    .from('accounts')
+    .select('id')
+    .whereIn('user_id', memberIds(member))
+    .whereNot('user_id', member.id)
+  builder
+    .where({ 'loans.household_id': member.householdId, 'loans.created_by': member.id })
+    .where((hidden) =>
+      hidden.where('loans.predates_app', true).orWhereNotExists(
+        db
+          .from('transactions as used')
+          .whereColumn('used.loan_id', 'loans.id')
+          .where((either) =>
+            either.whereIn('used.from_account_id', staying).orWhereIn('used.to_account_id', staying)
+          )
+      )
+    )
+
+  return query
+}
+
 /** A query of either kind, or the one a relation is loaded or searched with */
 type Conditions = DatabaseQueryBuilderContract | ModelQueryBuilderContract<any>
 

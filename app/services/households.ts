@@ -60,7 +60,8 @@ export async function createHousehold(
     const person = await lockUser(user, trx)
     if (!person.emailVerifiedAt) throw new HouseholdError('household', UNVERIFIED)
     // Counted after the lock, so that it includes what the lock waited for. The
-    // owner is the only record of who created a household.
+    // owner is the only record of who created a household. One that is passed on to
+    // them counts too, but is never refused ("passing_on.ts").
     const owned = await Household.query({ client: trx }).where('ownerId', person.id)
     if (owned.length >= MAX_HOUSEHOLDS) {
       throw new HouseholdError(
@@ -117,6 +118,23 @@ export async function switchHousehold(householdId: number, user: UserRef): Promi
     await person.merge({ currentHouseholdId: household.id }).save()
     return household
   })
+}
+
+/**
+ * Locks a household for whatever ends a membership or changes its owner, before any
+ * other lock. "for no key update", as every write refers to the household, and none of
+ * them has to wait for this. Those who need its owner to stay the same lock it "for
+ * share" (invitations.ts), which does wait.
+ */
+export async function lockHousehold(
+  { householdId }: HouseholdRef,
+  client: TransactionClientContract
+): Promise<Household> {
+  await client.rawQuery('select id from households where id = ? for no key update', [householdId])
+  const household = await Household.find(householdId, { client })
+  if (!household) throw new HouseholdError('household', 'This household does not exist')
+
+  return household
 }
 
 /** The households a person belongs to, the one they joined first at the top */

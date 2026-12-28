@@ -210,17 +210,38 @@ export async function releaseScheduledItems(
   { id, householdId }: Member,
   client: TransactionClientContract
 ): Promise<void> {
-  const items = await ScheduledItem.query({ client })
-    .where({ householdId })
-    .where((theirs) => theirs.where('accountOwnerId', id).orWhere('personalForId', id))
-    .orderBy('id')
-    .forUpdate()
+  const items = await itemsNaming({ id, householdId }, client).orderBy('id').forUpdate()
 
   for (const item of items) {
     if (item.accountOwnerId === id) item.merge({ accountId: null, accountOwnerId: null })
     if (item.personalForId === id) item.personalForId = null
     await item.save()
   }
+}
+
+/** Whether there are costs that "releaseScheduledItems" would change. Locks nothing. */
+export async function hasScheduledItems(
+  member: Member,
+  client: TransactionClientContract
+): Promise<boolean> {
+  return (await itemsNaming(member, client).first()) !== null
+}
+
+/** Those that are set to an account of the member, or are for them */
+function itemsNaming({ id, householdId }: Member, client: TransactionClientContract) {
+  return ScheduledItem.query({ client })
+    .where({ householdId })
+    .where((theirs) => theirs.where('accountOwnerId', id).orWhere('personalForId', id))
+}
+
+/** Whether a cost of the household that is still to be paid is set to an account of theirs */
+export async function isAccountPlanned({ id, householdId }: Member): Promise<boolean> {
+  const item = await ScheduledItem.query()
+    .where({ householdId, accountOwnerId: id })
+    .whereNotNull('nextDueOn')
+    .first()
+
+  return item !== null
 }
 
 /**

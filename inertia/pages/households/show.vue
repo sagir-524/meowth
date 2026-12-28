@@ -31,6 +31,13 @@ defineOptions({ layout: AppLayout })
 defineProps<{
   members: Data.User[]
   ownerId: number
+  /** What the person should know before leaving. Null for the owner, who cannot leave */
+  leaving: {
+    /** Open loans of theirs that nobody who stays can see */
+    hiddenLoans: number
+    /** Whether an unpaid scheduled cost is set to an account of theirs */
+    hasScheduledCosts: boolean
+  } | null
   /** Null for everyone but the owner, who is also the only one that can invite */
   invitations: Data.Invitation[] | null
   received: Data.ReceivedInvitation[]

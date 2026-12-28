@@ -11,7 +11,7 @@ import { deliverAlerts } from '#services/alert_delivery'
 import { confirming } from '#services/confirmed_address'
 import { endTokens, hashToken, lockPerson, makeToken } from '#services/email_tokens'
 import { membersOf } from '#services/household_members'
-import { joinHousehold, safeId, type Member } from '#services/households'
+import { joinHousehold, safeId, type HouseholdRef, type Member } from '#services/households'
 import { notifyInvited, saveAnswerAlert } from '#services/invitation_alerts'
 import { statusOf } from '#services/invitation_status'
 import { sendMail } from '#services/mails'
@@ -19,17 +19,19 @@ import { clientNetwork, countTowards, isTooMany } from '#services/rate_limits'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
- * Invitations to a household. Its creator invites an email address, and whoever
+ * Invitations to a household. Its owner invites an email address, and whoever
  * proves that the address is theirs can answer.
  *
  * Nothing here may tell the inviter whether an address has an account, or that
  * others have invited it. So it does the same for every address, and what
  * differs happens after the answer.
  *
- * Locking: whoever answers locks their own row in "users" first, then the
- * invitation, then joins, as does telling them of it (see invitation_alerts.ts).
- * Inviting, sending again and cancelling lock only the invitation. So nobody
- * waits for the invited person while holding an invitation.
+ * Locking: everything here locks the household "for share" first, so that it is not
+ * passed on meanwhile (see passing_on.ts). Whoever answers then locks their own row
+ * in "users", then the invitation, then joins. So does telling them of it, without
+ * the household (see invitation_alerts.ts). Inviting, sending again and cancelling
+ * lock only the invitation after the household. So nobody waits for the invited
+ * person while holding an invitation.
  */
 
 /** How long an invitation can be answered, from its latest mail */
@@ -64,7 +66,7 @@ export class InvitationError extends Error {
   }
 }
 
-const NOT_OWNER = 'Only the person who created this household can invite others'
+const NOT_OWNER = 'Only the owner of this household can invite others'
 const IS_MEMBER = 'This person is already in this household'
 const IS_INVITED = 'This person is already invited. You can send the mail again'
 const MISSING = 'This invitation does not exist'
@@ -176,8 +178,11 @@ export async function answerInvitation(
   linkHash: string | null = null
 ): Promise<Answered> {
   const { alerts, ...answered } = await confirming(async (client, confirm) => {
+    const named = await Invitation.find(safeId(id), { client })
+    if (named) await keepOwner(named, client)
     // Saving the alert locks the inviter's row too. Two people who answer each
-    // other at once must not wait for one another, so the lower id is always first
+    // other at once must not wait for one another, so the lower id is always first.
+    // Read again, as the household may have been passed on until now
     const found = await Invitation.find(safeId(id), { client })
     if (found && found.invitedBy < userId) {
       await client.rawQuery('select id from users where id = ? for key share', [found.invitedBy])
@@ -274,7 +279,13 @@ const renewed = (token: string, { id }: Member) => ({
   expiresAt: DateTime.now().plus({ days: INVITATION_DAYS }),
 })
 
+/** Waits until the household has been passed on, and then keeps that from happening */
+function keepOwner({ householdId }: HouseholdRef, client: TransactionClientContract) {
+  return client.rawQuery('select id from households where id = ? for share', [householdId])
+}
+
 async function requireOwner(member: Member, client: TransactionClientContract) {
+  await keepOwner(member, client)
   if (!(await canInvite(member, client))) throw new InvitationError('invitation', NOT_OWNER)
 }
 

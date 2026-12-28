@@ -118,3 +118,17 @@ export async function waitForLocks(sessions: number) {
   }
   throw new Error(`Expected ${sessions} sessions to wait for a lock`)
 }
+
+/** Waits until a query that names this table waits for a lock */
+export async function waitForLockOn(table: string) {
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const { rows } = await db.rawQuery(
+      `select 1 from pg_stat_activity where datname = current_database()
+        and wait_event_type = 'Lock' and query like ?`,
+      [`%"${table}"%`]
+    )
+    if (rows.length > 0) return
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  throw new Error(`Expected a query on "${table}" to wait for a lock`)
+}

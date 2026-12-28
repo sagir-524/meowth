@@ -5,7 +5,7 @@
 A person can belong to several households and has one open (`users.current_household_id`), on all their devices. PostgreSQL makes sure that it is one of theirs. Entries, loans, scheduled costs, and categories with the limits on them, belong to a household. Accounts belong to a person, who uses them in all their households: the accounts of a household are those its current members own (`memberIds` in `app/services/household_members.ts`). The savings target and Safe to spend are personal: they cover the person's own accounts in all their households. Limit alerts and reminders of costs go to the members of their household, and reminders of a card to everyone who can see its balance.
 
 - `app/services/households.ts` is the only place that creates, joins and opens households; it throws `HouseholdError` with a `field`. Creating or joining opens the household, a new one gets its built-in categories, and a person's first one gives them their cash account. Both take `{ client }` and lock the person's row first.
-- A person can create at most `MAX_HOUSEHOLDS` (5) households, counted by `households.owner_id` in `createHousehold`; joining by invitation is not limited. The owner is the only record of who created one, so whatever passes ownership on changes what counts.
+- A person can create at most `MAX_HOUSEHOLDS` (5) households, counted by `households.owner_id` in `createHousehold`; joining by invitation is not limited. The owner is the only record of who created one, so passing a household on changes what counts for both people. The limit never stops passing on, as the message would tell the owner how many households somebody owns elsewhere. It only stops the new owner from creating more.
 - Services about household data take a `Member` (`{ id, householdId }`), or only a `HouseholdRef` (`{ householdId }`) if no person matters. In a controller it is `memberOf(ctx)`, set by `middleware.household()`. To them, an id from another household does not exist: the same 404 or message as for a missing one. `cardBills` also takes `'all'`, which is only for the worker.
 - In tests, `createCategory` and `createPerson` use one default household; `createOtherHousehold` makes another. Both come with the built-in categories.
 - Routes with household data go in the group with that middleware in `start/routes.ts`. What must work for someone without a household (confirming an address, logout, notifications, push, live, creating and opening one, answering an invitation) stays outside, and a test lists those routes. On such pages the shared props `householdId` and `entryForm` are null, and the layout shows no menu and no "Add".
@@ -29,16 +29,31 @@ Someone who left is a former member: their row in `household_members` stays, wit
 - Setting `left_at` makes PostgreSQL remove their rights on accounts in both directions, and close the household if it was their open one. It refuses that for the owner (`household_members_owner_stays`), and refuses a former member as the new owner. So an owner is always a current member. Only a new household is not checked, as `createHousehold` adds its owner in the same transaction.
 - To return, they accept a new invitation: `enter` clears `left_at`. Their rights do not come back.
 
-**Whatever ends a membership calls `endMembership(member, client)`** (`app/services/leaving.ts`), in a transaction, after deciding whether it may. It returns false for someone who is no member any more. It locks in this order, which is that of a write, with the membership last:
+**`app/services/leaving.ts` ends memberships**: `leaveHousehold(member)` for anyone but the owner, and `removeMember(userId, member)` for the owner. Both throw `HouseholdError`. Whatever else ends one calls `endMembership(member, client)`, in a transaction, after deciding whether it may.
+
+- Leaving again, or after being removed a moment ago, is no error (`repeated`). Removing someone who has just left gives the same words as an id that does not exist.
+- `beforeLeaving(member)` says how many open loans of theirs nobody will see once they have left (`onlyLoansLostWith` in `account_access.ts`), and whether an unpaid cost is set to an account of theirs. `/household` sends it as `leaving`, **to that person only**. The owner who removes somebody must never get it, nor any word that depends on it.
+
+`endMembership` returns false for someone who is no member any more. It locks in this order, which is that of a write, with the membership last:
 
 1. The scheduled costs of the household that are set to an account of theirs or are for them, by id. It releases them (`releaseScheduledItems`).
 2. Their own accounts, and those that others gave them rights on there, `for update`, by id.
 3. Their row in `users`, `for no key update`. Not `for update`: a write that holds the membership also refers to the person, and the two would block each other.
-4. Their membership, which is where it waits for writes that name them. Then it releases the costs that were saved meanwhile.
+4. Their membership, which is where it waits for writes that name them.
 
-A caller that needs the household's row takes it before all of these, also `for no key update` (every write refers to it), and must not hold a user or a membership when it calls. A write that comes first is saved, and one that comes after finds them gone.
+If a cost was given to them after step 1, it goes back to a savepoint, which lets go of all these locks, and starts again. Locking that cost at the end instead would be a deadlock: whoever pays it holds it, and waits for the membership.
 
-In tests, `leave(person)` (`tests/helpers/households.ts`) does this. The isolation test runs every route a third time for someone who has left, and the privacy test does so for someone who had every right.
+A caller takes the household's row before all of these, with `lockHousehold` (`households.ts`). That is `for no key update` too, as every write refers to it. It must not hold a user or a membership when it calls. A write that comes first is saved, and one that comes after finds them gone.
+
+In tests, `leave(person)` (`tests/helpers/households.ts`) ends a membership without asking who may. The isolation test runs every route a third time for someone who has left, and the privacy test does so for someone who had every right.
+
+## Passing a household on
+
+`passOnHousehold(userId, member)` (`app/services/passing_on.ts`) is the only place that changes `households.owner_id`. Only the owner can, and only to a current member. The owner before stays a member with the same rights, and can leave after that.
+
+- It locks the household (`lockHousehold`) and asks under that lock who owns it. Leaving and removing take the same lock, so the new owner cannot be gone.
+- **Every invitation without an answer gets the new owner as `invited_by`**, those that are too old as well. The links stay valid. The answer then goes to the new owner, and only they see, send again and cancel. A notification that the owner before had already stays theirs, and so does the name in one that the invited person had.
+- Inviting, sending again, cancelling and answering lock the household `for share` first (`keepOwner`), so that no invitation is left with the owner before.
 
 ## Invitations
 
@@ -48,11 +63,11 @@ In tests, `leave(person)` (`tests/helpers/households.ts`) does this. The isolati
 - `outcome` is null until it is accepted, declined or cancelled. Being too old is not stored (`statusOf`). One row per household and address can have no outcome, so inviting again renews one that is too old. Sending again replaces the hash and starts the 7 days again. A new row is made after an answer or a cancellation, and the list shows the latest of each address.
 - **To answer, the person's own address must be the invited one, and be confirmed or have the hash of the link**, which then confirms it. To anyone else the invitation does not exist. The same answer again changes nothing, another is refused. The answer goes by the invitation's id, not by the latest link in the session.
 - The link works like the one that confirms an address: `GET /invitation/link` keeps the hash (`app/services/invitation_links.ts`), which stays through signing in, registering and logging out, and `/invitation` has the buttons. Without the link, confirmed people answer on `/households/create` and `/household` (`received_invitations.vue`).
-- Lock order: the person, the invitation, then what joining adds. Inviting, sending again and cancelling lock only the invitation, and must never lock a person after it. An answer also locks the inviter's row, by saving their notification, so it takes the lower id of the two people first.
+- Lock order: the household `for share`, the person, the invitation, then what joining adds. Inviting, sending again and cancelling lock only the household and the invitation, and must never lock a person after it. An answer also locks the inviter's row, by saving their notification, so it takes the lower id of the two people first.
 - Limits: 3 a day per inviter and address, 10 an hour and 30 a day per inviter, 20 a day per household, 30 an hour per network. The inviter is told about these. One address gets 5 mails a day and 10 a week from everyone together; beyond that the mail is left out and only logged, so the screens never promise that a mail was sent.
 - The mail has no household or inviter name in it, as those could carry a link or a message to strangers. It has the inviter's confirmed address, or "Someone" if that is an unusual one (`plainAddress`). The page of the link shows the names.
 - **Notifications** (`app/services/invitation_alerts.ts`): `notifyInvited(id)` tells the invited person if a confirmed account uses the address. It runs after the answer, like the mail, never in the transaction that invites, or the time that takes would tell who has an account. It can run at any time and twice at once: a unique index allows one `invited` per invitation, so sending again or renewing adds none, and the old one can be answered again. The worker's sweep finds the open invitations that nobody was told of.
 - One person is told of 5 invitations a day and 10 a week, from everyone together. The others wait for the sweep, and are on `/household` and `/households/create` meanwhile. This is only logged.
-- `invite_accepted` and `invite_declined` go to whoever invited, saved in the transaction of the answer. A decline has the address only, not the person's name. Answering also marks the person's own `invited` as read.
+- `invite_accepted` and `invite_declined` go to whoever invited, or to the owner now if the household was passed on, saved in the transaction of the answer. A decline has the address only, not the person's name. Answering also marks the person's own `invited` as read.
 - The list reads how an invitation stands from the invitation, not from the notification. It has Accept and Decline while it is open, and its status after that. An open list does not change when the owner cancels; the click then says so.
 - Tests await `invitationsSettled()` (`tests/helpers/invitations.ts`) before their rollback.

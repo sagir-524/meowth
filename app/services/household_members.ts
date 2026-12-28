@@ -76,6 +76,15 @@ export function membersOf(
   return User.query({ client }).whereIn('id', memberIds(household)).orderBy('id')
 }
 
+/** One of its people. Null for anyone else. The id has to fit the column ("safeId"). */
+export function findMemberById(
+  household: HouseholdRef,
+  id: number,
+  client: TransactionClientContract
+): Promise<User | null> {
+  return User.query({ client }).whereIn('id', memberIds(household)).where('id', id).first()
+}
+
 /**
  * For people who are loaded because an old row names them: also says whether each has
  * left the household, for "isFormer". Use it to preload them.

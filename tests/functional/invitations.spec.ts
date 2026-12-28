@@ -179,11 +179,11 @@ test.group('The page of a household', (group) => {
 
     await visit('/invitations', { email: 'other@example.com' }, 'POST', PAGE)
     const refused = await inertiaPage(visit, PAGE)
-    assert.match(refused.props.errors.form, /Only the person who created/)
+    assert.match(refused.props.errors.form, /Only the owner of this household/)
     for (const action of ['resend', 'cancel']) {
       await visit(`/invitations/${invitation.id}/${action}`, {}, 'POST', PAGE)
       const { flash } = await inertiaPage(visit, PAGE)
-      assert.match(flash!.error, /Only the person who created/)
+      assert.match(flash!.error, /Only the owner of this household/)
     }
     assert.lengthOf(await Invitation.all(), 1)
     assert.equal(await statusNow(invitation), 'open')

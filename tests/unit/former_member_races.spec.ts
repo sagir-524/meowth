@@ -22,7 +22,7 @@ import {
   type Family,
 } from '#tests/helpers/former_member'
 import { leave } from '#tests/helpers/households'
-import { createAccount, insertEntry, waitForLocks } from '#tests/helpers/ledger'
+import { createAccount, insertEntry, waitForLockOn, waitForLocks } from '#tests/helpers/ledger'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -291,6 +291,38 @@ test.group('Someone leaves during a write', (group) => {
     assert.isNull(refusedEnd)
     assert.isFalse(isDone)
     assert.isTrue(await isGone())
+  })
+
+  /**
+   * The cost is given to them after the leaving has looked for such costs, and someone
+   * who pays it holds it, and waits for the membership that the leaving has.
+   */
+  test('a cost that is given to them meanwhile, and is being paid, blocks nobody', async ({
+    assert,
+  }) => {
+    const { water, food, ben, annBank, asBen, asAnn } = home
+    const [person, change] = [await db.transaction(), await db.transaction()]
+    try {
+      await person.from('users').where('id', ben.id).forUpdate().select('id')
+      const leaving = Promise.allSettled([leave(asBen)])
+      await waitForLocks(1)
+      await updateScheduledItem(water.id, costing('Water', food, null, ben.id), asAnn)
+      await change.from('scheduled_items').where('id', water.id).forUpdate().select('id')
+      await person.commit()
+      await waitForLockOn('scheduled_items')
+
+      await markPaid(water.id, paying(annBank.id), asAnn, { client: change })
+      await change.commit()
+
+      const [result] = await leaving
+      assert.isNull(messageOf(result))
+      assert.isTrue(await isGone())
+      assert.equal(await leftOver(), 0)
+      const paid = await Transaction.query().orderBy('id', 'desc').firstOrFail()
+      assert.deepEqual([paid.amount, paid.personalForId], [700, ben.id])
+    } finally {
+      for (const client of [person, change]) if (!client.isCompleted) await client.rollback()
+    }
   })
 
   test('two people who may use the accounts of each other leave at once', async ({ assert }) => {

@@ -95,6 +95,13 @@ router
     router.get('reports', [controllers.Reports, 'index'])
 
     router.get('household', [controllers.Households, 'show'])
+    router.post('household/leave', [controllers.HouseholdMembers, 'leave'])
+    router
+      .post('household/members/:id/remove', [controllers.HouseholdMembers, 'remove'])
+      .where('id', router.matchers.number())
+    router
+      .post('household/members/:id/pass-on', [controllers.HouseholdMembers, 'passOn'])
+      .where('id', router.matchers.number())
     router.post('invitations', [controllers.Invitations, 'store'])
     router
       .post('invitations/:id/resend', [controllers.Invitations, 'resend'])

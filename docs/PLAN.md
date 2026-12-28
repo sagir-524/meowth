@@ -161,14 +161,14 @@ A person can belong to several households. Their accounts are theirs, work in al
 - **Alerts:** limit alerts and scheduled costs go to that household's members. Card reminders go once to each person who can view the card. Alerts name their household if you have several.
 - **Who paid:** a contribution belongs to the owner of the account that paid, whoever recorded it.
 - **Personal costs** still count in category limits and total spending. "Household" is preselected. Personal needs a member, who may differ from the payer.
-- **Invitations:** only the household's creator invites. They last 7 days, and only the invited, verified email can answer.
-- **Limits:** a person can create 5 households, and joining others does not count. A person can have 50 accounts, archived ones included; the cash account given with a first household is never refused.
+- **Invitations:** only the household's owner invites. They last 7 days, and only the invited, verified email can answer.
+- **Limits:** a person can create 5 households, and joining others does not count. One that is passed on to them counts, but is never refused. A person can have 50 accounts, archived ones included; the cash account given with a first household is never refused.
 
 | When                                          | Notified in the app, live and by push               | Also by email |
 | --------------------------------------------- | --------------------------------------------------- | ------------- |
 | Someone with a verified account is invited    | The invited person, who can accept or decline there | Yes           |
 | Someone without a verified account is invited | Nobody until they verify that email, then as above  | Yes           |
-| The invitation is accepted or declined        | The person who sent it                              | No            |
+| The invitation is accepted or declined        | The owner of the household                          | No            |
 
 ## Leaving, removing and deleting
 

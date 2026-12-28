@@ -2,7 +2,12 @@ import type Account from '#models/account'
 import Loan from '#models/loan'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
-import { canSeeLoan, hasFormerAccount, onlyVisibleLoans } from '#services/account_access'
+import {
+  canSeeLoan,
+  hasFormerAccount,
+  onlyLoansLostWith,
+  onlyVisibleLoans,
+} from '#services/account_access'
 import { addDays, dateText, isDate, today } from '#services/dates'
 import {
   checkAccounts,
@@ -379,6 +384,13 @@ export async function listLoans(member: Member, options: ReadOptions = {}): Prom
 
     return (a.loan.dueOn ?? '9999').localeCompare(b.loan.dueOn ?? '9999')
   })
+}
+
+/** How many open loans of the member nobody can see any more once they have left */
+export async function countLoansLostWith(member: Member): Promise<number> {
+  const loans = await onlyLoansLostWith(withRepaid(), member)
+
+  return loans.map(toSummary).filter(({ settled }) => !settled).length
 }
 
 /**

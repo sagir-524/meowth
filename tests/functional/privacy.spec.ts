@@ -105,6 +105,11 @@ const CHANGES: Record<string, ((home: PrivateHome) => Change[]) | string> = {
   'PUT /categories/:id': 'A category has no figures',
   'POST /categories/:id/restore': 'A category has no figures',
 
+  // Whoever tries owns the household, unless they have left it
+  'POST /household/leave': () => [['', {}]],
+  'POST /household/members/:id/remove': ({ owner }) => [[`${owner.id}`, {}]],
+  'POST /household/members/:id/pass-on': ({ owner }) => [[`${owner.id}`, {}]],
+
   'POST /notifications/:id/open': () => [['1', {}]],
   'POST /notifications/:id/read': () => [['1', {}]],
   'POST /categories/:id/archive': ({ salary }) => [[`${salary.id}`, {}]],

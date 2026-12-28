@@ -147,6 +147,9 @@ const CASES: Record<string, Case | Case[]> = {
   'GET /reports': [{ query: { month, kind: 'expense' } }, { query: { month, kind: 'income' } }],
 
   'GET /household': {},
+  'POST /household/leave': { refused: 'They own it. "leaving.spec.ts" has someone who does not' },
+  'POST /household/members/:id/remove': { path: { id: id('relative') } },
+  'POST /household/members/:id/pass-on': { path: { id: id('relative') } },
   'POST /invitations': { body: { email: 'new@example.com' } },
   'POST /invitations/:id/resend': { path: { id: id('invitation') } },
   'POST /invitations/:id/cancel': { path: { id: id('invitation') } },

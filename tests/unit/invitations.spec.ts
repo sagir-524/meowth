@@ -154,7 +154,7 @@ test.group('Inviting', (group) => {
     const row = await inviteTo(household, email)
     const member = memberIn(await createPerson({ household }), household)
 
-    const refusal = /Only the person who created this household/
+    const refusal = /Only the owner of this household/
     await assert.rejects(() => invite('new@example.com', member, IP, answered), refusal)
     await assert.rejects(() => resendInvitation(row.id, member, IP, answered), refusal)
     await assert.rejects(() => cancelInvitation(row.id, member), refusal)

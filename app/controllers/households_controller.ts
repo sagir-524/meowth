@@ -4,6 +4,7 @@ import { storageShare } from '#services/attachments'
 import { membersOf } from '#services/household_members'
 import { createHousehold, HouseholdError, switchHousehold } from '#services/households'
 import { invitationsFor, invitationsOf } from '#services/invitations'
+import { beforeLeaving } from '#services/leaving'
 import InvitationTransformer from '#transformers/invitation_transformer'
 import ReceivedInvitationTransformer from '#transformers/received_invitation_transformer'
 import UserTransformer from '#transformers/user_transformer'
@@ -33,6 +34,8 @@ export default class HouseholdsController {
     return inertia.render('households/show', {
       members: UserTransformer.transform(await membersOf(member)),
       ownerId,
+      // About the person who looks, never about another member. The owner cannot leave
+      leaving: ownerId === member.id ? null : await beforeLeaving(member),
       invitations: invitations && InvitationTransformer.transform(invitations),
       // Their own, to other households
       received: ReceivedInvitationTransformer.transform(await invitationsFor(auth.getUserOrFail())),

@@ -1,13 +1,23 @@
+import type User from '#models/user'
 import Account from '#models/account'
+import type Household from '#models/household'
 import HouseholdMember from '#models/household_member'
 import { DateTime } from 'luxon'
-import { releaseScheduledItems } from '#services/scheduled_items'
-import type { Member } from '#services/households'
+import db from '@adonisjs/lucid/services/db'
+import { findMemberById } from '#services/household_members'
+import { HouseholdError, lockHousehold, safeId, type Member } from '#services/households'
+import { countLoansLostWith } from '#services/loans'
+import {
+  hasScheduledItems,
+  isAccountPlanned,
+  releaseScheduledItems,
+} from '#services/scheduled_items'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
- * The end of a membership, however it comes about. It only does what the database
- * needs. Whether someone may leave or be removed is for the caller to decide, before.
+ * The end of a membership, however it comes about: "leaveHousehold" and "removeMember"
+ * decide who may, and "endMembership" does what the database needs, for them and for
+ * whatever else ends one.
  *
  * Their row stays, with "left_at" (see "household_members.ts"). PostgreSQL then removes
  * the rights on accounts that they had or gave in the household, closes it if it was
@@ -20,13 +30,117 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * and the membership last. Whatever was before it is saved, and whatever comes after
  * finds them gone. The person is locked "for no key update" only: a write that has
  * locked the membership also refers to them, and "for update" would block the two.
+ *
+ * Those who decide lock the household before all that ("lockHousehold"). So its owner
+ * stays the same meanwhile, and of two who end the same membership one comes after.
  */
 
-/** Returns false if they were no member, and then changes nothing in the membership */
+const OWNER_STAYS =
+  'You own this household, so you cannot leave it. Pass it on to another member first'
+const NOT_OWNER = 'Only the owner of this household can remove others'
+const NOT_ONESELF = 'You cannot remove yourself. Pass the household on first, and then leave it'
+const NO_MEMBER = 'This person is not in this household'
+
+/**
+ * Ends one's own membership, which the owner cannot. "repeated" says that it had ended
+ * just before, as with a second press or when the owner removed them.
+ */
+export async function leaveHousehold(
+  member: Member
+): Promise<{ household: Household; repeated: boolean }> {
+  try {
+    return await db.transaction(async (client) => {
+      const household = await lockHousehold(member, client)
+      if (household.ownerId === member.id) throw new HouseholdError('household', OWNER_STAYS)
+
+      return { household, repeated: !(await endMembership(member, client)) }
+    })
+  } catch (error) {
+    throw asOwnerStays(error)
+  }
+}
+
+/**
+ * Ends the membership of someone else, for the owner. Nothing here may tell the owner
+ * what else that person has there, such as loans that nobody can see any more.
+ */
+export async function removeMember(
+  userId: number,
+  member: Member
+): Promise<{ household: Household; person: User }> {
+  return db.transaction(async (client) => {
+    const household = await lockHousehold(member, client)
+    if (household.ownerId !== member.id) throw new HouseholdError('household', NOT_OWNER)
+    if (userId === member.id) throw new HouseholdError('household', NOT_ONESELF)
+
+    // Looked up first, or this would lock the accounts of any stranger
+    const person = await findMemberById(member, safeId(userId), client)
+    if (!person || !(await endMembership({ ...member, id: person.id }, client))) {
+      throw new HouseholdError('household', NO_MEMBER)
+    }
+
+    return { household, person }
+  })
+}
+
+/** PostgreSQL has the last word on the owner. This gives its refusal in ours. */
+export function asOwnerStays(error: unknown): unknown {
+  const { constraint } = (error ?? {}) as { constraint?: string }
+
+  return constraint === 'household_members_owner_stays'
+    ? new HouseholdError('household', OWNER_STAYS)
+    : error
+}
+
+export type BeforeLeaving = {
+  /** Open loans that they added, and that nobody who stays can see */
+  hiddenLoans: number
+  /** Whether a cost that is still to be paid is set to an account of theirs */
+  hasScheduledCosts: boolean
+}
+
+/** What someone should know before they leave. For themselves only: the loans are private. */
+export async function beforeLeaving(member: Member): Promise<BeforeLeaving> {
+  return {
+    hiddenLoans: await countLoansLostWith(member),
+    hasScheduledCosts: await isAccountPlanned(member),
+  }
+}
+
+/**
+ * Ends a membership without asking who may. Returns false if they were no member, and
+ * then changes nothing in the membership.
+ */
 export async function endMembership(
-  { id: userId, householdId }: Member,
+  member: Member,
   client: TransactionClientContract
 ): Promise<boolean> {
+  for (;;) {
+    const attempt = await client.transaction()
+    try {
+      const ended = await tryToEnd(member, attempt)
+      if (ended === 'again') {
+        await attempt.rollback()
+        continue
+      }
+      await attempt.commit()
+      return ended
+    } catch (error) {
+      if (!attempt.isCompleted) await attempt.rollback()
+      throw error
+    }
+  }
+}
+
+/**
+ * One attempt, in a savepoint. "again" means that a cost was given to them after this
+ * had looked for those. It must not be locked now: whoever holds it may be waiting for
+ * the membership or an account. So all locks have to go, and it comes first next time.
+ */
+async function tryToEnd(
+  { id: userId, householdId }: Member,
+  client: TransactionClientContract
+): Promise<boolean | 'again'> {
   await releaseScheduledItems({ id: userId, householdId }, client)
   await Account.query({ client })
     .where({ userId })
@@ -48,9 +162,9 @@ export async function endMembership(
     .first()
   if (!membership) return false
 
-  await membership.merge({ leftAt: DateTime.now() }).save()
-  // Those that were saved while this waited for the locks. There can be no more now
-  await releaseScheduledItems({ id: userId, householdId }, client)
+  // With the membership locked, no other can be saved
+  if (await hasScheduledItems({ id: userId, householdId }, client)) return 'again'
 
+  await membership.merge({ leftAt: DateTime.now() }).save()
   return true
 }
