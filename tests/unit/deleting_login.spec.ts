@@ -292,6 +292,31 @@ test.group('Deleting a login', (group) => {
     }
   })
 
+  test('every table that names people is known here', async ({ assert }) => {
+    const { rows } = await db.rawQuery<{ rows: { column: string; guarded: boolean }[] }>(
+      `select c.conrelid::regclass || '.' || a.attname as "column",
+          exists (
+            select 1 from pg_trigger t where t.tgrelid = c.conrelid
+              and t.tgname = c.conrelid::regclass || '_' || a.attname || '_not_deleted'
+          ) as guarded
+        from pg_constraint c
+        join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any(c.conkey)
+        where c.contype = 'f' and c.confrelid = 'users'::regclass order by 1`
+    )
+    const unguarded = rows.filter(({ guarded }) => !guarded).map(({ column }) => column)
+    // Each of these is a member too, whom PostgreSQL checks. For a new column of rows that
+    // belong to a person, add a trigger with "refuse_deleted_person", and empty the table
+    // in "erasePersonal"
+    assert.deepEqual(unguarded, [
+      'attachments.uploaded_by',
+      'households.owner_id',
+      'loans.created_by',
+      'notifications.created_by',
+      'scheduled_items.created_by',
+      'transactions.created_by',
+    ])
+  })
+
   test('everything that is only theirs goes', async ({ assert, cleanup }) => {
     const push = await fakePushService(cleanup)
     const { ben, office, household } = await benEverywhere()

@@ -66,7 +66,22 @@ In tests, `leave(person)` (`tests/helpers/households.ts`) ends a membership with
 - It locks the household, then in the order of a write: entries, scheduled costs, loans, accounts, categories, the owner (`for no key update`), and their membership last. Whatever else locks rows of a household and also adds rows that refer to it has to lock the household first, `for share`, as the reminders do.
 - Some single statements lock many rows in no order (marking all notifications as read, sweeps of the worker). `retryDeadlocks` starts again if it meets one.
 - A request that was running meanwhile finds nothing, or is refused by a foreign key. `handler.ts` turns the latter into words when the household is gone. The worker does nothing for a job whose rows are gone.
+- `deleting_login.ts` deletes several at once, so it takes the locks itself and calls the second half, `eraseLocked`. **A new lock belongs in both.** Accounts of someone who has deleted their login get no new opening balance.
 - Tests: `leftFamily()` (`tests/helpers/household_to_delete.ts`) is a household with every kind of money, whose two former members use the same accounts elsewhere.
+
+## Deleting a login
+
+`deleteLogin(user, password, ip)` (`app/services/deleting_login.ts`) follows "When someone deletes their login" in docs/PLAN.md, in one transaction over all households of that person. The routes are `GET /account`, `POST /account/delete` and `GET /account/deleted`; they need neither a household nor a confirmed address. `beforeDeletingLogin(user)` says what will happen, for that person only: `deletes`, `leaves` and `blockedBy`. Its `entries` count only what they can see, in the open and other households, and nothing says how many go from those they have left.
+
+- **What goes from households where others stay** is decided by `onlyEntriesGoingWith` and `onlyLoansGoingWith` (`account_access.ts`): nobody else's account is on either side, whether a member or not, and no other current member can see it. An expense is seen by everyone, so it stays. A loan goes or stays with all its entries. **When you change who can see an entry, change these too.**
+- **The row in `users` stays** with `deleted_at`, "Deleted person", a null email and a password that nothing matches. The model says that `email` is a string, as every other row has one: look at `deletedAt` before you use the email of somebody loaded by id, and use `displayName` for a name.
+- **PostgreSQL keeps it so** (constraint name `users_not_deleted`, function `refuse_deleted_person`): a deleted row cannot be changed, and no new row can belong to that person. The triggers lock the person `for share`, so a request that was running waits and is then refused, which `handler.ts` turns into words. **A new table with rows of a person needs such a trigger**, and has to be emptied in `erasePersonal`. No foreign key to `users` may cascade for this: the row is never deleted.
+- `lockPerson` and `lockUser` do not find a deleted person, which is a 404.
+- Accounts stay as archived rows called "Account", with zeros. Nobody sees them.
+- **A new column with a copy of a name or address** has to be cleaned in `forgetNotifications` or beside it. A test in `deleting_login.spec.ts` searches every column of every table for both.
+- Locks are in the order of a write, each kind of row for all households at once, by id: households (`for no key update`, also those they had left), entries, scheduled costs, loans, accounts, categories, the person, and their memberships last. Then it looks again for households, entries, costs and loans that were added meanwhile. If there are any, it rolls back and starts again, as locking them now would be out of order. A password that was changed since it was checked stops it.
+- After the commit: the files (`removeFilesLater`), sessions and live streams (`endSessions`) and OneSignal (see [accounts-and-email.md](accounts-and-email.md)).
+- Tests: `benEverywhere()` (`tests/helpers/deleted_login.ts`) is someone with a household of each kind. `deleting_login_races.spec.ts` has everything that can happen at the same moment, in both orders.
 
 ## Invitations
 
