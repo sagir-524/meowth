@@ -307,8 +307,11 @@ test.group('Attachments', (group) => {
       assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
       assert.equal(response.headers.get('cache-control'), 'private, no-store')
       const policy = response.headers.get('content-security-policy')!
-      assert.include(policy, "default-src 'none'")
-      assert.isTrue(policy.startsWith('sandbox;'))
+      // Its own policy and no second one, which fetch would join to it with a comma
+      assert.equal(
+        policy,
+        "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+      )
       const disposition = response.headers.get('content-disposition')!
       assert.isTrue(disposition.startsWith(`${kind}; filename="`))
       assert.equal(decodeURIComponent(disposition.split("filename*=UTF-8''")[1]), name)

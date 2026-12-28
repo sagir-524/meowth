@@ -240,6 +240,8 @@ computer, `http://localhost:3333` works in browsers.
 The proxy must:
 
 - use HTTPS,
+- leave the app's `Content-Security-Policy` header as it is, add none of its own
+  and not cache pages: each answer has its own nonce,
 - not compress or buffer `/__transmit/events`, the live alerts stream,
 - allow uploads of up to 101 MB,
 - **not write query strings to its access log.** Links in mails carry a token in

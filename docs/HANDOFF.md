@@ -39,7 +39,6 @@ Most important first.
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | **Nobody can leave** a household, be removed, pass on ownership or delete a household | Entries, loans and scheduled costs refer to `household_members` with `on delete restrict`, so removing a member who has any is refused by PostgreSQL                      | Needs its own design: what happens to their entries and accounts. A "former member" state is likely simpler than deleting |
 | **Nobody can delete their account**                                                   | Same reason. May be a legal need, and there are no terms or privacy pages                                                                                                 | Plan with the above                                                                                                       |
-| **No Content-Security-Policy**                                                        | Off in `config/shield.ts`. No hole was found; this would be a second line of defence                                                                                      | Do it after OneSignal, whose script it has to allow. `inertia_layout.edge` has an inline script                           |
 | **Reset mails can be used up**                                                        | Someone can ask for 10 a day for another person's address, which blocks that person's own requests for up to a day                                                        | Accept, or limit differently for each network                                                                             |
 | Small leaks between members                                                           | "Manage" without "See balance" tells whether an account is at zero, as only an empty one can be archived. Deleting a category tells that it has entries, even hidden ones | Accept, or change the messages                                                                                            |
 | Left out on purpose                                                                   | No captcha on registration. An account's name cannot be hidden from one household. An entry cannot be moved to another household                                          | Only if they turn out to be needed                                                                                        |
@@ -160,8 +159,7 @@ If PostgreSQL, Redis and the object store share the machine, measure with one we
 4. Email through OneSignal. Without mail nobody can join, though any SMTP server works with the code as it is.
 5. Object storage, and copying the files.
 6. Web push through OneSignal, if decision 2 says so. The current push works until then.
-7. Content-Security-Policy.
-8. Leaving a household and deleting an account, with terms and privacy pages.
+7. Leaving a household and deleting an account, with terms and privacy pages.
 
 Opening to the public needs 1 to 4. If the first real files should already be in the object store, do 5 before opening too.
 

@@ -23,9 +23,10 @@ const props = defineProps<{
 }>()
 
 const colors = ['var(--chart-expense)', 'var(--chart-personal)']
+// No "color" here: ChartContainer would add a style element without the nonce
 const config: ChartConfig = {
-  household: { label: 'Household costs', color: colors[0] },
-  personal: { label: 'Personal costs', color: colors[1] },
+  household: { label: 'Household costs' },
+  personal: { label: 'Personal costs' },
 }
 
 /** Unovis counts horizontal bars from the bottom. Members with nothing paid have no bar. */
