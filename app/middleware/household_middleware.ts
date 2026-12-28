@@ -62,8 +62,8 @@ export default class HouseholdMiddleware {
   }
 }
 
-const NO_LONGER_THERE =
-  'You are no longer in the household of this page, so nothing was saved. Reload the page to continue.'
+/** No "reload": the page that comes back with it already shows where they are now */
+const NO_LONGER_THERE = 'You are no longer in that household, so nothing was saved.'
 
 /**
  * The browser sends the header with everything, so a change without it does not

@@ -68,6 +68,15 @@ In tests, `leave(person)` (`tests/helpers/households.ts`) ends a membership with
 - A request that was running meanwhile finds nothing, or is refused by a foreign key. `handler.ts` turns the latter into words when the household is gone. The worker does nothing for a job whose rows are gone.
 - Tests: `leftFamily()` (`tests/helpers/household_to_delete.ts`) is a household with every kind of money, whose two former members use the same accounts elsewhere.
 
+## The screens
+
+`/household` (`inertia/pages/households/show.vue`) has all of it: `components/households/member_list.vue` (the owner removes and passes on), `leave_household.vue`, and `delete_household.vue`, which also tells an owner with other members what to do first. Removing, passing on and leaving ask with `confirm_action.vue`. Their refusals are `error` flashes; those of deleting are form errors on `name` and `household`, shown in the dialog.
+
+- The page's partial reload asks for `householdId` too. Someone who was removed gets the props of another household of theirs, and the page has to know, so that it does not show them under the old name. A dialog that is open closes then.
+- **Former members are marked in words**, with `formerLabel` (`inertia/lib/entries.ts`), from `former` and `createdByFormer`. Their account is "Account of <name> (former member)" (`useAccountNames`), never by a name. Saved alerts keep their words.
+- The list of entries names a former member in its person filters only when the address already has their id (`formerChosen` in `app/services/transactions.ts`), and only if an entry that the person can see names them. The entry form keeps the former member that a saved cost is for.
+- A change sent from a page of a household that someone has left, or was removed from, is refused with words of its own (`household_middleware.ts`), not those about another household being opened.
+
 ## Invitations
 
 `app/services/invitations.ts` is the only place that invites (`invite`), sends again, cancels, answers (`answerInvitation`) and lists; it throws `InvitationError` with a `field`. Only the owner of a household (`households.owner_id`) invites and sees who is invited, on `/household`; other members see the members.

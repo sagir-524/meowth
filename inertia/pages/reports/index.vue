@@ -76,6 +76,7 @@ const showWhoPaid = computed(() => props.contributions.members.length > 1)
 const whoPaidBars = computed(() =>
   props.contributions.members.map((member) => ({
     name: memberName(member.person),
+    former: member.person.former ? member.person.name : undefined,
     household: member.household,
     personal: member.personal,
     total: member.total,

@@ -14,7 +14,14 @@ import ChartTooltip from '~/components/reports/chart_tooltip.vue'
 import { useChartTooltip } from '~/components/reports/use_chart_tooltip'
 import { taka } from '~/lib/money'
 
-type Bar = { name: string; household: number; personal: number; total: number }
+type Bar = {
+  name: string
+  /** Their name without the words, for someone who has left */
+  former?: string
+  household: number
+  personal: number
+  total: number
+}
 
 const props = defineProps<{
   /** In the order of the table */
@@ -40,9 +47,13 @@ const ticks = computed(() => data.value.map((_, index) => index))
 
 const wide = useMediaQuery('(min-width: 640px)')
 function nameTick(index: number) {
-  const name = data.value[index]?.name ?? ''
-  const most = wide.value ? 24 : 13
-  return name.length > most ? `${name.slice(0, most - 1).trimEnd()}…` : name
+  const bar = data.value[index]
+  if (!bar) return ''
+  // Shortened, the words for someone who has left must not be what gets lost
+  const mark = bar.former ? ' (former)' : ''
+  const name = bar.former ?? bar.name
+  const most = (wide.value ? 24 : 15) - mark.length
+  return (name.length > most ? `${name.slice(0, most - 1).trimEnd()}…` : name) + mark
 }
 
 const chart = ref<HTMLElement | null>(null)
