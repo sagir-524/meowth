@@ -50,6 +50,51 @@ services:
       timeout: 5s
       retries: 30
 
+  # Files through the S3 API, on one node. Only S3 (8333) is published: the
+  # other parts of SeaweedFS ask for no password.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.59
+    restart: unless-stopped
+    command:
+      - mini
+      - -dir=/data
+      # Its own address, which would else change with the container
+      - -ip=127.0.0.1
+      - -ip.bind=0.0.0.0
+      # Made on start when it is missing
+      - -bucket=meowth
+      # A wrong bucket name is an error, not a new bucket
+      - -s3.autoCreateBucket=false
+      - -s3.port.iceberg=0
+      - -s3.port.lance=0
+      - -admin.ui=false
+      - -admin.allowInsecureBind=false
+      - -webdav=false
+      - -mq.broker=false
+      - -vector=false
+      - -master.telemetry=false
+    environment:
+      # The one key that may use S3, for development only
+      AWS_ACCESS_KEY_ID: meowth
+      AWS_SECRET_ACCESS_KEY: meowth-secret
+    ports:
+      - '127.0.0.1:8333:8333'
+    volumes:
+      - seaweedfs_data:/data
+    healthcheck:
+      # S3 answers, the bucket is there, and a write would be taken: after a
+      # restart the master refuses writes for some seconds (inside only)
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -O /dev/null http://127.0.0.1:8333/healthz &&
+          wget -q -O /dev/null http://127.0.0.1:8888/buckets/meowth/ &&
+          wget -q -O /dev/null 'http://127.0.0.1:9333/dir/assign?collection=meowth'
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
 volumes:
   postgres_data:
   redis_data:
+  seaweedfs_data:

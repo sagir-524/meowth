@@ -19,6 +19,7 @@ declare module '@adonisjs/inertia/types' {
     'budgets/index': ExtractProps<(typeof import('../../inertia/pages/budgets/index.vue'))['default']>
     'categories/index': ExtractProps<(typeof import('../../inertia/pages/categories/index.vue'))['default']>
     'dashboard': ExtractProps<(typeof import('../../inertia/pages/dashboard.vue'))['default']>
+    'errors/file_unavailable': ExtractProps<(typeof import('../../inertia/pages/errors/file_unavailable.vue'))['default']>
     'errors/not_found': ExtractProps<(typeof import('../../inertia/pages/errors/not_found.vue'))['default']>
     'errors/server_error': ExtractProps<(typeof import('../../inertia/pages/errors/server_error.vue'))['default']>
     'households/create': ExtractProps<(typeof import('../../inertia/pages/households/create.vue'))['default']>

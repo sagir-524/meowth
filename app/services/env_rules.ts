@@ -65,3 +65,26 @@ function isNetmask(mask: string) {
 
   return bits !== 0 && Number.isInteger(Math.log2(zeros + 1))
 }
+
+/**
+ * The address of a server without a path, by HTTP or HTTPS. The value is not shown
+ * when it is refused, as someone may have put a password in it.
+ */
+export function serverAddress(isNeeded: () => boolean) {
+  return (key: string, value?: string): string | undefined => {
+    if (!value) {
+      if (isNeeded()) throw new Error(`Missing environment variable "${key}"`)
+      return undefined
+    }
+
+    const url = URL.canParse(value) ? new URL(value) : null
+    if (!url || !/^https?:$/.test(url.protocol) || url.href !== `${url.origin}/`) {
+      throw new Error(
+        `"${key}" env variable must be an address such as "http://127.0.0.1:8333", ` +
+          'without a path, a user or a password'
+      )
+    }
+
+    return url.origin
+  }
+}

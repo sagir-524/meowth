@@ -138,3 +138,49 @@ test.group('Settings at start | mail', (group) => {
     assert.notInclude(output, 'ONESIGNAL')
   }).timeout(TIME_LIMIT)
 })
+
+const S3_NAMES = ['S3_ENDPOINT', 'S3_REGION', 'S3_BUCKET', 'S3_ACCESS_KEY', 'S3_SECRET_KEY']
+const NO_S3 = Object.fromEntries(S3_NAMES.map((name) => [name, '']))
+
+test.group('Settings at start | attached files', (group) => {
+  let noEnvFiles = ''
+  group.setup(async () => {
+    noEnvFiles = await mkdtemp(join(tmpdir(), 'meowth-test-env-'))
+
+    return () => rm(noEnvFiles, { recursive: true, force: true })
+  })
+
+  const settings = (env: Record<string, string>) => ({ ENV_PATH: noEnvFiles, ...env })
+
+  test('they are in a folder by default, without the S3 client', async ({ assert }) => {
+    const disk = await found('disk', settings({ ...NO_S3, DRIVE_DISK: '' }))
+
+    assert.deepEqual(disk, { driver: 'PrivateFolderDriver', loadsS3: false, links: false })
+  }).timeout(TIME_LIMIT)
+
+  test('they are in a bucket with DRIVE_DISK=s3', async ({ assert }) => {
+    const disk = await found('disk', settings({ DRIVE_DISK: 's3', NODE_ENV: 'production' }))
+
+    assert.deepEqual(disk, { driver: 'BucketDriver', loadsS3: true, links: false })
+  }).timeout(TIME_LIMIT)
+
+  test('a bucket needs all its settings, and an unknown disk is refused', async ({ assert }) => {
+    const nothing = await start('disk', settings({ ...NO_S3, DRIVE_DISK: 's3' }))
+    const wrong = await start('disk', settings({ DRIVE_DISK: 'minio' }))
+
+    assert.isTrue(nothing.failed)
+    for (const name of S3_NAMES) assert.include(nothing.output, name)
+    assert.isTrue(wrong.failed)
+    assert.include(wrong.output, 'DRIVE_DISK')
+  }).timeout(TIME_LIMIT)
+
+  test('an address with a password in it is refused without showing it', async ({ assert }) => {
+    const env = settings({ DRIVE_DISK: 's3', S3_ENDPOINT: 'http://me:hush-hush@127.0.0.1:8333' })
+    const { failed, output } = await start('disk', env)
+
+    assert.isTrue(failed)
+    assert.include(output, 'S3_ENDPOINT')
+    assert.notInclude(output, 'hush-hush')
+    assert.notInclude(output, 'meowth-secret')
+  }).timeout(TIME_LIMIT)
+})

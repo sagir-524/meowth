@@ -78,7 +78,8 @@ Scheduled costs and card payments are reminded of from 08:00 Bangladesh time, 3 
 Any log entry, including a loan repayment, can carry images or documents, and none are required.
 
 - A phone user can take a photo of a receipt or choose a file.
-- Files are stored in a folder set by an environment variable, on a persistent volume in production, with their details in PostgreSQL.
+- Files are stored in a folder on a persistent volume, or in a private bucket of an S3 store, as an environment variable says, with their details in PostgreSQL. They are only opened through the app, never by a link to the store.
+- When the store is not available, files cannot be opened or added. Everything else works, and an entry can be saved without files.
 - Only signed-in people who can see the entry can open them.
 - Images, PDF and office documents, up to 10 MB each and 10 for an entry. The type is decided by the content.
 - The files of a household can take up to 500 MB together, and there is a limit for the whole app. Deleting files or entries makes room. Only the owner sees how much is used, roughly, as it counts files of entries that they may not see.
@@ -121,7 +122,7 @@ Members of a household share its records, within the rules under Households and 
 
 ## Development and Docker
 
-- Locally, Docker Compose runs PostgreSQL, Redis and Mailpit, which catches all mail. The web app and worker run on the host with hot reload.
+- Locally, Docker Compose runs PostgreSQL, Redis, SeaweedFS (S3) and Mailpit, which catches all mail. The web app and worker run on the host with hot reload.
 - One Dockerfile builds an image that can run as the web app or the worker.
 - Passwords and keys, including the web push (VAPID) keys, stay in environment variables outside the code.
 - Deployment is not set up yet; `docs/HANDOFF.md` has the input for it. Web push needs HTTPS outside localhost, and a reverse proxy must not compress the live event stream.

@@ -10,13 +10,15 @@
 */
 
 import { Env } from '@adonisjs/core/env'
-import { proxyList, wholeNumberFrom } from '#services/env_rules'
+import { proxyList, serverAddress, wholeNumberFrom } from '#services/env_rules'
 import { parseFileSize } from '#services/file_size'
 
 /** Asked while validating, when NODE_ENV has been read from ".env" as well */
 const notInProduction = () => process.env.NODE_ENV !== 'production'
 const mailsThroughOneSignal = () => process.env.MAIL_DRIVER === 'onesignal'
 const notThroughOneSignal = () => !mailsThroughOneSignal()
+const filesInS3 = () => process.env.DRIVE_DISK === 's3'
+const filesNotInS3 = () => !filesInS3()
 const noSmtpNeeded = () => notInProduction() || mailsThroughOneSignal()
 
 /**
@@ -67,8 +69,16 @@ export default await Env.create(new URL('../', import.meta.url), {
   // The database number, 0 by default
   REDIS_DB: wholeNumberFrom(0),
 
-  // Attached files. An absolute path, or one under the app root
+  // Attached files: in a folder unless DRIVE_DISK says "s3" (config/drive.ts)
+  DRIVE_DISK: Env.schema.enum.optional(['fs', 's3'] as const),
+  // The folder. An absolute path, or one under the app root
   ATTACHMENTS_PATH: Env.schema.string.optional(),
+  // HTTP is fine for a store on the same machine or Docker network
+  S3_ENDPOINT: serverAddress(filesInS3),
+  S3_REGION: Env.schema.string.optionalWhen(filesNotInS3),
+  S3_BUCKET: Env.schema.string.optionalWhen(filesNotInS3),
+  S3_ACCESS_KEY: Env.schema.secret.optionalWhen(filesNotInS3),
+  S3_SECRET_KEY: Env.schema.secret.optionalWhen(filesNotInS3),
   // All of them together, such as "20gb", which is the default (app/services/attachments.ts)
   ATTACHMENTS_TOTAL_LIMIT: optionalFileSize,
 
