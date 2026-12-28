@@ -110,7 +110,7 @@ export class OneSignalTransport implements MailTransportContract {
         app_id: this.#config.appId,
         email_to: recipients,
         email_subject: subject,
-        email_body: String(html),
+        email_body: withoutTemplates(String(html)),
         email_from_name: typeof from === 'string' ? undefined : from.name,
         email_from_address: sender,
         email_reply_to_address: replyTo?.length ? address(replyTo[0]) : undefined,
@@ -164,6 +164,15 @@ export class OneSignalTransport implements MailTransportContract {
       error: new OneSignalError('OneSignal did not send the mail', 'E_ONESIGNAL_NOT_SENT', status),
     }
   }
+}
+
+/**
+ * OneSignal can read "{{ }}" and "{% %}" as Liquid, and an address in the mail may
+ * have them. As an HTML entity a brace looks the same to the reader. A lone one
+ * stays as it is, as styles need it.
+ */
+function withoutTemplates(html: string) {
+  return html.replace(/\{(?=[{%])/g, '&#123;')
 }
 
 /** A "Retry-After" header, as seconds or a date, in milliseconds */

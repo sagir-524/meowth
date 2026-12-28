@@ -169,6 +169,22 @@ test.group('Mail through OneSignal | sending', () => {
     }
   })
 
+  test('leaves nothing that OneSignal could read as a template', async ({ assert, cleanup }) => {
+    const { received, url } = await oneSignal(cleanup, sent)
+    class Typed extends BaseMail {
+      prepare() {
+        this.message.to(EMAIL).html('<style>p {a: b}</style>{{{ user.email }}} {% if a %}')
+      }
+    }
+
+    await mailerTo(url).send(new Typed())
+
+    assert.equal(
+      received[0].body.email_body,
+      '<style>p {a: b}</style>&#123;&#123;{ user.email }}} &#123;% if a %}'
+    )
+  })
+
   test('counts an answer that sent nothing as a failure: {$self}')
     .with([
       JSON.stringify({ id: '', errors: ['All included players are not subscribed'] }),
