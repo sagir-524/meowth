@@ -4,17 +4,22 @@ import Invitation from '#models/invitation'
 import NotificationRecipient from '#models/notification_recipient'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
+import logger from '@adonisjs/core/services/logger'
 import limiter from '@adonisjs/limiter/services/main'
 import { createHousehold, joinHousehold, switchHousehold, type Member } from '#services/households'
 import { answerInvitation, cancelInvitation, invite, resendInvitation } from '#services/invitations'
 import { leaveHousehold, removeMember } from '#services/leaving'
+import { addDays, today } from '#services/dates'
 import { createEntry } from '#services/ledger'
 import { passOnHousehold } from '#services/passing_on'
+import { runReminders } from '#services/reminders'
 import { family, spend, type Family } from '#tests/helpers/former_member'
 import { createOtherHousehold, createPerson, enter } from '#tests/helpers/households'
 import { invitationsSettled, inviteTo, IP, memberIn } from '#tests/helpers/invitations'
-import { waitForLocks } from '#tests/helpers/ledger'
+import { cardFields, createAccount, waitForLocks } from '#tests/helpers/ledger'
 import { forgetMails } from '#tests/helpers/mail'
+import { behind } from '#tests/helpers/races'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * Leaving, removing and passing on at the same moment as each other, and as whatever
@@ -22,7 +27,10 @@ import { forgetMails } from '#tests/helpers/mail'
  * transaction around them, and all rows are deleted after each.
  */
 
-const TABLES = ['scheduled_items', 'transactions', 'loans', 'accounts', 'households', 'users']
+const TABLES = [
+  ...['scheduled_items', 'transactions', 'loans', 'notifications', 'reminder_days'],
+  ...['accounts', 'households', 'users'],
+]
 
 const NO_MEMBER = 'This person is not in this household'
 const OWNER_STAYS = /^You own this household, so you cannot leave it/
@@ -85,6 +93,69 @@ test.group('Leaving, removing and passing on at once', (group) => {
     const household = await Household.findOrFail(home.household.id)
     return household.ownerId
   }
+
+  /** Accounts are locked by id, and the bill of the later one is due first */
+  test('the reminders of their cards', async ({ assert, cleanup }) => {
+    const { ben, asAnn, asBen, household } = home
+    const failed: unknown[] = []
+    const { warn, error } = logger
+    logger.warn = ((...args: unknown[]) => failed.push(args)) as unknown as typeof warn
+    logger.error = ((...args: unknown[]) => failed.push(args)) as unknown as typeof error
+    cleanup(() => void Object.assign(logger, { warn, error }))
+    const day = today()
+    const cardDueOn = (date: string) => {
+      const dueDay = Number(date.slice(8))
+      const statementDay = dueDay === 1 ? 28 : dueDay - 1
+      const days = { dueDay, statementDay, openingBalance: -5_000 }
+      return createAccount({ ...cardFields, ...days, userId: ben.id, name: `Due ${date}` })
+    }
+
+    for (const end of [() => removeMember(ben.id, asAnn), () => leaveHousehold(asBen)]) {
+      await joinHousehold(household.id, ben)
+      await db.from('notifications').delete()
+      await db.from('reminder_days').delete()
+      const first = await cardDueOn(addDays(day, 3))
+      const second = await cardDueOn(day)
+      assert.isBelow(first.id, second.id)
+      // Only those of the cards are left to make, which do not wait for the household
+      const households = await Household.all()
+      const done = households.map(({ id }) => ({ household_id: id, day, created_at: new Date() }))
+      await db.table('reminder_days').multiInsert(done)
+
+      const hold = (client: TransactionClientContract) =>
+        client.rawQuery('select id from accounts where id = ? for update', [first.id])
+      const said = await behind(hold, end, () => runReminders(new Date(`${day}T06:00:00Z`)))
+
+      assert.deepEqual(said, [null, null])
+      assert.deepEqual(failed, [])
+      assert.isFalse(await isCurrent(asBen))
+      const told = await NotificationRecipient.query().where('userId', ben.id)
+      assert.lengthOf(told, 2)
+      await db.from('accounts').whereIn('id', [first.id, second.id]).delete()
+    }
+  })
+
+  test('something that locks in another order', async ({ assert }) => {
+    const { ben, household, benBank, benCash, asAnn, asBen } = home
+    const [low, high] = [benBank.id, benCash.id].sort((a, b) => a - b)
+    const lock = (id: number, client: TransactionClientContract) =>
+      client.rawQuery('select id from accounts where id = ? for update', [id])
+
+    for (const end of [() => removeMember(ben.id, asAnn), () => leaveHousehold(asBen)]) {
+      await joinHousehold(household.id, ben)
+      const other = await db.transaction()
+      await lock(high, other)
+      const ending = end()
+      ending.catch(() => {})
+      await waitForLocks(1)
+      // PostgreSQL stops one of the two, mostly the one that has waited longer
+      await lock(low, other).catch(() => {})
+      await other.rollback()
+
+      await ending
+      assert.isFalse(await isCurrent(asBen))
+    }
+  })
 
   test('two removals of one person', async ({ assert }) => {
     const { ben, asAnn, asBen } = home

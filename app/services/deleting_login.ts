@@ -9,14 +9,11 @@ import {
   onlyVisibleEntries,
 } from '#services/account_access'
 import { storagePathsOfEntries } from '#services/attachments'
-import {
-  beforeDeleting,
-  eraseLocked,
-  removeFilesLater,
-  retryDeadlocks,
-} from '#services/deleting_household'
+import { retryDeadlocks } from '#services/deadlocks'
+import { beforeDeleting, eraseLocked, removeFilesLater } from '#services/deleting_household'
 import { findMemberIds } from '#services/household_members'
 import { HouseholdError, householdsOf, lockHousehold } from '#services/households'
+import { DELETED_NAME, forgetAnswered } from '#services/invitations'
 import { beforeLeaving, endMembership, type BeforeLeaving } from '#services/leaving'
 import { throttleLogin } from '#services/login_throttle'
 import { queueRemoval, startRemovals } from '#services/onesignal_removals'
@@ -30,10 +27,10 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * 1. The households where they are alone are deleted ("eraseLocked").
  * 2. They leave the others ("endMembership").
  * 3. What only they could see there goes, also in households they had left before
- *    ("onlyEntriesGoingWith"). No account of anybody else is in it, so no other balance
- *    changes, and nobody who stays could see it, so no list or report does.
+ *    ("onlyEntriesGoingWith"). No account of anybody else is in it, but of people whose
+ *    login is gone too, so no balance changes that somebody still has, and nobody who stays could see it, so no list or report does.
  * 4. Everything that is only theirs goes: sign-ins, links, devices, the savings target,
- *    notifications, and the invitations to their address.
+ *    notifications. The invitations that they answered lose their address.
  * 5. Their row stays without anything about them, for old entries to name. PostgreSQL
  *    then refuses every change of it, and new rows of theirs ("users_not_deleted").
  *
@@ -46,8 +43,6 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * What was added until the last lock is found by looking again after it. Then all locks
  * are let go, and it starts again: taking one more at the end would be out of order.
  */
-
-export const DELETED_NAME = 'Deleted person'
 
 /** Accounts keep their row, as entries of others refer to it. It says nothing any more */
 const DELETED_ACCOUNT = 'Account'
@@ -180,7 +175,8 @@ async function tryToDelete(
   storagePaths.push(...(await erasePrivate(id, plan.staying, client)))
 
   await forgetNotifications(person, client)
-  await erasePersonal(person, client)
+  await erasePersonal(id, client)
+  await forgetAnswered(person.email, client)
   await queueRemoval(person.email, client)
   await emptyRows(id, client)
 
@@ -241,7 +237,8 @@ async function lockRows(
   }
 
   const deleted = goes.map((household) => household.id)
-  // Theirs, those they were given rights on, which end, and those of former members of
+  // Not those of people who have deleted their login before. No write can use one, and
+  // nobody reads its balance. Theirs, those they were given rights on, which end, and those of former members of
   // what is deleted, whose balances are kept
   await client.rawQuery(
     `select id from accounts where user_id = ?
@@ -351,10 +348,7 @@ async function erasePrivate(
   return storagePaths
 }
 
-/**
- * Notifications of others that name them stay, without their name and address. So does
- * one about an invitation that they answered, although the invitation goes.
- */
+/** Notifications of others that name them stay, without their name and address */
 async function forgetNotifications({ id, email }: User, client: TransactionClientContract) {
   const received: { id: number }[] = await client
     .from('notification_recipients')
@@ -379,18 +373,14 @@ async function forgetNotifications({ id, email }: User, client: TransactionClien
     .whereIn('account_id', client.from('accounts').select('id').where('user_id', id))
     .delete()
 
-  const copies = () => client.from('notifications').where('person_email', email)
-  await copies()
-    .whereIn('kind', ['invite_accepted', 'invite_declined'])
-    .update({ person_name: DELETED_NAME, person_email: null, invitation_id: null })
-  await copies().update({ person_name: DELETED_NAME, person_email: null })
+  await client
+    .from('notifications')
+    .where('person_email', email)
+    .update({ person_name: DELETED_NAME, person_email: null })
 }
 
 /** What belongs to them alone. Pushes on their way go with the devices. */
-async function erasePersonal(
-  { id, email, emailVerifiedAt }: User,
-  client: TransactionClientContract
-) {
+async function erasePersonal(id: number, client: TransactionClientContract) {
   for (const [table, column] of [
     ['remember_me_tokens', 'tokenable_id'],
     ['email_tokens', 'user_id'],
@@ -399,9 +389,6 @@ async function erasePersonal(
   ]) {
     await client.from(table).where(column, id).delete()
   }
-  // Only for an address that is proven to be theirs. Or a stranger could register with
-  // the address of somebody else and take away what that person was invited to
-  if (emailVerifiedAt) await client.from('invitations').where({ email }).delete()
 }
 
 /** Last, as PostgreSQL refuses to change the person after this */

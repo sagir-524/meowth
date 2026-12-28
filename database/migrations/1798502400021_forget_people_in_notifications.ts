@@ -38,8 +38,8 @@ const shape = (forgets: boolean) => {
 
 /**
  * Notifications about invitations have a copy of the name and address of the other
- * person. When that person deletes their login, the copy loses both, and the
- * invitation, which has the address too, is deleted. The notification stays.
+ * person. When that person deletes their login, the copy loses both. An
+ * invitation that they answered can be deleted then. The notification stays.
  */
 export default class extends BaseSchema {
   protected tableName = 'notifications'

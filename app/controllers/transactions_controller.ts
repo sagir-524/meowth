@@ -3,7 +3,8 @@ import CategoryOptionTransformer from '#transformers/category_option_transformer
 import TransactionTransformer from '#transformers/transaction_transformer'
 import UserTransformer from '#transformers/user_transformer'
 import { createEntry, deleteEntry, LedgerError, updateEntry } from '#services/ledger'
-import { changeableEntries } from '#services/account_access'
+import { changeableEntries, lostRepayments } from '#services/account_access'
+import { deleteLostRepayment } from '#services/loans'
 import { AttachmentError, removeFiles, saveWithAttachments } from '#services/attachments'
 import { currentMonth } from '#services/dates'
 import { costPaidBy } from '#services/scheduled_payments'
@@ -42,9 +43,14 @@ export default class TransactionsController {
       filters
     )
     const options = await filterOptions(member)
+    const changeable = await changeableEntries(member, entries)
 
     return inertia.render('transactions/index', {
-      entries: TransactionTransformer.transform(entries, await changeableEntries(member, entries)),
+      entries: TransactionTransformer.transform(
+        entries,
+        changeable,
+        await lostRepayments(member, entries, changeable)
+      ),
       otherEntries,
       filters: { ...filters, page: pagination.page },
       pagination,
@@ -100,16 +106,20 @@ export default class TransactionsController {
   async destroy(ctx: HttpContext) {
     const { params, session } = ctx
     const member = memberOf(ctx)
-    const { id } = await findEntryOrFail(member, params.id)
+    const { id, loanPart } = await findEntryOrFail(member, params.id)
 
     // Asked first, as deleting the entry removes the link
     const cost = await costPaidBy(member, id)
 
     try {
-      const entry = await deleteEntry(id, member)
+      const entry =
+        loanPart === 'repayment'
+          ? await deleteLostRepayment(id, member)
+          : await deleteEntry(id, member)
       await removeFiles(entry.attachments.map((attachment) => attachment.storagePath))
       const due = cost === null ? '' : `. "${cost}" is due again`
-      session.flash('success', `Deleted ${entry.type} of ৳${formatTaka(entry.amount)}${due}`)
+      const what = loanPart ?? entry.type
+      session.flash('success', `Deleted ${what} of ৳${formatTaka(entry.amount)}${due}`)
       await this.#warn(ctx, [entry.fromAccountId, entry.toAccountId])
     } catch (error) {
       // A button without a form, so a refusal is shown as a toast

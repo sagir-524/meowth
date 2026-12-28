@@ -494,6 +494,7 @@ export async function checkCanChange(
 }
 
 const GONE = 'This entry no longer exists'
+const OF_A_LOAN = 'This entry belongs to a loan. Change it from the loan instead'
 
 /** Loan entries too, so that "checkIsThere" can say the right thing about them */
 async function lockEntry(
@@ -512,13 +513,17 @@ async function lockEntry(
 /**
  * Refuses an entry that the member cannot see like one that does not exist, and a
  * loan entry they can see with where to change it. Call it with the accounts of
- * the entry locked, and before anything else is said about it.
+ * the entry locked, and before anything else is said about it. "withoutLoan" is for a
+ * repayment of a loan that nobody can see any more.
  */
-async function checkIsThere(member: Member, entry: Transaction, client: TransactionClientContract) {
+export async function checkIsThere(
+  member: Member,
+  entry: Transaction,
+  client: TransactionClientContract,
+  { withoutLoan = false } = {}
+) {
   if (!(await canSeeEntry(member, entry, client))) throw new LedgerError('entry', GONE)
-  if (entry.type === 'loan') {
-    throw new LedgerError('entry', 'This entry belongs to a loan. Change it from the loan instead')
-  }
+  if (entry.type === 'loan' && !withoutLoan) throw new LedgerError('entry', OF_A_LOAN)
 }
 
 /** Accounts that no current member of the household owns are passed over */

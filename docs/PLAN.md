@@ -82,7 +82,7 @@ Any log entry, including a loan repayment, can carry images or documents, and no
 - When the store is not available, files cannot be opened or added. Everything else works, and an entry can be saved without files.
 - Only signed-in people who can see the entry can open them.
 - Images, PDF and office documents, up to 10 MB each and 10 for an entry. The type is decided by the content.
-- The files of a household can take up to 500 MB together, and there is a limit for the whole app. Deleting files or entries makes room. Only the owner sees how much is used, roughly, as it counts files of entries that they may not see.
+- The files of a household can take up to 500 MB together, and there is a limit for the whole app. Deleting files or entries makes room. Files on entries that nobody there can change, as someone with an account in them has left, count for the app only, until that person is back. Only the owner sees how much is used, roughly, as it counts files of entries that they may not see.
 - A person can send files 60 times an hour and 300 times a day. Entries without files are not limited.
 
 ## Login and security
@@ -163,7 +163,7 @@ A person can belong to several households. Their accounts are theirs, work in al
 - **Who paid:** a contribution belongs to the owner of the account that paid, whoever recorded it.
 - **Personal costs** still count in category limits and total spending. "Household" is preselected. Personal needs a member, who may differ from the payer.
 - **Invitations:** only the household's owner invites. They last 7 days, and only the invited, verified email can answer.
-- **Limits:** a person can create 5 households, and joining others does not count. One that is passed on to them counts, but is never refused. A person can have 50 accounts, archived ones included; the cash account given with a first household is never refused.
+- **Limits:** a person can create 5 households, and joining others does not count. One that is passed on to them counts, but is never refused. A person can have 50 accounts, archived ones included. Whoever has none at all gets a cash account with a household.
 
 | When                                          | Notified in the app, live and by push               | Also by email |
 | --------------------------------------------- | --------------------------------------------------- | ------------- |
@@ -173,7 +173,7 @@ A person can belong to several households. Their accounts are theirs, work in al
 
 ## Leaving, removing and deleting
 
-Someone who left is a **former member**. Their row in `household_members` stays, with the time they left, so old entries keep a real person and past months do not change. For everything else they are a stranger to the household.
+Someone who left is a **former member**. Their row in `household_members` stays, with the time they left, so old entries keep a real person, and what was spent in past months does not change. For everything else they are a stranger to the household.
 
 **Who may do what**
 
@@ -189,11 +189,12 @@ So every household always has an owner who is a current member.
 
 **When someone leaves or is removed**
 
-- **Their past entries stay**, in lists, limits and reports, with their name and "former member". "Who paid" shows them in the months in which they paid or something was paid for them, and in no others.
+- **Past expenses stay**, in lists, limits and reports, with their name and "former member". "Who paid" shows them in the months in which they paid or something was paid for them, and in no others.
 - **Their accounts leave with them**, with the same balances. Nobody left in the household can choose or see them.
+- **Income, transfers and loans on their accounts** can no longer be seen by those who stay, except by whoever recorded them, or can see another account in them. So for a member who could see the balance of such an account, income and net of past months change: that income is gone, and net no longer covers the account.
 - **An entry with an account of a former member on either side cannot be changed or deleted** by the household, because that would change a balance that is no longer its business. The same goes for a loan with such an entry; it can still be repaid on other accounts.
 - Rights on accounts go in both directions, in that household only. They do not come back by themselves.
-- Scheduled costs stay. One that was set to their account has none after that, and one that was for them personally becomes the household's. None of that household count in their Safe to spend any more.
+- Scheduled costs stay. One that was set to their account has none after that, so from then on it counts in Safe to spend of the member who added it, and one that was for them personally becomes the household's. None of that household count in their Safe to spend any more.
 - Loans they added that no remaining member can see are hidden until they return. Before leaving, they are told of their open ones.
 - They lose the household's notifications, and pushes on their way are dropped. If it was their open household, another of theirs opens, or none.
 - To return, they need a new invitation. They then are the same member again.
@@ -210,14 +211,15 @@ So every household always has an owner who is a current member.
 
 1. Households in which they are the only current member are deleted, as above.
 2. They leave the others, as above.
-3. In those, and in households they had left before, the entries that no current member can see and that touch only accounts of theirs are deleted, with their files. All others stay.
-4. Sessions, "Remember me", links, devices, the savings target, their notifications and all invitations to their address are deleted. Live streams end.
+3. In those, and in households they had left before, the entries that no current member can see and that touch only accounts of theirs are deleted, with their files. Accounts of people who have deleted their login before count as theirs, so what was between two people goes with the second of them. All others stay.
+4. Sessions, "Remember me", links, devices, the savings target, and their notifications are deleted. Live streams end. Invitations that they answered lose the address, which becomes "Deleted person"; those that they did not answer stay as they are.
 5. What is left of them is "Deleted person", without an address or a usable password, and accounts without a name of their own. The address can register again, as somebody new.
 6. Copies of their name and address in notifications of other people go too: the name becomes "Deleted person" and the address is removed. What anybody typed into a note, a loan or a name stays.
 7. OneSignal is asked to forget the address, again and again until it has.
 
-- A loan goes or stays with all its entries. It goes if no current member added it and none of its entries is on an account of anybody else; one from before the app only if they added it themselves. So what is left of a loan never changes for whoever keeps it.
+- A loan goes or stays with all its entries. It goes if no current member added it or recorded any of its entries, and none of these is on an account of anybody else who still has a login; one from before the app only if they added it themselves, or someone who has deleted their login before. So what is left of a loan never changes for whoever keeps it, and nobody loses sight of a repayment that they recorded.
+- A loan from before the app that they added stays if it was repaid on an account of somebody else, although nobody can open it any more. Whoever may change entries on that account can delete such a repayment from the list of entries.
 - Scheduled costs of the others stay, without them, as when they leave. Everyone in the household sees those.
-- Invitations to an address go only if they had confirmed it. Otherwise a stranger could register with somebody's address and take away what that person was invited to.
+- An invitation without an answer keeps the address, whether it is open, too old or cancelled. If it changed or went, whoever sent it would see that the address had an account. It is what the inviter typed, like a note, and goes when the household is deleted. If the address registers again, it can still be answered until it is too old.
 - Before it, they are told which households are deleted and left and how many entries go, of those that they can see. That more can go from households they have left is said without a number.
 - A wrong password counts as a failed sign-in.

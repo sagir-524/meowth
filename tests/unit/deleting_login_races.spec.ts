@@ -19,7 +19,7 @@ import { deleteHousehold } from '#services/deleting_household'
 import { deleteLogin } from '#services/deleting_login'
 import { hashToken, issueToken } from '#services/email_tokens'
 import { createHousehold, switchHousehold } from '#services/households'
-import { answerInvitation, invite } from '#services/invitations'
+import { answerInvitation, DELETED_NAME, invite } from '#services/invitations'
 import { notifyInvited } from '#services/invitation_alerts'
 import { leaveHousehold, removeMember } from '#services/leaving'
 import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger'
@@ -225,7 +225,8 @@ test.group('Deleting a login at once with', (group) => {
       for (const first of ['answer', 'delete']) {
         const { ben } = await benEverywhere()
         const { household: club } = await createOtherHousehold('Club')
-        const { id } = await inviteTo(club, ben.email)
+        const { email: address } = ben
+        const { id } = await inviteTo(club, address)
         const work = [() => answerInvitation(id, answer, ben), remove(ben)]
         if (first === 'delete') work.reverse()
 
@@ -234,7 +235,11 @@ test.group('Deleting a login at once with', (group) => {
         // A household that they had only just joined is left again
         assert.deepEqual(said, first === 'answer' ? [null, null] : [null, 'deleted'])
         await assertGone(assert, ben)
-        assert.isNull(await Invitation.find(id))
+        const { email, outcome } = await Invitation.findOrFail(id)
+        assert.deepEqual(
+          [email, outcome],
+          first === 'answer' ? [DELETED_NAME, answer] : [address, null]
+        )
         const told = await Notification.query().where('householdId', club.id)
         assert.lengthOf(told, first === 'answer' ? 1 : 0)
         assert.isTrue(told.every((one) => one.personEmail === null))
@@ -270,9 +275,12 @@ test.group('Deleting a login at once with', (group) => {
       assert.deepEqual(said, [null, null])
       await assertGone(assert, ben)
       assert.isNull(await Notification.findBy('kind', 'invited'))
-      // The later one is to an address without an account, as for any other
-      const { invitedBy } = await Invitation.findByOrFail('email', email)
-      assert.equal(invitedBy, coach.id)
+      // Both stay for whoever sent them, as for an address without an account
+      const invitations = await Invitation.query().where({ email }).orderBy('id')
+      assert.deepEqual(
+        invitations.map(({ invitedBy }) => invitedBy),
+        [owner.id, coach.id]
+      )
       await Invitation.query().delete()
       noDeadlock(assert)
     }

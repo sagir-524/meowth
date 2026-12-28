@@ -107,15 +107,19 @@ function confirm() {
   >
     <template v-if="removing">
       <li>They can no longer see this household.</li>
-      <li>What was entered stays, with their name and the words "former member".</li>
+      <li>Expenses stay in lists and reports, with their name and the words "former member".</li>
       <li>
         Their accounts leave with them, with the same balances. Nobody here can choose or see those
         accounts, and entries made with them can no longer be changed.
       </li>
+      <li>
+        Income, transfers and loans on their accounts can no longer be seen, also of past months,
+        except by members who recorded them or can see another account in them.
+      </li>
       <li>Access to accounts that they gave or got in this household ends.</li>
       <li>
         Scheduled costs stay. Those for them become household costs, and those set to their accounts
-        have no account after this.
+        have no account after this, so they count in "Safe to spend" of the member who added them.
       </li>
       <li>To come back, they need a new invitation.</li>
     </template>

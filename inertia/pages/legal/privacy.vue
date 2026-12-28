@@ -300,8 +300,12 @@ const contents = [
       </p>
       <ul>
         <li>
-          Your past entries stay in the household's lists, limits and reports, with your name and
+          Your past expenses stay in the household's lists, limits and reports, with your name and
           "former member".
+        </li>
+        <li>
+          Those who stay can no longer see income, transfers and loans on your accounts, unless they
+          recorded them or can see another account in them.
         </li>
         <li>
           Your accounts leave with you, with the same balances. Nobody left in the household can
@@ -317,8 +321,9 @@ const contents = [
         </li>
         <li>
           Scheduled costs stay in the household. One that was set to your account has no account
-          after that, one that was for you personally becomes the household's, and none of them
-          count in your "Safe to spend" any more.
+          after that and counts in "Safe to spend" of the member who added it, one that was for you
+          personally becomes the household's, and none of them count in your "Safe to spend" any
+          more.
         </li>
         <li>
           Loans that you added and that no remaining member can see are hidden until you return. You
@@ -341,13 +346,19 @@ const contents = [
         <li>You leave the others, as described above.</li>
         <li>
           In those, and in households you had left before, entries that no current member can see
-          and that only touch your accounts are deleted, with their files. All others stay,
-          including what you wrote in their notes and attached to them. A loan goes or stays with
-          all its entries, and scheduled costs stay.
+          and that only touch your accounts are deleted, with their files. So are those between you
+          and someone who has deleted their login before. All others stay, including what you wrote
+          in their notes and attached to them. A loan goes or stays with all its entries: if
+          somebody who stays recorded one of them, all of them stay. Scheduled costs stay.
         </li>
         <li>
           Your sessions, "Remember me" sign-ins, links, devices, savings target and notifications
-          are deleted. So are all invitations to your address, if you had confirmed it.
+          are deleted.
+        </li>
+        <li>
+          Invitations that you answered lose your address. One that you did not answer keeps it, in
+          the household that sent it, until that household is deleted. This is also so if it is too
+          old or was cancelled. Otherwise, whoever sent it could see that you had an account.
         </li>
         <li>
           What is left of you is "Deleted person", without an email address or a usable password,

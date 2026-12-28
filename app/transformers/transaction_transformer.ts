@@ -27,12 +27,14 @@ const account = (item: Account | null) => {
 /**
  * Needs both accounts with their users, the category with its parent, the creator, the person it
  * was for, the loan and the attachments loaded, the people "withFormer", as
- * "entriesWithDetails" does. "changeable" is from "changeableEntries".
+ * "entriesWithDetails" does. "changeable" is from "changeableEntries",
+ * and "lost" from "lostRepayments".
  */
 export default class TransactionTransformer extends BaseTransformer<Transaction> {
   constructor(
     entry: Transaction,
-    protected changeable: Set<number>
+    protected changeable: Set<number>,
+    protected lost = new Set<number>()
   ) {
     super(entry)
   }
@@ -57,6 +59,8 @@ export default class TransactionTransformer extends BaseTransformer<Transaction>
       attachments,
       /** Whether the member can change and delete it */
       canChange: this.changeable.has(id),
+      /** Whether it is a repayment that can only be deleted, as nobody can open its loan */
+      canOnlyDelete: this.lost.has(id),
       fromAccount: account(fromAccount ?? null),
       toAccount: account(toAccount ?? null),
       category: category

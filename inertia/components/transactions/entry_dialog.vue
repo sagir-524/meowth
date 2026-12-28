@@ -13,7 +13,10 @@ import { entryDialog } from '~/lib/entry_form'
 const page = usePage()
 const options = computed(() => page.props.entryForm)
 /** As the entry was when it was opened. The server decides again when it is saved. */
-const readOnly = computed(() => entryDialog.entry?.canChange === false)
+const readOnly = computed(() => {
+  const { entry } = entryDialog
+  return entry !== undefined && (!entry.canChange || entry.canOnlyDelete)
+})
 const title = computed(() => {
   if (readOnly.value) return 'Transaction details'
   return entryDialog.entry ? 'Edit transaction' : 'Add transaction'
@@ -35,7 +38,12 @@ function focusAmount(event: Event) {
 
 <template>
   <ResponsiveDialog v-model:open="entryDialog.open" :title="title" @open-auto-focus="focusAmount">
-    <EntryView v-if="readOnly" :key="entryDialog.session" :entry="entryDialog.entry!" />
+    <EntryView
+      v-if="readOnly"
+      :key="entryDialog.session"
+      :entry="entryDialog.entry!"
+      @done="entryDialog.open = false"
+    />
     <EntryForm
       v-else-if="options"
       :key="entryDialog.session"

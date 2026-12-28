@@ -130,6 +130,43 @@ export async function changeableEntries(
 }
 
 /**
+ * Keeps the loans that nobody can ever see again. One from before the app is only for
+ * whoever added it, whose login is gone. Any other is still seen by the owner of an
+ * account that it used, if that is a current member.
+ */
+export function onlyLostLoans<Query extends Conditions>(query: Query): Query {
+  const builder = query as DatabaseQueryBuilderContract
+  builder
+    .where('loans.predates_app', true)
+    .whereIn('loans.created_by', db.from('users').select('id').whereNotNull('deleted_at'))
+
+  return query
+}
+
+/**
+ * Which of these entries are repayments of such a loan that the member can delete
+ * ("deleteLostRepayment"), as there is no loan to change them from. "changeable" is
+ * from "changeableEntries".
+ */
+export async function lostRepayments(
+  member: Member,
+  entries: Pick<Transaction, 'id' | 'loanId' | 'loanPart'>[],
+  changeable: Set<number>
+): Promise<Set<number>> {
+  const repayments = entries.filter(
+    ({ id, loanPart }) => loanPart === 'repayment' && changeable.has(id)
+  )
+  if (repayments.length === 0) return new Set()
+
+  const lost: { id: number }[] = await onlyLostLoans(db.from('loans'))
+    .where('household_id', member.householdId)
+    .whereIn('id', [...new Set(repayments.map(({ loanId }) => loanId!))])
+    .select('id')
+  const loans = new Set(lost.map(({ id }) => id))
+  return new Set(repayments.filter(({ loanId }) => loans.has(loanId!)).map(({ id }) => id))
+}
+
+/**
  * The ids of the accounts whose balance the member may see, archived ones too,
  * for "whereIn" in the query of a list
  */
@@ -260,35 +297,46 @@ export function onlyLoansLostWith<Query extends Conditions>(query: Query, member
 }
 
 /** ":person" is who goes. A current member other than them recorded the row */
-const RECORDED_BY_OTHERS = (table: 'transactions' | 'loans') => `exists (
+const RECORDED_BY_OTHERS = (table: 'transactions' | 'loans' | 'used') => `exists (
   select 1 from household_members as staying
   where staying.household_id = ${table}.household_id and staying.user_id = ${table}.created_by
     and staying.left_at is null and staying.user_id <> :person
 )`
 
+/**
+ * It is about this person, or about one who has deleted their login before. Nothing is
+ * kept for those, or what was between two of them would stay when both are gone.
+ */
+const IS_GONE = (column: string) => `(${column} = :person or exists (
+  select 1 from users as gone where gone.id = ${column} and gone.deleted_at is not null
+))`
+
 /** No account of anybody else, a former member included, is on either side */
 const ONLY_ON_THEIRS = (table: string) =>
-  `(coalesce(${table}.from_owner_id, :person) = :person
-    and coalesce(${table}.to_owner_id, :person) = :person)`
+  `(${['from', 'to']
+    .map((side) => `${table}.${side}_owner_id`)
+    .map((owner) => `(${owner} is null or ${IS_GONE(owner)})`)
+    .join(' and ')})`
 
 /**
  * A loan goes or stays with all its entries, or what is still owed would change for
- * whoever keeps it. One from before the app has no entry that says whose it is, so it
+ * whoever keeps it. Whoever recorded one of these still sees that. One from before the app has no entry that says whose it is, so it
  * only goes with whoever added it.
  */
 const LOAN_GOES = `(
   not ${RECORDED_BY_OTHERS('loans')}
-  and (loans.created_by = :person or not loans.predates_app)
+  and (not loans.predates_app or ${IS_GONE('loans.created_by')})
   and not exists (
     select 1 from transactions as used
-    where used.loan_id = loans.id and not ${ONLY_ON_THEIRS('used')}
+    where used.loan_id = loans.id
+      and (not ${ONLY_ON_THEIRS('used')} or ${RECORDED_BY_OTHERS('used')})
   )
 )`
 
 /**
  * Keeps the entries that are only the business of a person who deletes their login, in
  * households where others stay: no other current member can see them, and they touch no
- * account but this person's. The rules are those above, as if they had left already: an
+ * account but this person's, or of somebody whose login is gone too. The rules are those above, as if they had left already: an
  * expense is seen by everyone, the rest by whoever recorded it, and nobody can view an
  * account of somebody who has left. So it is the same before and after they leave.
  */

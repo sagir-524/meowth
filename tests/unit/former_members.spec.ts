@@ -125,7 +125,7 @@ test.group('Someone leaves a household', (group) => {
     home = await family()
   })
 
-  /** Every figure that must be the same before and after */
+  /** Every figure that must be the same before and after. Income is in another test */
   async function figures({ asAnn, asBen, asCat, food, annBank, benBank, benCash }: Family) {
     const month = currentMonth()
     const balances = []
@@ -184,7 +184,7 @@ test.group('Someone leaves a household', (group) => {
     return new TransactionTransformer(entry, await changeableEntries(member, [entry])).toObject()
   }
 
-  test('no balance and no figure of the past changes', async ({ assert }) => {
+  test('no balance changes, and no spending of the past', async ({ assert }) => {
     await setDefaultLimit(home.asAnn, home.food.id, 10_000)
     const before = await figures(home)
     // By hand: 50000 - 300 - 110 + 900 + 40 - 30 + 60 - 1000 lent
@@ -193,6 +193,46 @@ test.group('Someone leaves a household', (group) => {
     await leave(home.ben)
 
     assert.deepEqual(await figures(home), before)
+  })
+
+  test('their income, transfers and loans go from what others see of the past', async ({
+    assert,
+  }) => {
+    const { asAnn, asCat, benBank, benCash, salary, ...rest } = home
+    const hidden = await createEntry(move(benBank, benCash, 7), home.asBen)
+    const byAnn = await createEntry(earn(benBank, salary, 50), asAnn)
+    const month = currentMonth()
+    const seen = async (member: Member) => {
+      const [{ income, expense, net }] = await monthSeries(member, month, 1)
+      const { total } = await categoryTotals(member, month, 'income')
+      const { ids } = await listOf(member, { month })
+      return { income, expense, net, byCategory: total, ids }
+    }
+    const before = await seen(asAnn)
+    const forCat = await seen(asCat)
+    // Ann can view the accounts of Ben: 900 + 50 earned, 300 + 200 spent
+    assert.deepInclude(before, { income: 950, byCategory: 950, expense: 500, net: 450 })
+    const entriesOfLoan = await Transaction.query().where('loanId', rest.loanOfBen.id)
+    const goes = [rest.earned, hidden, ...entriesOfLoan].map(({ id }) => id)
+    assert.includeMembers(before.ids, goes)
+
+    await leave(home.ben)
+
+    const after = await seen(asAnn)
+    // She recorded the 50 herself. Net is about accounts she can view, so only her own
+    assert.deepInclude(after, { income: 50, byCategory: 50, expense: 500, net: -200 })
+    assert.sameMembers(
+      after.ids,
+      before.ids.filter((id) => !goes.includes(id))
+    )
+    // What she recorded, or what has an account of hers on the other side
+    const { fromBen, toBen, repaidToBen, paidByBen } = rest
+    assert.includeMembers(
+      after.ids,
+      [byAnn, fromBen, toBen, repaidToBen, paidByBen].map(({ id }) => id)
+    )
+    // Whoever could not view his accounts sees what they saw
+    assert.deepEqual(await seen(asCat), forCat)
   })
 
   test('someone who had left is in "Who paid" only where they paid or it was for them', async ({
@@ -527,6 +567,21 @@ test.group('Someone leaves a household', (group) => {
       [after.money, after.cardsOwed, after.savings],
       [before.money, before.cardsOwed, before.savings]
     )
+  })
+
+  test('a cost that loses its account counts for the member who added it', async ({ assert }) => {
+    const { ann, ben, cat } = home
+    const scheduled = async () => {
+      const [ofAnn, ofCat] = [await safeToSpend(ann), await safeToSpend(cat)]
+      return [ofAnn.scheduled, ofCat.scheduled]
+    }
+    // The gym is on her account, and the rent, which she added too, on that of Ben
+    assert.deepEqual(await scheduled(), [700, 0])
+
+    await leave(ben)
+
+    // Water has no account and was added by Ben, so it counts for nobody
+    assert.deepEqual(await scheduled(), [1_400, 0])
   })
 
   test('they are a stranger to it, with what their accounts did there', async ({ assert }) => {

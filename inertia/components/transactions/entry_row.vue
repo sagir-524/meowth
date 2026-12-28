@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * One entry of the list. Tapping it opens it for changes, or its loan. A repayment of a
- * loan that is not theirs to see opens nothing.
+ * loan that is not theirs to see opens nothing, unless they can delete it.
  */
 import { computed } from 'vue'
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, HandCoins, Paperclip } from '@lucide/vue'
@@ -29,12 +29,13 @@ const kinds = {
 }
 
 const isPrivateLoan = computed(() => props.entry.type === 'loan' && !props.entry.loan)
+const isClosed = computed(() => isPrivateLoan.value && !props.entry.canOnlyDelete)
 /** What the row is, and what belongs to that */
 const row = computed(() => {
   if (props.entry.loan) {
     return { is: Link, attrs: { href: urlFor('loans.show', { id: props.entry.loan.id }) } }
   }
-  return isPrivateLoan.value
+  return isClosed.value
     ? { is: 'div', attrs: {} }
     : { is: 'button', attrs: { type: 'button', onClick: () => emit('edit') } }
 })
@@ -67,7 +68,7 @@ const details = computed(() => {
     <component
       :is="row.is"
       v-bind="row.attrs"
-      :class="{ 'hover:bg-accent/50': !isPrivateLoan }"
+      :class="{ 'hover:bg-accent/50': !isClosed }"
       class="focus-visible:ring-ring flex min-h-14 w-full items-start gap-3 px-3 py-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-inset sm:px-4"
     >
       <span class="bg-muted flex size-8 shrink-0 items-center justify-center rounded-full">

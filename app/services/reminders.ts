@@ -142,20 +142,34 @@ async function remindOfCosts(
   return reminders
 }
 
+/**
+ * Locking: like every write, all accounts by id, and then the people. The order of the
+ * reminders is that of the due dates, so they must not lock one after the other: someone
+ * who leaves a household locks their accounts by id too, and themselves after that.
+ */
 async function remindOfCards(day: string, wanted: Periods, client: TransactionClientContract) {
   const bills = await cardBills('all', span(wanted), { client })
+  const due = bills.filter(({ dueOn, unpaid }) => unpaid > 0 && isWanted(dueOn, wanted))
+  // One is archived without its name once its owner has deleted their login
+  const active: { rows: { id: number }[] } = await client.rawQuery(
+    `select id from accounts where id = any(?) and archived_at is null order by id for share`,
+    [due.map(({ account }) => account.id)]
+  )
+  const ids = new Set(active.rows.map(({ id }) => id))
+
+  const told = []
+  for (const bill of due.filter(({ account }) => ids.has(account.id))) {
+    told.push({ ...bill, recipients: await viewersOf(bill.account, client) })
+  }
+  // Each alert locks its own, who are different people for each card
+  await client.rawQuery('select id from users where id = any(?) order by id for share', [
+    [...new Set(told.flatMap(({ recipients }) => recipients))],
+  ])
+
   const reminders: Notification[] = []
-  for (const { account, dueOn, unpaid } of bills) {
-    if (unpaid === 0 || !isWanted(dueOn, wanted)) continue
+  for (const { account, dueOn, unpaid, recipients } of told) {
     const { id, name } = account
-    // It is archived without its name once its owner has deleted their login
-    const { rows } = await client.rawQuery(
-      'select id from accounts where id = ? and archived_at is null for share',
-      [id]
-    )
-    if (rows.length === 0) continue
     const columns = { kind: 'card_due', accountId: id, name, amount: unpaid } as const
-    const recipients = await viewersOf(account, client)
     reminders.push(await save({ ...columns, dueOn, madeOn: day }, recipients, client))
   }
 

@@ -1,12 +1,16 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
+import Loan from '#models/loan'
 import { today } from '#services/dates'
+import { deleteLogin } from '#services/deleting_login'
+import { addRepayment } from '#services/loans'
 import type User from '#models/user'
 import { baseUrl, browser, inertiaPage, type Browser } from '#tests/helpers/browser'
-import { family, type Family } from '#tests/helpers/former_member'
+import { family, repaying, type Family } from '#tests/helpers/former_member'
+import { balancesOf } from '#tests/helpers/household_to_delete'
 import { createOtherHousehold, leave } from '#tests/helpers/households'
-import { waitForLocks } from '#tests/helpers/ledger'
+import { giveAccess, waitForLocks } from '#tests/helpers/ledger'
 import { takingBack } from '#tests/helpers/private_household'
 
 /**
@@ -103,6 +107,59 @@ test.group('Former members', (group) => {
     const found = await list(home.benBank.id)
     assert.deepEqual(found, await list(MISSING))
     assert.deepEqual(found.entries, [])
+  })
+
+  test('a repayment whose loan nobody can open can be deleted from the list', async ({
+    assert,
+  }) => {
+    const { ann, ben, cat, annBank, oldLoan, asBen, loan, ...home } = await family()
+    await giveAccess(annBank, cat, { view: true, spend: false, manage: false })
+    const wrong = await addRepayment(oldLoan.id, repaying(annBank, 25), asBen)
+    const right = await addRepayment(oldLoan.id, repaying(annBank, 5), asBen)
+    const visit = await login(ann)
+    const catVisit = await login(cat)
+    type Shown = { id: number; canOnlyDelete: boolean; canChange: boolean; loan: unknown }
+    const shown = async (by: Browser, { id }: { id: number }, path = '/transactions?month=all') => {
+      const { props } = await inertiaPage(by, path)
+      return (props.entries as Shown[]).find((entry) => entry.id === id)!
+    }
+    const remove = async (by: Browser, { id }: { id: number }) => {
+      await by(`/transactions/${id}`, {}, 'DELETE', '/transactions')
+      const { flash } = await inertiaPage(by, '/transactions')
+      return String(flash?.error ?? flash?.success)
+    }
+    const OF_A_LOAN = 'This entry belongs to a loan. Change it from the loan instead'
+
+    // While Ben is there, and after he has only left, he can still do that himself
+    assert.include(await shown(visit, wrong), { canChange: true, canOnlyDelete: false, loan: null })
+    assert.equal(await remove(visit, wrong), OF_A_LOAN)
+    await leave(ben)
+    assert.include(await shown(visit, wrong), { canChange: true, canOnlyDelete: false })
+    assert.equal(await remove(visit, wrong), OF_A_LOAN)
+
+    await deleteLogin(ben, 'password', '203.0.113.78')
+
+    for (const path of ['/transactions?month=all', '/dashboard']) {
+      const entry = await shown(visit, wrong, path)
+      assert.include(entry, { canOnlyDelete: true, loan: null })
+      assert.notInclude(JSON.stringify(entry), oldLoan.person)
+    }
+    // Cat sees it too, but may not change anything on the account
+    assert.include(await shown(catVisit, wrong), { canChange: false, canOnlyDelete: false })
+    assert.match(await remove(catVisit, wrong), /cannot add expenses to "Ann bank"/)
+    // Loans that somebody can open are not concerned
+    assert.include(await shown(visit, home.repaidToAnn), { canOnlyDelete: false })
+    assert.equal(await remove(visit, home.repaidToAnn), OF_A_LOAN)
+
+    const before = await balancesOf([annBank])
+    assert.match(await remove(visit, wrong), /^Deleted repayment of ৳0.25$/)
+    const after = await balancesOf([annBank])
+    assert.equal(after['Ann bank'] - before['Ann bank'], -25)
+    assert.exists(await Loan.find(oldLoan.id))
+    // And the loan with the last of them
+    await remove(visit, right)
+    assert.isNull(await Loan.find(oldLoan.id))
+    assert.exists(await Loan.find(loan.id))
   })
 
   test('no page names their account, and only old entries name them', async ({ assert }) => {

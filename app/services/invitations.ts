@@ -2,7 +2,6 @@ import type User from '#models/user'
 import Household from '#models/household'
 import Invitation from '#models/invitation'
 import InvitationMail from '#mails/invitation_mail'
-import { createHash } from 'node:crypto'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
@@ -15,7 +14,7 @@ import { joinHousehold, safeId, type HouseholdRef, type Member } from '#services
 import { notifyInvited, saveAnswerAlert } from '#services/invitation_alerts'
 import { statusOf } from '#services/invitation_status'
 import { sendMail } from '#services/mails'
-import { clientNetwork, countTowards, isTooMany } from '#services/rate_limits'
+import { addressKey, clientNetwork, countTowards, isTooMany } from '#services/rate_limits'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -225,6 +224,9 @@ export async function canInvite(
   return own !== null
 }
 
+/** What stands for somebody who has deleted their login. No address looks like this. */
+export const DELETED_NAME = 'Deleted person'
+
 /**
  * The invitations of a household, for its owner: the latest of each address, those
  * that can still be sent again first. Null for other members.
@@ -237,10 +239,42 @@ export async function invitationsOf(member: Member): Promise<Invitation[] | null
     .where('household_id', member.householdId)
     .groupBy('email')
     .max('id')
-  return Invitation.query()
-    .whereIn('id', latest)
-    .orderByRaw('outcome is not null, id desc')
-    .limit(100)
+  return (
+    Invitation.query()
+      .where({ householdId: member.householdId })
+      // "forgetAnswered" leaves one of each person who is gone
+      .where((shown) => shown.whereIn('id', latest).orWhere('email', DELETED_NAME))
+      .orderByRaw('outcome is not null, id desc')
+      .limit(100)
+  )
+}
+
+/**
+ * For someone who deletes their login. An invitation that has no answer stays as it is,
+ * open, too old or cancelled: if it changed, whoever sent it would see that the address
+ * had an account. One that they answered said so already. It loses the address, or goes
+ * if the list of the household shows a newer one instead of it. If that newer one is
+ * theirs, those before it go, or they would appear in the list now.
+ */
+export async function forgetAnswered(email: string, client: TransactionClientContract) {
+  const all = await Invitation.query({ client }).where({ email }).orderBy('id').forUpdate()
+  const isAnswered = ({ outcome }: Invitation) => outcome === 'accepted' || outcome === 'declined'
+
+  for (const ofHousehold of Map.groupBy(all, (one) => one.householdId).values()) {
+    const latest = ofHousehold.at(-1)!
+    const goes = ofHousehold.filter(
+      (one) => one !== latest && (isAnswered(one) || isAnswered(latest))
+    )
+    const ids = goes.map((one) => one.id)
+    // What the notifications say of these stays true
+    await client
+      .from('notifications')
+      .whereIn('kind', ['invite_accepted', 'invite_declined'])
+      .whereIn('invitation_id', ids)
+      .update({ invitation_id: null })
+    await client.from('invitations').whereIn('id', ids).delete()
+    if (isAnswered(latest)) await latest.merge({ email: DELETED_NAME }).save()
+  }
 }
 
 /** What this person can answer. Nothing until their address is confirmed. */
@@ -305,9 +339,6 @@ async function lockOwn(id: number, { householdId }: Member, client: TransactionC
 
   return found
 }
-
-/** Redis needs no list of who was invited */
-const addressKey = (email: string) => createHash('sha256').update(email).digest('hex')
 
 /** The limits that the inviter is told about: all are about what they did themselves */
 function countInvite(email: string, { id, householdId }: Member, ip: string) {

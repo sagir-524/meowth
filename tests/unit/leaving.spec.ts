@@ -177,7 +177,7 @@ test.group('Leaving and removing', (group) => {
     assert.isTrue(await isCurrent(asAnn))
   })
 
-  test('no balance and no figure of the past changes for anybody', async ({ assert }) => {
+  test('no balance changes for anybody, and no spending of the past', async ({ assert }) => {
     const { asAnn, asBen, asCat, ben, cat, annBank, benBank, benCash, food, salary } = home
     const catBank = await createAccount({ userId: cat.id, name: 'Cat', openingBalance: 20_000 })
     // All three pay, earn, move money and lend, this month and the last

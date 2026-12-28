@@ -1,6 +1,10 @@
 <script setup lang="ts">
-/** All of an entry that the person can see but not change, with its files */
-import { computed } from 'vue'
+/**
+ * All of an entry that the person can see but not change, with its files. A repayment
+ * of a loan that nobody can open any more can be deleted here.
+ */
+import { computed, ref } from 'vue'
+import { router } from '@inertiajs/vue3'
 import { Paperclip } from '@lucide/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
@@ -8,8 +12,11 @@ import { useAccountNames, usePersonalLabel } from '~/lib/accounts'
 import { archivedLabel, categoryLabel, formerLabel } from '~/lib/entries'
 import { longDate } from '~/lib/scheduled'
 import Money from '~/components/money.vue'
+import ConfirmAction from '~/components/households/confirm_action.vue'
+import { Button } from '~/components/ui/button'
 
 const props = defineProps<{ entry: Data.Transaction }>()
+const emit = defineEmits<{ done: [] }>()
 
 const { accountName } = useAccountNames()
 
@@ -30,7 +37,7 @@ const details = computed(() => {
   const { createdBy, createdByFormer } = props.entry
 
   return [
-    { label: 'Type', value: types[type] },
+    { label: 'Type', value: type === 'loan' ? 'Loan repayment' : types[type] },
     category && {
       label: 'Category',
       value: archivedLabel(categoryLabel(category), category.archived),
@@ -46,12 +53,42 @@ const details = computed(() => {
     { label: 'Entered by', value: formerLabel(createdBy, createdByFormer) },
   ].filter((row) => row !== null)
 })
+
+const confirmOpen = ref(false)
+const deleting = ref(false)
+
+function remove() {
+  if (deleting.value) return
+
+  router.delete(urlFor('transactions.destroy', { id: props.entry.id }), {
+    preserveScroll: true,
+    preserveState: true,
+    onStart: () => (deleting.value = true),
+    // A refusal comes back as a toast
+    onSuccess: () => emit('done'),
+    // Deleted by somebody else meanwhile, so the list is out of date
+    onHttpException: (response) => {
+      if (response.status !== 404) return
+      emit('done')
+      router.reload()
+      return false
+    },
+    onFinish: () => {
+      deleting.value = false
+      confirmOpen.value = false
+    },
+  })
+}
 </script>
 
 <template>
   <div class="grid min-w-0 gap-4">
     <p class="bg-muted rounded-md px-3 py-2 text-sm wrap-anywhere">
-      <template v-if="onFormerAccount">
+      <template v-if="entry.canOnlyDelete">
+        This is a repayment of a loan that nobody can open any more. You cannot change it, but if it
+        is wrong, you can delete it.
+      </template>
+      <template v-else-if="onFormerAccount">
         This entry cannot be changed, because it is on an account of a former member.
       </template>
       <template v-else>
@@ -84,5 +121,28 @@ const details = computed(() => {
         </a>
       </li>
     </ul>
+
+    <template v-if="entry.canOnlyDelete">
+      <Button
+        type="button"
+        variant="outline"
+        class="text-destructive h-11 justify-self-start md:h-9"
+        :disabled="deleting"
+        @click="confirmOpen = true"
+      >
+        Delete
+      </Button>
+      <ConfirmAction
+        v-model:open="confirmOpen"
+        title="Delete this repayment?"
+        action="Delete"
+        :busy="deleting"
+        @confirm="remove"
+      >
+        <li>The balance of "{{ inCharge.name }}" changes.</li>
+        <li v-if="entry.attachments.length">Its files are deleted too.</li>
+        <li>This cannot be undone.</li>
+      </ConfirmAction>
+    </template>
   </div>
 </template>

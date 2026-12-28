@@ -1,6 +1,5 @@
 import User from '#models/user'
 import ResetPasswordMail from '#mails/reset_password_mail'
-import { createHash } from 'node:crypto'
 import { afterAnswer, laterWorkSettled } from '#services/after_answer'
 import { confirming } from '#services/confirmed_address'
 import {
@@ -11,7 +10,7 @@ import {
   useToken,
 } from '#services/email_tokens'
 import { mailsSettled, sendMail } from '#services/mails'
-import { clientNetwork, countTowards } from '#services/rate_limits'
+import { addressKey, clientNetwork, countTowards } from '#services/rate_limits'
 import { changePassword, endSessions } from '#services/user_accounts'
 import { newPasswordValidator } from '#validators/user'
 
@@ -40,8 +39,7 @@ export async function requestPasswordReset(
   ip: string,
   answered: Promise<unknown>
 ): Promise<void> {
-  // Redis needs no list of who was asked for
-  const address = createHash('sha256').update(email).digest('hex')
+  const address = addressKey(email)
   await countTowards([
     { key: `reset_mail_hour:${address}`, requests: RESET_MAILS_PER_HOUR, duration: '1 hour' },
     { key: `reset_mail_day:${address}`, requests: RESET_MAILS_PER_DAY, duration: '1 day' },

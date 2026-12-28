@@ -14,7 +14,8 @@ import { HouseholdError, lockHousehold, safeId, type Member } from '#services/ho
  *
  * Locking: the household first, which whatever ends a membership does too, so the new
  * owner cannot leave meanwhile. Then the invitations. Whoever writes or answers one
- * holds the household "for share" before it, so none is left with the owner before.
+ * holds the household "for share" before it, so none is left with the owner before. It
+ * locks no accounts and no people, so nobody who holds one of these waits for one of those.
  */
 
 const NOT_OWNER = 'Only the owner of this household can pass it on'

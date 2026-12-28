@@ -11,7 +11,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * can belong to several, and has one open at a time, on all their devices.
  *
  * Creating and joining lock the person's row "for update" first, so that two
- * requests at once cannot both be about their first household.
+ * requests at once cannot both give them a cash account.
  */
 
 /**
@@ -168,17 +168,19 @@ export async function findMember(user: UserRef, householdId?: number): Promise<M
 
 /** Makes someone a member if they are not, and opens the household for them */
 async function enter(person: User, household: Household, client: TransactionClientContract) {
-  // Those they have left too, as they got their account with the first of all
-  const memberships = await HouseholdMember.query({ client }).where('userId', person.id)
-  const membership = memberships.find(({ householdId }) => householdId === household.id)
+  const membership = await HouseholdMember.query({ client })
+    .where({ userId: person.id, householdId: household.id })
+    .first()
 
   if (!membership) {
     await HouseholdMember.create({ householdId: household.id, userId: person.id }, { client })
   } else if (membership.leftAt) {
     await membership.merge({ leftAt: null }).save()
   }
-  // Nobody can enter money without an account, and everyone has some cash
-  if (memberships.length === 0) await createCashAccountFor(person, client)
+  // Nobody can enter money without an account, and everyone has some cash. Not by their
+  // households, as nothing is left of one that was deleted
+  const account = await client.from('accounts').where('user_id', person.id).select('id').first()
+  if (!account) await createCashAccountFor(person, client)
 
   await person.merge({ currentHouseholdId: household.id }).save()
 }
