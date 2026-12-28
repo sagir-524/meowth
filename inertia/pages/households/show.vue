@@ -193,11 +193,11 @@ function restoreFocus(event: Event) {
       </Card>
     </section>
 
-    <!-- The owner has the second of these, also when it is not theirs to use yet -->
-    <LeaveHousehold v-if="leaving" :key="page.props.householdId!" :leaving="leaving" />
+    <!-- Leaving is for members. What the owner can do, and why not, is under the second -->
+    <LeaveHousehold v-if="leaving" :key="`leave-${page.props.householdId}`" :leaving="leaving" />
     <DeleteHousehold
       v-if="page.props.user?.id === ownerId"
-      :key="page.props.householdId!"
+      :key="`delete-${page.props.householdId}`"
       :deleting="deleting"
     />
 
