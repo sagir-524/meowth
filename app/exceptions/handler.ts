@@ -41,6 +41,12 @@ export default class HttpExceptionHandler extends ExceptionHandler {
     if (error instanceof StaleHouseholdException) {
       return this.refuse(ctx, 'household', error.message)
     }
+    // They, or someone they named, left the household while this was being saved
+    if ((error as { constraint?: string } | null)?.constraint === 'household_members_not_former') {
+      const message =
+        'Someone has just left this household, so nothing was saved. Reload the page and try again.'
+      return this.refuse(ctx, 'household', message)
+    }
 
     return super.handle(error, ctx)
   }

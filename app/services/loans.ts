@@ -1,7 +1,8 @@
+import type Account from '#models/account'
 import Loan from '#models/loan'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
-import { canSeeLoan, onlyVisibleLoans } from '#services/account_access'
+import { canSeeLoan, hasFormerAccount, onlyVisibleLoans } from '#services/account_access'
 import { addDays, dateText, isDate, today } from '#services/dates'
 import {
   checkAccounts,
@@ -11,6 +12,7 @@ import {
   LedgerError,
   lockAccounts,
 } from '#services/ledger'
+import { isFormer } from '#services/household_members'
 import { formatTaka } from '#services/money'
 import { entriesWithDetails } from '#services/transactions'
 import type { HouseholdRef, Member } from '#services/households'
@@ -36,6 +38,8 @@ import type { QueryClientContract, TransactionClientContract } from '@adonisjs/l
  *
  * Rights: writing a loan entry needs "Add expenses" on its account, whichever way
  * the money goes, and deleting a loan needs it on the accounts of all its entries.
+ * A loan with an entry on an account of someone who has left the household can no
+ * longer be changed or deleted, and neither can that entry. It can still be repaid.
  *
  * Who sees it: whoever added it and, unless it predates the app, those who can view
  * an account that one of its entries is on. They see all of it. For anyone else it
@@ -208,7 +212,8 @@ export async function updateLoan(
   return inTransaction(options, async (client) => {
     const opening = await lockOpening(id, member, client)
     const loan = await lockLoan(id, member, client)
-    await checkIsThere(member, loan, input.accountId, client)
+    const { entries } = await checkIsThere(member, loan, input.accountId, client)
+    await checkNoFormer(member, entries, client)
 
     let owners = null
     if (opening) {
@@ -258,6 +263,7 @@ export async function deleteLoan(
 
     // Holding the loan, no other entry can be added to it
     const { entries, accounts } = await checkIsThere(member, loan, null, client)
+    await checkNoFormer(member, entries, client)
     for (const entry of entries) {
       await fromLedger(() => checkCanChange(member, entry, accounts, client), 'loan')
     }
@@ -395,9 +401,12 @@ export async function findLoan(member: Member, id: number): Promise<LoanDetails 
  */
 export function loanActions({ entries }: LoanDetails, changeable: Set<number>) {
   const opening = entries.find((entry) => entry.loanPart === 'opening')
+  const isOfFormer = (account: Account | null) => account !== null && isFormer(account.user)
 
   return {
-    change: !opening || changeable.has(opening.id),
+    change:
+      (!opening || changeable.has(opening.id)) &&
+      !entries.some(({ fromAccount, toAccount }) => [fromAccount, toAccount].some(isOfFormer)),
     /** Its repayments have to be deleted first in any case */
     delete: entries.every((entry) => changeable.has(entry.id)),
   }
@@ -544,6 +553,20 @@ async function checkIsThere(
   if (!(await canSeeLoan(member, loan, client))) throw new LoanError(whole, GONE[whole])
 
   return { entries, accounts }
+}
+
+/** Call it with the accounts of the entries locked, and once the member may know of the loan */
+async function checkNoFormer(
+  member: Member,
+  entries: Transaction[],
+  client: TransactionClientContract
+) {
+  if (await hasFormerAccount(member, entries, client)) {
+    throw new LoanError(
+      'loan',
+      'This loan cannot be changed or deleted, because an entry of it is on an account of someone who has left the household. It can still be repaid on other accounts'
+    )
+  }
 }
 
 async function lockOpening(

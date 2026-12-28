@@ -596,7 +596,7 @@ test.group('Entries of two households', (group) => {
 
     // Before PostgreSQL has to refuse the creator, as the group below tests
     assert.equal(error.field, 'fromAccountId')
-    assert.match(error.message, /You cannot add expenses/)
+    assert.equal(error.message, 'This account does not exist')
     assert.notEqual(theirs.householdId, mine.householdId)
   })
 })

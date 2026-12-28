@@ -19,7 +19,7 @@ import { laterWorkSettled } from '#services/after_answer'
 import { createHousehold } from '#services/households'
 import { answerInvitation, invite } from '#services/invitations'
 import { pushesSettled } from '#services/push_delivery'
-import { createPerson } from '#tests/helpers/households'
+import { createPerson, leave } from '#tests/helpers/households'
 import { createScheduledItem, markPaid } from '#services/scheduled_items'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -212,6 +212,55 @@ export async function fillHousehold({ household, owner, recorder, marked }: Opti
     member
   )
 
+  // Someone who was a member, and left after all of this was recorded. They could use
+  // some accounts of the owner, and the recorder theirs
+  const former = await createPerson({ household, fullName: text('former member') })
+  const asFormer = { id: former.id, householdId: household.id }
+  const formerAccount = await createAccount(
+    'cash',
+    { name: text('left account'), openingBalance: money(23) },
+    former
+  )
+  const everything = { view: true, spend: true, manage: true }
+  await setAccess(formerAccount.id, recorder.id, everything, asFormer)
+  for (const { id } of [bank, card]) await setAccess(id, former.id, everything, asOwner)
+  const formerExpense = await entry({
+    type: 'expense',
+    amount: money(2),
+    fromAccountId: formerAccount.id,
+    categoryId: food.id,
+    personalForId: former.id,
+  })()
+  // For them, from the account of someone who stays
+  await entry({
+    type: 'expense',
+    amount: money(1),
+    fromAccountId: card.id,
+    categoryId: food.id,
+    personalForId: former.id,
+  })()
+  await entry({
+    type: 'transfer',
+    amount: money(1),
+    fromAccountId: card.id,
+    toAccountId: formerAccount.id,
+  })()
+  const formerLoan = await createLoan({ ...loanInput, accountId: card.id }, asOwner)
+  await addRepayment(
+    formerLoan.loan.id,
+    { amount: money(4), date, accountId: formerAccount.id, note: text('note') },
+    asFormer
+  )
+  const formerCost = await createScheduledItem(
+    {
+      ...costInput,
+      ...{ name: text('gym'), amount: money(1) },
+      ...{ accountId: formerAccount.id, personalForId: former.id },
+    },
+    asFormer
+  )
+  await leave(asFormer)
+
   const check = await LimitCheck.findByOrFail('transactionId', expense.entry.id)
   await db
     .table('reminder_days')
@@ -305,6 +354,12 @@ export async function fillHousehold({ household, owner, recorder, marked }: Opti
     repaymentFile: repayment.file,
     /** Borrowed, and nothing paid back */
     unpaidLoan: unpaidLoan.id,
+    /** Someone who left, their account, and what is still there of them */
+    former: former.id,
+    formerAccount: formerAccount.id,
+    formerExpense: formerExpense.id,
+    formerLoan: formerLoan.loan.id,
+    formerCost: formerCost.id,
     /** From before the app, so it has no entry */
     oldLoan: oldLoan.id,
     limitAlert: limitAlert.id,

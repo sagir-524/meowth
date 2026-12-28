@@ -2,7 +2,7 @@
 
 ## Households
 
-A person can belong to several households and has one open (`users.current_household_id`), on all their devices. PostgreSQL makes sure that it is one of theirs. Entries, loans, scheduled costs, and categories with the limits on them, belong to a household. Accounts belong to a person, who uses them in all their households: the accounts of a household are those its members own (`memberIds` in `app/services/household_members.ts`). The savings target and Safe to spend are personal: they cover the person's own accounts in all their households. Limit alerts and reminders of costs go to the members of their household, and reminders of a card to everyone who can see its balance.
+A person can belong to several households and has one open (`users.current_household_id`), on all their devices. PostgreSQL makes sure that it is one of theirs. Entries, loans, scheduled costs, and categories with the limits on them, belong to a household. Accounts belong to a person, who uses them in all their households: the accounts of a household are those its current members own (`memberIds` in `app/services/household_members.ts`). The savings target and Safe to spend are personal: they cover the person's own accounts in all their households. Limit alerts and reminders of costs go to the members of their household, and reminders of a card to everyone who can see its balance.
 
 - `app/services/households.ts` is the only place that creates, joins and opens households; it throws `HouseholdError` with a `field`. Creating or joining opens the household, a new one gets its built-in categories, and a person's first one gives them their cash account. Both take `{ client }` and lock the person's row first.
 - A person can create at most `MAX_HOUSEHOLDS` (5) households, counted by `households.owner_id` in `createHousehold`; joining by invitation is not limited. The owner is the only record of who created one, so whatever passes ownership on changes what counts.
@@ -18,11 +18,33 @@ A person can belong to several households and has one open (`users.current_house
 - When a page of another household arrives, `useHouseholdChange` clears Inertia's history and prefetched pages and closes the entry form. That needs encrypted history, which only works over HTTPS and on localhost, so `inertia_middleware.ts` leaves it off elsewhere.
 - In tests, `insertEntry` writes an entry without the ledger's checks and fills in its household and owners. `createPerson()` puts everyone in one household, without a cash account. Use `createOtherHousehold()` for a separate one, `createPerson({ household })` to add people to it, `memberFor(person)` for services, and `removePeople(...ids)` in tests that commit. `browser()` sends the household like a tab does (`visit.page.householdId`).
 
+## Former members
+
+Someone who left is a former member: their row in `household_members` stays, with `left_at`, so that old entries keep a real person. For everything else they are a stranger. The rules are under "Leaving, removing and deleting" in docs/PLAN.md.
+
+- **A member is a row with `left_at is null`.** Read them through `household_members.ts` (`memberIds`, `isMember`, `findMemberIds`, `membersOf`, `householdIdsOf`), so that this cannot be forgotten. A query that reads the table itself has to say it.
+- Their accounts do not exist for the household: not in lists, choices, totals or filters, nor by id. What stays are old entries, with their name. Load the people of old rows with `withFormer`, which `isFormer` needs. Transformers send `former` (on an account and on `personalFor`) and `createdByFormer`, and the account of a former member is only called "Account", as its name and state are no longer the household's business.
+- An entry on such an account cannot be changed or deleted, nor get files (`refusalToChange` in `account_access.ts`), and a loan with such an entry cannot either, but it can be repaid.
+- **PostgreSQL refuses every new reference to a former member** (constraint `household_members_not_former`, function `refuse_former_member`), also when a row was being saved while they left: it locks the member's row `for share`. A row that keeps the person it had is never refused. **A new column that names a member needs a foreign key to `household_members` and a trigger with `check_member_is_current`**, in the same migration; `tests/unit/member_references.spec.ts` fails without them. `handler.ts` turns the refusal into words.
+- Setting `left_at` makes PostgreSQL remove their rights on accounts in both directions, and close the household if it was their open one. It refuses that for the owner (`household_members_owner_stays`), and refuses a former member as the new owner. So an owner is always a current member. Only a new household is not checked, as `createHousehold` adds its owner in the same transaction.
+- To return, they accept a new invitation: `enter` clears `left_at`. Their rights do not come back.
+
+**Whatever ends a membership calls `endMembership(member, client)`** (`app/services/leaving.ts`), in a transaction, after deciding whether it may. It returns false for someone who is no member any more. It locks in this order, which is that of a write, with the membership last:
+
+1. The scheduled costs of the household that are set to an account of theirs or are for them, by id. It releases them (`releaseScheduledItems`).
+2. Their own accounts, and those that others gave them rights on there, `for update`, by id.
+3. Their row in `users`, `for no key update`. Not `for update`: a write that holds the membership also refers to the person, and the two would block each other.
+4. Their membership, which is where it waits for writes that name them. Then it releases the costs that were saved meanwhile.
+
+A caller that needs the household's row takes it before all of these, also `for no key update` (every write refers to it), and must not hold a user or a membership when it calls. A write that comes first is saved, and one that comes after finds them gone.
+
+In tests, `leave(person)` (`tests/helpers/households.ts`) does this. The isolation test runs every route a third time for someone who has left, and the privacy test does so for someone who had every right.
+
 ## Invitations
 
 `app/services/invitations.ts` is the only place that invites (`invite`), sends again, cancels, answers (`answerInvitation`) and lists; it throws `InvitationError` with a `field`. Only the owner of a household (`households.owner_id`) invites and sees who is invited, on `/household`; other members see the members.
 
-- An invitation is for an email address. **Nothing may tell the inviter whether it has an account**, before it is answered, or that others invited it too. So `invite` never looks the address up in `users`: it compares it with the members of the household, and does the same for every address. What differs goes into `afterAnswer`, as the mail does.
+- An invitation is for an email address. **Nothing may tell the inviter whether it has an account**, before it is answered, or that others invited it too. So `invite` never looks the address up in `users`: it compares it with the members of the household, and does the same for every address. A former member can be invited like a stranger. What differs goes into `afterAnswer`, as the mail does.
 - `outcome` is null until it is accepted, declined or cancelled. Being too old is not stored (`statusOf`). One row per household and address can have no outcome, so inviting again renews one that is too old. Sending again replaces the hash and starts the 7 days again. A new row is made after an answer or a cancellation, and the list shows the latest of each address.
 - **To answer, the person's own address must be the invited one, and be confirmed or have the hash of the link**, which then confirms it. To anyone else the invitation does not exist. The same answer again changes nothing, another is refused. The answer goes by the invitation's id, not by the latest link in the session.
 - The link works like the one that confirms an address: `GET /invitation/link` keeps the hash (`app/services/invitation_links.ts`), which stays through signing in, registering and logging out, and `/invitation` has the buttons. Without the link, confirmed people answer on `/households/create` and `/household` (`received_invitations.vue`).

@@ -6,7 +6,7 @@ import db from '@adonisjs/lucid/services/db'
 import { addDays, isDate, today, type Frequency } from '#services/dates'
 import { accessTo, cannotSpend } from '#services/account_access'
 import { checkPerson, createEntry, isId, LedgerError, MAX_AMOUNT } from '#services/ledger'
-import { memberIds } from '#services/household_members'
+import { householdIdsOf, memberIds } from '#services/household_members'
 import { saveNextDue, unpaidDates } from '#services/scheduled_payments'
 import type { HouseholdRef, Member, PersonRef } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -202,6 +202,28 @@ export async function deleteScheduledItem(
 }
 
 /**
+ * For someone who leaves the household ("leaving.ts"): its costs that were set to their
+ * account have none after that, and those that were for them are the household's.
+ * Everything else about the costs stays, also who added them.
+ */
+export async function releaseScheduledItems(
+  { id, householdId }: Member,
+  client: TransactionClientContract
+): Promise<void> {
+  const items = await ScheduledItem.query({ client })
+    .where({ householdId })
+    .where((theirs) => theirs.where('accountOwnerId', id).orWhere('personalForId', id))
+    .orderBy('id')
+    .forUpdate()
+
+  for (const item of items) {
+    if (item.accountOwnerId === id) item.merge({ accountId: null, accountOwnerId: null })
+    if (item.personalForId === id) item.personalForId = null
+    await item.save()
+  }
+}
+
+/**
  * Records the expense for the next due date and moves on to the one after it.
  * Repeating it for the same date changes nothing, however close together.
  */
@@ -287,18 +309,20 @@ export async function unpaidOccurrences(
 /**
  * The same for the costs that are a person's own, in all their households: those
  * set to an account they own, whoever added them, and those without an account
- * that they added. PostgreSQL makes sure that they are a member of the household
- * of each. Only "payments" is loaded on the items.
+ * that they added. Those of a household that they have left are no longer their
+ * business. Only "payments" is loaded on the items.
  */
 export async function ownUnpaidOccurrences(
   { id }: PersonRef,
   period: { from?: string; to: string }
 ): Promise<UnpaidOccurrence[]> {
-  const items = await dueBy(period.to).where((own) =>
-    own
-      .where('accountOwnerId', id)
-      .orWhere((without) => without.whereNull('accountId').where('createdBy', id))
-  )
+  const items = await dueBy(period.to)
+    .whereIn('householdId', householdIdsOf({ id }))
+    .where((own) =>
+      own
+        .where('accountOwnerId', id)
+        .orWhere((without) => without.whereNull('accountId').where('createdBy', id))
+    )
 
   return datesOf(items, period)
 }
@@ -372,8 +396,11 @@ async function checkReferences(
           .forShare()
           .first()
       : null
-    if (!account) throw new ScheduledItemError('accountId', 'This account does not exist')
     const access = await accessTo(member, [accountId], client)
+    // Without access, its owner has left the household while this waited for the lock
+    if (!account || !access.has(accountId)) {
+      throw new ScheduledItemError('accountId', 'This account does not exist')
+    }
     if (accountId !== current?.accountId && !access.get(accountId)?.spend) {
       throw new ScheduledItemError('accountId', cannotSpend(account))
     }
@@ -399,7 +426,7 @@ async function checkReferences(
       `"${category.name}" is archived. Choose another category`
     )
   }
-  await fromLedger(() => checkPerson(member, personalForId ?? null, client))
+  await fromLedger(() => checkPerson(member, personalForId ?? null, client, current?.personalForId))
 
   return ownerId
 }

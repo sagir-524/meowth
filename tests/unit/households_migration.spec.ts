@@ -38,6 +38,9 @@ const INVITED = 'database/migrations/1798502400014_add_invitations_to_notificati
 /** Where people got a confirmed address, and links in mails next */
 const VERIFIED = 'database/migrations/1798502400011_add_email_verified_at_to_users'
 
+/** Where members can leave, and rows that name them are refused next */
+const LEAVING = 'database/migrations/1798502400017_add_left_at_to_household_members'
+
 test.group('Households migration', (group) => {
   group.each.timeout(30_000)
 
@@ -1079,5 +1082,53 @@ test.group('Households migration', (group) => {
     await migrate('up')
     assert.lengthOf(await rows('users'), 2)
     assert.lengthOf(await rows('email_tokens'), 0)
+  })
+  test('keeps everyone a member when people can leave, and again when it goes back', async ({
+    assert,
+  }) => {
+    await migrate('up')
+    await rollBackFrom(LEAVING)
+    const [ann, ben] = [await addUser('ann@example.com'), await addUser('ben@example.com')]
+    const home = await insert('households', { name: 'Home', owner_id: ann })
+    await join(home, ann)
+    await join(home, ben)
+    const account = await insert('accounts', { name: 'Bank', type: 'bank', user_id: ben })
+    const connection = db.connection(SCHEMA)
+    const allow = () =>
+      connection.table('account_permissions').insert({
+        household_id: home,
+        account_id: account,
+        owner_id: ben,
+        user_id: ann,
+        can_view: true,
+        can_spend: false,
+        can_manage: false,
+        created_at: new Date(),
+        updated_at: new Date(),
+      })
+    await allow()
+
+    await migrate('up')
+
+    const left = async () => {
+      const members = await rows('household_members')
+      return members.map((member) => member.left_at)
+    }
+    assert.deepEqual(await left(), [null, null])
+    assert.lengthOf(await rows('account_permissions'), 1)
+
+    await connection
+      .from('household_members')
+      .where({ user_id: ben })
+      .update({ left_at: new Date() })
+    assert.lengthOf(await rows('account_permissions'), 0)
+    await assert.rejects(allow, /not_former|left/)
+
+    await rollBackFrom(LEAVING)
+    await allow()
+    await migrate('up')
+
+    assert.deepEqual(await left(), [null, null])
+    assert.lengthOf(await rows('account_permissions'), 1)
   })
 })

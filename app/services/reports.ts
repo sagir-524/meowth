@@ -99,11 +99,17 @@ export type ContributionSums = {
   spentOnThem: number
 }
 
-export type Contribution = ContributionSums & { person: { id: number; name: string } }
+export type Contribution = ContributionSums & {
+  /** "former" is someone who has left the household */
+  person: { id: number; name: string; former: boolean }
+}
 
 export type Contributions = {
   month: string
-  /** Every member of the household, also those with nothing, by name */
+  /**
+   * Every member of the household, also those with nothing, by name. Former members are
+   * in it only if they paid something that month, or something was paid for them.
+   */
   members: Contribution[]
   /** "total" is the month's spending, and "spentOnThem" equals "personal" */
   totals: ContributionSums
@@ -256,6 +262,7 @@ export async function categoryTotals(
 type ContributionRow = ContributionSums & {
   id: number
   name: string
+  former: boolean
   allHousehold: number
   allPersonal: number
   allTotal: number
@@ -276,7 +283,8 @@ export async function contributions(
   const client = options.client ?? db.connection()
 
   // One query, so that all figures are of the same moment. Every expense was paid
-  // from the account of a member (PostgreSQL sees to that), so none is left out.
+  // from the account of someone who is or was a member (PostgreSQL sees to that), so
+  // none is left out.
   const { rows }: { rows: ContributionRow[] } = await client.rawQuery(
     `with spent as (
         select from_owner_id, personal_for_id, amount from transactions
@@ -298,6 +306,7 @@ export async function contributions(
         select users.id,
           -- As "displayName" of the user model
           coalesce(nullif(users.full_name, ''), users.email) as name,
+          members.left_at is not null as former,
           coalesce(paid.household, 0) as household,
           coalesce(paid.personal, 0) as personal,
           coalesce(paid.total, 0) as total,
@@ -307,6 +316,7 @@ export async function contributions(
         left join paid on paid.user_id = users.id
         left join received on received.user_id = users.id
         where members.household_id = :householdId
+          and (members.left_at is null or num_nonnulls(paid.user_id, received.user_id) > 0)
       )
       select *,
         sum(household) over () as "allHousehold",
@@ -321,8 +331,8 @@ export async function contributions(
 
   return {
     month,
-    members: rows.map(({ id, name, household, personal, total, spentOnThem }) => ({
-      person: { id, name },
+    members: rows.map(({ id, name, former, household, personal, total, spentOnThem }) => ({
+      person: { id, name, former },
       household,
       personal,
       total,

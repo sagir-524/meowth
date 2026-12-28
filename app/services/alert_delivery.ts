@@ -1,9 +1,8 @@
 import Notification from '#models/notification'
-import NotificationRecipient from '#models/notification_recipient'
 import logger from '@adonisjs/core/services/logger'
 import transmit from '@adonisjs/transmit/services/main'
 import { alertChannel, type AlertMessage } from '#services/alert_text'
-import { alertMessages } from '#services/notifications'
+import { alertMessages, currentCopies } from '#services/notifications'
 import { queuePushes, startPushes } from '#services/push_delivery'
 import type { DateTime } from 'luxon'
 import type { ModelAttributes } from '@adonisjs/lucid/types/model'
@@ -66,7 +65,8 @@ export async function deliverAlerts(alerts: Notification[]): Promise<void> {
  */
 async function sendToOpenScreens(alerts: Notification[]) {
   const saved = new Map(alerts.map((alert) => [alert.id, alert]))
-  const recipients = await NotificationRecipient.query()
+  // Without those who have left the household since it was saved
+  const recipients = await currentCopies()
     .whereIn('notificationId', [...saved.keys()])
     .orderBy(['userId', 'notificationId'])
   const copies = recipients.map(({ notificationId, userId }) => ({

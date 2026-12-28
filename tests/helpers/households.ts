@@ -3,7 +3,9 @@ import Household from '#models/household'
 import HouseholdMember from '#models/household_member'
 import db from '@adonisjs/lucid/services/db'
 import { addBuiltInCategories } from '#services/categories'
+import { endMembership } from '#services/leaving'
 import type { Member } from '#services/households'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { DateTime } from 'luxon'
 
 let numbers = 0
@@ -87,6 +89,22 @@ export async function enter(person: User, { id: householdId }: Household) {
   await HouseholdMember.create({ householdId, userId: person.id })
 
   return person.merge({ currentHouseholdId: householdId }).save()
+}
+
+/**
+ * Ends someone's membership as the app does: of the household they have open, or of the
+ * one of the member given. A person is read again, as another household is then open.
+ */
+export async function leave(
+  person: User | Member,
+  options: { client?: TransactionClientContract } = {}
+) {
+  const member = 'householdId' in person ? person : memberFor(person)
+  const end = (client: TransactionClientContract) => endMembership(member, client)
+
+  const wasMember = await (options.client ? end(options.client) : db.transaction(end))
+  if (!wasMember) throw new Error('This person is not in this household')
+  if ('refresh' in person) await person.refresh()
 }
 
 /** What services take: the person in the household they have open */

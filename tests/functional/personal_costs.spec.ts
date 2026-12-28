@@ -293,8 +293,8 @@ test.group('Personal costs, the list', (group) => {
 
     assert.deepEqual(rows.map(({ amount, personalFor }) => [amount, personalFor]).sort(), [
       [1, null],
-      [2, { id: ann.id, name: 'Ann' }],
-      [4, { id: ben.id, name: 'Ben' }],
+      [2, { id: ann.id, name: 'Ann', former: false }],
+      [4, { id: ben.id, name: 'Ben', former: false }],
       [8, null],
     ])
   })

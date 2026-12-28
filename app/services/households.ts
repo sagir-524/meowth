@@ -79,7 +79,11 @@ export async function createHousehold(
   })
 }
 
-/** Adds a person to a household, and opens it for them. Joining again only opens it. */
+/**
+ * Adds a person to a household, and opens it for them. Joining again only opens it.
+ * Someone who had left is the same member again, but without the rights on accounts
+ * that they had or gave.
+ */
 export async function joinHousehold(
   householdId: number,
   user: UserRef,
@@ -129,6 +133,7 @@ export async function findMember(user: UserRef, householdId?: number): Promise<M
   const memberships = await HouseholdMember.query()
     .join('users', 'users.id', 'household_members.user_id')
     .where('household_members.user_id', user.id)
+    .whereNull('household_members.left_at')
     .orderByRaw(
       `household_members.household_id = ? desc,
         household_members.household_id is not distinct from users.current_household_id desc,
@@ -144,10 +149,14 @@ export async function findMember(user: UserRef, householdId?: number): Promise<M
 
 /** Makes someone a member if they are not, and opens the household for them */
 async function enter(person: User, household: Household, client: TransactionClientContract) {
+  // Those they have left too, as they got their account with the first of all
   const memberships = await HouseholdMember.query({ client }).where('userId', person.id)
+  const membership = memberships.find(({ householdId }) => householdId === household.id)
 
-  if (!memberships.some(({ householdId }) => householdId === household.id)) {
+  if (!membership) {
     await HouseholdMember.create({ householdId: household.id, userId: person.id }, { client })
+  } else if (membership.leftAt) {
+    await membership.merge({ leftAt: null }).save()
   }
   // Nobody can enter money without an account, and everyone has some cash
   if (memberships.length === 0) await createCashAccountFor(person, client)
@@ -159,6 +168,7 @@ function householdQuery(user: UserRef, client?: TransactionClientContract) {
   return Household.query({ client })
     .join('household_members', 'household_members.household_id', 'households.id')
     .where('household_members.user_id', user.id)
+    .whereNull('household_members.left_at')
     .orderBy('household_members.id')
     .select('households.*')
 }

@@ -1,26 +1,59 @@
 import User from '#models/user'
 import db from '@adonisjs/lucid/services/db'
 import HouseholdMember from '#models/household_member'
-import type { HouseholdRef } from '#services/households'
+import type { HouseholdRef, PersonRef } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 
 /**
  * Who belongs to a household, for services that the households service itself
  * uses, so this file must not import it.
+ *
+ * A member is someone who has not left. Whoever left is a "former member": their row
+ * stays, with "left_at", so that old entries keep naming a real person. That name is
+ * all that is left of them there. So every query on "household_members" has to say
+ * "left_at is null", and is best made here.
  */
 
-/** Their ids, for "whereIn". The accounts of a household are those its members own. */
+/**
+ * The ids of the current members, for "whereIn". The accounts of a household are those
+ * they own, so to it the accounts of former members do not exist.
+ */
 export function memberIds({ householdId }: HouseholdRef) {
-  return db.from('household_members').select('user_id').where('household_id', householdId)
+  return db
+    .from('household_members')
+    .select('user_id')
+    .where('household_id', householdId)
+    .whereNull('left_at')
 }
 
-/** Whether someone belongs to the household. The id has to fit the column ("isId"). */
+/** The ids of the households that someone belongs to now, for "whereIn" */
+export function householdIdsOf({ id }: PersonRef) {
+  return db
+    .from('household_members')
+    .select('household_id')
+    .where('user_id', id)
+    .whereNull('left_at')
+}
+
+/**
+ * Whether someone belongs to the household, for a write that names them. The id has to
+ * fit the column ("isId"). They cannot leave until the transaction ends, so that
+ * PostgreSQL does not refuse the row later. Call it with the accounts and the category
+ * locked, as this lock comes after those.
+ */
 export async function isMember(
   { householdId }: HouseholdRef,
   userId: number,
   client: TransactionClientContract
 ): Promise<boolean> {
-  return (await HouseholdMember.query({ client }).where({ householdId, userId }).first()) !== null
+  const member = await HouseholdMember.query({ client })
+    .where({ householdId, userId })
+    .whereNull('leftAt')
+    .forShare()
+    .first()
+
+  return member !== null
 }
 
 /** Their ids at this moment, for whom an alert of the household is saved */
@@ -28,7 +61,10 @@ export async function findMemberIds(
   { householdId }: HouseholdRef,
   client: TransactionClientContract
 ): Promise<number[]> {
-  const members = await HouseholdMember.query({ client }).where({ householdId }).orderBy('userId')
+  const members = await HouseholdMember.query({ client })
+    .where({ householdId })
+    .whereNull('leftAt')
+    .orderBy('userId')
   return members.map(({ userId }) => userId)
 }
 
@@ -38,4 +74,34 @@ export function membersOf(
   client?: TransactionClientContract
 ): Promise<User[]> {
   return User.query({ client }).whereIn('id', memberIds(household)).orderBy('id')
+}
+
+/**
+ * For people who are loaded because an old row names them: also says whether each has
+ * left the household, for "isFormer". Use it to preload them.
+ */
+export function withFormer(
+  people: ModelQueryBuilderContract<typeof User>,
+  { householdId }: HouseholdRef
+) {
+  return people.select('users.*').select(
+    db.raw(
+      `exists (
+        select 1 from household_members as membership
+        where membership.household_id = ? and membership.user_id = users.id
+          and membership.left_at is not null
+      ) as "isFormer"`,
+      [householdId]
+    )
+  )
+}
+
+/** Whether someone has left the household that "withFormer" was given */
+export function isFormer({ $extras }: User): boolean {
+  // A missing answer must not pass for "no"
+  if (typeof $extras.isFormer !== 'boolean') {
+    throw new Error('Load this person with "withFormer" first')
+  }
+
+  return $extras.isFormer
 }

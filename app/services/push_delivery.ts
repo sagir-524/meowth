@@ -152,8 +152,9 @@ async function claimDue(): Promise<PushDelivery[]> {
 
 /**
  * Drops what was queued for a device before someone else took it over, as its
- * subscription is then theirs, an invitation that can no longer be answered, and the
- * bill of a card whose balance they can no longer see.
+ * subscription is then theirs, an invitation that can no longer be answered, the bill
+ * of a card whose balance they can no longer see, and what is of a household that they
+ * have left.
  * Asks at the last moment, whatever happened since.
  */
 async function onlyWanted(deliveries: PushDelivery[]): Promise<PushDelivery[]> {

@@ -10,10 +10,12 @@ import { addRepayment } from '#services/loans'
 import { formatTaka } from '#services/money'
 import { pushesSettled } from '#services/push_delivery'
 import { runReminders } from '#services/reminders'
+import Household from '#models/household'
 import Notification from '#models/notification'
 import type User from '#models/user'
 import { baseUrl, browser, inertiaPage, readPage, type Browser } from '#tests/helpers/browser'
-import { memberFor } from '#tests/helpers/households'
+import { createHousehold } from '#services/households'
+import { leave, memberFor } from '#tests/helpers/households'
 import { registeredRoutes } from '#tests/helpers/isolation'
 import { giveAccess } from '#tests/helpers/ledger'
 import { listen } from '#tests/helpers/live'
@@ -221,15 +223,18 @@ const NOTHING: Rights = { view: false, spend: false, manage: false }
 const ALL: Rights = { view: true, spend: true, manage: true }
 
 /** Everyone who does not see the balances */
-const HIDDEN_FROM: { who: string; here?: Rights; elsewhere?: Rights }[] = [
+const HIDDEN_FROM: { who: string; here?: Rights; elsewhere?: Rights; left?: boolean }[] = [
   { who: 'someone without a row' },
   { who: 'someone who may only add expenses', here: { ...NOTHING, spend: true } },
   { who: 'someone who may only manage', here: { ...NOTHING, manage: true } },
   { who: 'someone who may do all but see it', here: { ...ALL, view: false } },
   { who: 'someone who sees it in another household only', elsewhere: ALL },
+  { who: 'someone who could do everything, and left', here: ALL, elsewhere: ALL, left: true },
 ]
 
-async function setup({ here, elsewhere }: { here?: Rights; elsewhere?: Rights } = {}) {
+type Setup = { here?: Rights; elsewhere?: Rights; left?: boolean }
+
+async function setup({ here, elsewhere, left }: Setup = {}) {
   const { visit, person } = await signedIn()
   const home = await privateHome(person)
   for (const account of Object.values(home.accounts)) {
@@ -238,8 +243,28 @@ async function setup({ here, elsewhere }: { here?: Rights; elsewhere?: Rights } 
       await giveAccess(account, { id: person.id, householdId: home.other.id }, elsewhere)
     }
   }
+  if (left) await leaveBoth(visit, person, home)
+
   return { visit, person, home }
 }
+
+/** They have a household of their own after that, so that every page still opens */
+async function leaveBoth(visit: Browser, person: User, { owner, other }: PrivateHome) {
+  const here = memberFor(person)
+  // The first person in a test owns the household that everyone shares
+  await Household.query().where('id', here.householdId).update({ ownerId: owner.id })
+  await createHousehold({ name: 'Mine' }, person)
+  await leave(here)
+  await leave({ id: person.id, householdId: other.id })
+  // The page it sends changes from
+  await inertiaPage(visit, '/transactions')
+}
+
+/** To someone who left, what every member may see is private too */
+const sharedIn = (value: unknown) =>
+  ['Rice', 'Rent', 'Food', 'Salary', 'Wallet', 'Office'].filter((word) =>
+    JSON.stringify(value).includes(word)
+  )
 
 /** What a response has in it: the page object of a page, or the text of anything else */
 async function contentOf(response: Response): Promise<unknown> {
@@ -339,6 +364,7 @@ test.group('Private accounts', (group) => {
       for (const path of pathsOf(home)) {
         for (const content of await open(visit, path)) {
           assert.deepEqual(privateIn(content), [], path)
+          if (rights.left) assert.deepEqual(sharedIn(content), [], path)
         }
       }
     })

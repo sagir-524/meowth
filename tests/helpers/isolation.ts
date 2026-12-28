@@ -4,8 +4,9 @@ import db from '@adonisjs/lucid/services/db'
 import { HttpRequest } from '@adonisjs/core/http'
 import { attachmentsPath } from '#services/attachments'
 import { baseUrl, browser, readPage, type Browser } from '#tests/helpers/browser'
-import { createPerson } from '#tests/helpers/households'
+import { createPerson, leave } from '#tests/helpers/households'
 import { today } from '#services/dates'
+import { setAccess } from '#services/account_access'
 import { createEntry } from '#services/ledger'
 import { laterWorkSettled } from '#services/after_answer'
 import { pushesSettled } from '#services/push_delivery'
@@ -197,17 +198,21 @@ type Outcome = {
   leaks: string[]
 }
 
+/** What the person has to do with the other household. They are strangers without either. */
+export type Relation = { inBoth: boolean; left?: boolean }
+
 export type Setting = Awaited<ReturnType<typeof build>>
 
 /**
  * Someone signed in to their own household, and another household. Both have
  * everything the app stores. With "inBoth" the person belongs to the other one
  * too, and has recorded its entries, loans and costs, but has their own open.
- * One of those entries was paid from an account of theirs.
+ * One of those entries was paid from an account of theirs. With "left" all of that was
+ * so until they left, and others could use their account there.
  *
  * It is all in one database transaction, which "close" takes back.
  */
-export async function createSetting(options: { inBoth: boolean }): Promise<Setting> {
+export async function createSetting(options: Relation): Promise<Setting> {
   const cleanups: (() => unknown)[] = []
   const close = async () => {
     for (const cleanup of cleanups.reverse()) await cleanup()
@@ -226,7 +231,7 @@ export async function createSetting(options: { inBoth: boolean }): Promise<Setti
 }
 
 async function build(
-  { inBoth }: { inBoth: boolean },
+  { inBoth, left = false }: Relation,
   cleanups: (() => unknown)[],
   close: () => Promise<void>
 ) {
@@ -256,8 +261,8 @@ async function build(
     fullName: `${MARK} owner`,
     email: `${MARK.toLowerCase()}@example.com`,
   })
-  const theirs = await addHousehold(owner, inBoth ? me : owner, true)
-  if (inBoth) {
+  const theirs = await addHousehold(owner, inBoth || left ? me : owner, true)
+  if (inBoth || left) {
     // Paid with their own account, whose balance is the same everywhere
     await createEntry(
       {
@@ -270,6 +275,12 @@ async function build(
       },
       { id: me.id, householdId: theirs.ids.household }
     )
+  }
+  if (left) {
+    const there = { id: me.id, householdId: theirs.ids.household }
+    const everything = { view: true, spend: true, manage: true }
+    await setAccess(own.ids.bank, owner.id, everything, there)
+    await leave(there)
   }
   // Their remembered sign-in is a row too
   const them = await signIn(owner)

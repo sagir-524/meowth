@@ -11,7 +11,7 @@ import {
 } from '#services/account_access'
 import { findBalance } from '#services/balances'
 import { monthRange, previousDay, today } from '#services/dates'
-import { memberIds, membersOf } from '#services/household_members'
+import { memberIds, membersOf, withFormer } from '#services/household_members'
 import { formatTaka } from '#services/money'
 import type { HouseholdRef, Member } from '#services/households'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
@@ -58,7 +58,7 @@ export type OtherEntry = {
   /** To the account, or from it */
   direction: 'in' | 'out'
   amount: number
-  /** The name of that household, or null unless the member belongs to it too */
+  /** The name of that household, or null unless the member belongs to it too, and still does */
   household: string | null
 }
 
@@ -80,7 +80,7 @@ export async function listEntries(member: Member, filters: EntryFilters): Promis
     db.raw(`coalesce(sum(amount) filter (where type = 'income'), 0) as income`),
     db.raw(`coalesce(sum(amount) filter (where type = 'expense'), 0) as expense`)
   )
-  applyFilters(summaryQuery, filters)
+  applyFilters(summaryQuery, filters, member)
   const [{ total: ofHousehold, income, expense }] = await summaryQuery
   const others = await hasOtherEntries(member, filters)
   const [{ total: ofOthers }]: { total: number }[] = others
@@ -97,7 +97,7 @@ export async function listEntries(member: Member, filters: EntryFilters): Promis
       ? await otherEntriesOf(member, filters, start)
       : { otherEntries: [], offset: start, limit: PER_PAGE }
   const query = entriesQuery(member)
-  applyFilters(query, filters)
+  applyFilters(query, filters, member)
   const entries = limit > 0 ? await query.offset(offset).limit(limit) : []
 
   const hasAnyEntry =
@@ -128,7 +128,7 @@ async function hasOtherEntries(member: Member, filters: EntryFilters) {
 
 function otherEntriesQuery(member: Member, { month, accountId }: EntryFilters) {
   const query = db.from('transactions').whereNot('transactions.household_id', member.householdId)
-  applyFilters(query, { ...NO_FILTERS, month, accountId })
+  applyFilters(query, { ...NO_FILTERS, month, accountId }, member)
 
   return query
 }
@@ -142,12 +142,15 @@ function otherEntriesQuery(member: Member, { month, accountId }: EntryFilters) {
 async function otherEntriesOf(member: Member, filters: EntryFilters, start: number) {
   const end = start + PER_PAGE
   const ownQuery = onlyVisibleEntries(db.from('transactions'), member)
-  applyFilters(ownQuery, filters)
+  applyFilters(ownQuery, filters, member)
   const own: { date: string }[] = await ownQuery.select('date').orderBy('date', 'desc').limit(end)
   // Nothing else may ever be selected here, or all of it is sent
   const others: OtherEntry[] = await otherEntriesQuery(member, filters)
     .leftJoin('household_members as mine', (join) =>
-      join.on('mine.household_id', 'transactions.household_id').andOnVal('mine.user_id', member.id)
+      join
+        .on('mine.household_id', 'transactions.household_id')
+        .andOnVal('mine.user_id', member.id)
+        .andOnNull('mine.left_at')
     )
     .leftJoin('households', 'households.id', 'mine.household_id')
     .select('transactions.date', 'transactions.amount', 'households.name as household')
@@ -189,13 +192,16 @@ export function entriesQuery(member: Member) {
  * loan they belong to. "loan" is null on an entry whose loan the member cannot see.
  */
 export function entriesWithDetails(member: Member) {
+  // Old entries also name people who have left since
+  const named = (people: Parameters<typeof withFormer>[0]) => void withFormer(people, member)
+
   return Transaction.query()
     .where('householdId', member.householdId)
-    .preload('fromAccount', (account) => account.preload('user'))
-    .preload('toAccount', (account) => account.preload('user'))
+    .preload('fromAccount', (account) => account.preload('user', named))
+    .preload('toAccount', (account) => account.preload('user', named))
     .preload('category', (category) => category.preload('parent'))
-    .preload('creator')
-    .preload('personalFor')
+    .preload('creator', named)
+    .preload('personalFor', named)
     .preload('loan', (loan) => onlyVisibleLoans(loan, member))
     .preload('attachments', (attachments) => attachments.orderBy('id'))
     .orderBy('date', 'desc')
@@ -216,7 +222,8 @@ const NO_FILTERS: EntryFilters = {
 
 function applyFilters(
   query: DatabaseQueryBuilderContract | ModelQueryBuilderContract<typeof Transaction>,
-  { month, type, accountId, categoryId, personId, forWhom, search }: EntryFilters
+  { month, type, accountId, categoryId, personId, forWhom, search }: EntryFilters,
+  household: HouseholdRef
 ) {
   // Both builders take these calls, but their types do not combine
   const builder = query as DatabaseQueryBuilderContract
@@ -227,9 +234,14 @@ function applyFilters(
   }
   if (type) builder.where('type', type)
   if (accountId) {
-    builder.where((either) =>
-      either.where('from_account_id', accountId).orWhere('to_account_id', accountId)
-    )
+    builder
+      .where((either) =>
+        either.where('from_account_id', accountId).orWhere('to_account_id', accountId)
+      )
+      // That of a former member finds nothing, like one that does not exist
+      .whereExists(
+        db.from('accounts').where('id', accountId).whereIn('user_id', memberIds(household))
+      )
   }
   if (categoryId) {
     builder.whereIn(

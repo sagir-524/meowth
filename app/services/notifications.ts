@@ -4,6 +4,7 @@ import HouseholdMember from '#models/household_member'
 import type Notification from '#models/notification'
 import NotificationRecipient from '#models/notification_recipient'
 import { DateTime } from 'luxon'
+import db from '@adonisjs/lucid/services/db'
 import { viewableAnywhere } from '#services/account_access'
 import { isId } from '#services/ledger'
 import type { AlertMessage } from '#services/alert_text'
@@ -14,7 +15,8 @@ import type { AlertMessage } from '#services/alert_text'
  * for it (see "saveAlert" in app/services/alert_delivery.ts).
  *
  * The reminder of a card says what is owed on it. So whoever may no longer see that
- * in any household has lost it, until they may again ("currentCopies").
+ * in any household has lost it, until they may again ("currentCopies"). So has whoever
+ * is not a member of the household that a notification is of, as someone who left.
  */
 
 export const PER_PAGE = 20
@@ -124,6 +126,7 @@ async function householdNames(copies: Copy[]): Promise<(copy: Copy) => string | 
 
   const several = await HouseholdMember.query()
     .whereIn('userId', [...new Set(copies.map(({ userId }) => userId))])
+    .whereNull('leftAt')
     .select('userId')
     .groupBy('userId')
     .havingRaw('count(*) > 1')
@@ -190,13 +193,27 @@ export function alertMessage(
 
 /**
  * What people were sent, but for the reminders of cards whose balance they can no
- * longer see
+ * longer see, and for whatever is of a household that they do not belong to now
  */
 export function currentCopies() {
   return NotificationRecipient.query().whereDoesntHave('notification', (notification) =>
     notification
-      .where('kind', 'card_due')
-      .whereNotIn('accountId', viewableAnywhere('notification_recipients.user_id'))
+      .where((card) =>
+        card
+          .where('kind', 'card_due')
+          .whereNotIn('accountId', viewableAnywhere('notification_recipients.user_id'))
+      )
+      .orWhere((other) =>
+        other
+          .whereNotNull('householdId')
+          .whereNotExists(
+            db
+              .from('household_members as membership')
+              .whereColumn('membership.household_id', 'notifications.household_id')
+              .whereColumn('membership.user_id', 'notification_recipients.user_id')
+              .whereNull('membership.left_at')
+          )
+      )
   )
 }
 

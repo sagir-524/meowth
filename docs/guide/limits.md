@@ -23,7 +23,7 @@
 An expense that reaches a limit goes through these steps:
 
 1. `app/services/ledger.ts` calls `queueLimitCheck` after every write that can raise a total. It adds a `limit_checks` row in the same transaction and, after the commit, dispatches the `CheckLimits` job with the row's id. **Any new code that writes an expense outside the ledger must call it too.**
-2. The worker runs `runLimitCheck(id)` (`app/services/limit_checks.ts`): in one transaction it saves the `notifications` with one `notification_recipients` row per member of the expense's household (`saveAlert`, shared with reminders, always takes its `recipients`), and `done_at`. It looks at current totals, not those when the expense was saved.
+2. The worker runs `runLimitCheck(id)` (`app/services/limit_checks.ts`): in one transaction it saves the `notifications` with one `notification_recipients` row per current member of the expense's household (`saveAlert`, shared with reminders, always takes its `recipients`), and `done_at`. It looks at current totals, not those when the expense was saved.
 3. `deliverAlerts(alerts)` in `app/services/alert_delivery.ts` runs after that commit. Live messages and web push go there. It never throws, is called once and is not retried; web push makes up for that with its own rows (see [notifications.md](notifications.md)).
 
 - Never await a dispatch while saving: with Redis down it takes about 10 seconds to fail. The row is what counts. The worker (`commands/worker.ts`) also sweeps unfinished rows at start and every minute without Redis, and removes finished ones after 30 days.

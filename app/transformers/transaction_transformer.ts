@@ -1,20 +1,33 @@
 import type Account from '#models/account'
 import type Transaction from '#models/transaction'
+import { isFormer } from '#services/household_members'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 
-const account = (item: Account | null) =>
-  item && {
+/**
+ * An account of someone who has left the household is known by its owner only. Its
+ * name, and whether it is archived, may have changed since, which is not the
+ * household's business.
+ */
+const account = (item: Account | null) => {
+  if (!item) return null
+  const former = isFormer(item.user)
+
+  return {
     id: item.id,
-    name: item.name,
+    name: former ? 'Account' : item.name,
     type: item.type,
     userId: item.userId,
     owner: item.user.displayName,
-    archived: item.archivedAt !== null,
+    archived: !former && item.archivedAt !== null,
+    /** Whether its owner has left the household */
+    former,
   }
+}
 
 /**
  * Needs both accounts with their users, the category with its parent, the creator, the person it
- * was for, the loan and the attachments loaded. "changeable" is from "changeableEntries".
+ * was for, the loan and the attachments loaded, the people "withFormer", as
+ * "entriesWithDetails" does. "changeable" is from "changeableEntries".
  */
 export default class TransactionTransformer extends BaseTransformer<Transaction> {
   constructor(
@@ -57,8 +70,12 @@ export default class TransactionTransformer extends BaseTransformer<Transaction>
           }
         : null,
       createdBy: creator.displayName,
+      /** Whether that person has left the household */
+      createdByFormer: isFormer(creator),
       /** Who the expense was for, or null for a household cost */
-      personalFor: personalFor ? { id: personalFor.id, name: personalFor.displayName } : null,
+      personalFor: personalFor
+        ? { id: personalFor.id, name: personalFor.displayName, former: isFormer(personalFor) }
+        : null,
       // Null on a loan entry too, when its loan is not theirs to see
       loan: loan
         ? {

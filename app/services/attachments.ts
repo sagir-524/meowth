@@ -4,12 +4,7 @@ import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
 import Attachment from '#models/attachment'
 import Household from '#models/household'
-import {
-  accessTo,
-  accountInCharge,
-  onlyVisibleEntries,
-  onlyVisibleLoans,
-} from '#services/account_access'
+import { onlyVisibleEntries, onlyVisibleLoans, refusalToChange } from '#services/account_access'
 import { detectType } from '#services/file_type'
 import {
   attachmentMessages,
@@ -235,9 +230,7 @@ export async function storageShare({ id, householdId }: Member): Promise<number 
 
 /** The ledger checks this too, but "write" need not be the ledger's */
 async function checkCanAttach(entry: EntryRow, member: Member, client: TransactionClientContract) {
-  const id = accountInCharge(entry)
-  const access = await accessTo(member, [id], client)
-  if (id === null || !access.get(id)?.spend) {
+  if ((await refusalToChange(member, entry, client)) !== null) {
     throw new AttachmentError('You cannot change the files of this entry')
   }
 }

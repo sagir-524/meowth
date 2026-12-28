@@ -2,7 +2,13 @@ import Account from '#models/account'
 import Category from '#models/category'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
-import { accessTo, accountInCharge, canSeeEntry, cannotSpend } from '#services/account_access'
+import {
+  accessTo,
+  accountInCharge,
+  canSeeEntry,
+  cannotSpend,
+  refusalToChange,
+} from '#services/account_access'
 import { findBalance } from '#services/balances'
 import { isDate, today } from '#services/dates'
 import { isMember, memberIds } from '#services/household_members'
@@ -26,13 +32,19 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * once the accounts are locked (see app/services/account_access.ts). Before that,
  * an entry that the member cannot see is refused as one that does not exist.
  *
+ * Former members: their accounts do not exist here either, and an entry that has one
+ * on either side cannot be changed or deleted. Nobody may be named in a new row once
+ * they have left ("household_members.ts").
+ *
  * Locking: a cash count must not miss an entry that is being saved. So every
  * write first locks the accounts it affects "for share", and a cash count locks
  * its account "for update", which waits for those writes and makes later ones
  * wait. Foreign keys alone are not enough, because editing only the amount and
  * deleting take no lock on the account. The order is always the entry, then the
  * scheduled item it paid or the loan it belongs to, then accounts by id, then
- * the category, so that two writes cannot block each other.
+ * the category, then the members it names, so that two writes cannot block each other.
+ * PostgreSQL locks those members "for share" itself as the row is saved, and whoever
+ * leaves waits for that ("app/services/leaving.ts").
  *
  * Personal costs: an expense is the household's, unless "personalForId" names the
  * member it was for. That can be anyone in the household, whoever paid, and takes
@@ -230,7 +242,9 @@ export async function countCash(
     }
     const rights = await accessTo(member, [account.id], client)
     const access = rights.get(account.id)
-    if (!access?.manage) {
+    // Its owner has left the household while this waited for the account
+    if (!access) throw new LedgerError('accountId', 'This account does not exist')
+    if (!access.manage) {
       throw new LedgerError('accountId', `You cannot count "${account.name}"`)
     }
     // Whatever was counted, or the answers would tell the balance
@@ -384,18 +398,22 @@ async function checkReferences(
   if (category.archivedAt && category.id !== current?.categoryId) {
     throw new LedgerError('categoryId', `"${category.name}" is archived. Choose another category`)
   }
-  await checkPerson(member, row.personalForId ?? null, client)
+  await checkPerson(member, row.personalForId ?? null, client, current?.personalForId)
 
   return owners
 }
 
-/** Refuses a person from elsewhere like one who does not exist */
+/**
+ * Refuses a person from elsewhere, or who has left, like one who does not exist. The
+ * one it had can stay, whoever that is.
+ */
 export async function checkPerson(
   household: HouseholdRef,
   personalForId: number | null,
-  client: TransactionClientContract
+  client: TransactionClientContract,
+  current?: number | null
 ) {
-  if (personalForId === null) return
+  if (personalForId === null || personalForId === current) return
   if (!isId(personalForId) || !(await isMember(household, personalForId, client))) {
     throw new LedgerError('personalForId', 'This person is not in your household')
   }
@@ -425,7 +443,7 @@ export async function checkAccounts(
     client
   )
   if (current) await checkCanChange(member, current, accounts, client)
-  const access = await accessTo(member, [accountInCharge(row)], client)
+  const access = await accessTo(member, [row.fromAccountId, row.toAccountId], client)
 
   for (const field of ['fromAccountId', 'toAccountId'] as const) {
     const id = row[field]
@@ -434,7 +452,8 @@ export async function checkAccounts(
     }
 
     const account = accounts.find((item) => item.id === id)
-    if (!account) {
+    // Without access, its owner has left the household while this waited for the lock
+    if (!account || !access.has(id)) {
       throw new LedgerError(field, 'This account does not exist')
     }
     if (id === accountInCharge(row) && !access.get(id)?.spend) {
@@ -449,9 +468,12 @@ export async function checkAccounts(
   return { fromOwnerId: ownerOf(row.fromAccountId), toOwnerId: ownerOf(row.toAccountId) }
 }
 
+const HAS_FORMER =
+  'This entry cannot be changed or deleted, because it is on an account of someone who has left the household'
+
 /**
- * Refuses to change or delete an entry without "Add expenses" on its account. Call
- * it with the accounts of the entry locked.
+ * Refuses to change or delete an entry without "Add expenses" on its account, or with
+ * an account of a former member. Call it with the accounts of the entry locked.
  */
 export async function checkCanChange(
   member: Member,
@@ -459,11 +481,12 @@ export async function checkCanChange(
   accounts: Account[],
   client: TransactionClientContract
 ) {
-  const id = accountInCharge(entry)
-  const access = await accessTo(member, [id], client)
-  if (id !== null && access.get(id)?.spend) return
+  const refused = await refusalToChange(member, entry, client)
+  if (refused === null) return
+  // Their account is not named, as it could have got a new name since
+  if (refused === 'former') throw new LedgerError('entry', HAS_FORMER)
 
-  const name = accounts.find((account) => account.id === id)?.name
+  const name = accounts.find((account) => account.id === accountInCharge(entry))?.name
   throw new LedgerError(
     'entry',
     `You cannot change or delete this entry, because you cannot add expenses to "${name}"`
@@ -498,7 +521,7 @@ async function checkIsThere(member: Member, entry: Transaction, client: Transact
   }
 }
 
-/** Accounts that no member of the household owns are passed over */
+/** Accounts that no current member of the household owns are passed over */
 export function lockAccounts(
   household: HouseholdRef,
   ids: (number | null | undefined)[],

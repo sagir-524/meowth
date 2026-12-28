@@ -1,6 +1,5 @@
 import User from '#models/user'
 import type Household from '#models/household'
-import HouseholdMember from '#models/household_member'
 import Notification from '#models/notification'
 import NotificationRecipient from '#models/notification_recipient'
 import { test } from '@japa/runner'
@@ -14,6 +13,7 @@ import {
   createPerson,
   defaultHousehold,
   enter,
+  leave,
   memberFor,
 } from '#tests/helpers/households'
 import { listen } from '#tests/helpers/live'
@@ -245,14 +245,17 @@ test.group('Opening a notification', (group) => {
     const { person, owner, home, office } = await setUp()
     const visit = await signedIn(person)
     const { notification } = await remindOf(office, owner, [person, owner])
-    await HouseholdMember.query().where({ userId: person.id, householdId: office.id }).delete()
+    await leave({ id: person.id, householdId: office.id })
 
     const response = await open(visit, notification)
 
     assert.equal(response.headers.get('location'), LIST)
     assert.equal(await openIdOf(person), home.id)
     const { flash, props } = await inertiaPage(visit, LIST)
-    assert.equal(flash?.error, 'You do not belong to this household')
+    // It is no longer on their list, so it is not theirs to open
+    assert.equal(flash?.error, GONE)
+    assert.lengthOf(props.notifications as object[], 0)
+    assert.equal(props.unreadNotifications, 0)
     assert.equal(props.householdId, home.id)
   })
 
@@ -303,17 +306,26 @@ test.group('Opening a notification', (group) => {
   })
 
   test('someone without a household can list and open theirs', async ({ assert }) => {
-    const { owner, office } = await setUp()
     const person = await createPerson({ household: null })
     const visit = await signedIn(person)
-    const { notification } = await remindOf(office, owner, [person])
+    // One of a household is only for its members, so theirs is about a card
+    const card = await createAccount({ ...cardFields, userId: person.id })
+    const notification = await Notification.create({
+      kind: 'card_due',
+      accountId: card.id,
+      name: 'Visa',
+      amount: 100,
+      dueOn: '2026-03-31',
+      madeOn: '2026-03-31',
+    })
+    await give(notification, [person])
 
     const { props } = await inertiaPage(visit, LIST)
     assert.equal(props.unreadNotifications, 1)
     assert.lengthOf(props.notifications as object[], 1)
     const response = await open(visit, notification)
 
-    assert.equal(response.headers.get('location'), LIST)
+    assert.equal(response.headers.get('location'), '/accounts')
     assert.isNull(await openIdOf(person))
   })
 })

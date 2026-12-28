@@ -21,7 +21,7 @@ type Report = {
 type Sums = { household: number; personal: number; total: number; spentOnThem: number }
 type Contributions = {
   month: string
-  members: ({ person: { id: number; name: string } } & Sums)[]
+  members: ({ person: { id: number; name: string; former: boolean } } & Sums)[]
   totals: Sums
 }
 
@@ -159,21 +159,21 @@ test.group('Reports', (group) => {
     // By name: Ben, Cem, then Ledger (the name given to the signed-in person by default)
     assert.deepEqual(data.contributions.members, [
       {
-        person: { id: ben.id, name: 'Ben' },
+        person: { id: ben.id, name: 'Ben', former: false },
         household: 30_000,
         personal: 5_000,
         total: 35_000,
         spentOnThem: 20_000,
       },
       {
-        person: { id: cem.id, name: 'Cem' },
+        person: { id: cem.id, name: 'Cem', former: false },
         household: 0,
         personal: 0,
         total: 0,
         spentOnThem: 5_000,
       },
       {
-        person: { id: ann.id, name: 'Ledger' },
+        person: { id: ann.id, name: 'Ledger', former: false },
         household: 100_000,
         personal: 20_000,
         total: 120_000,
@@ -211,7 +211,7 @@ test.group('Reports', (group) => {
     assert.deepEqual(
       data.contributions.members.find((item) => item.person.id === ann.id),
       {
-        person: { id: ann.id, name: 'Ledger' },
+        person: { id: ann.id, name: 'Ledger', former: false },
         household: 40_000,
         personal: 0,
         total: 40_000,

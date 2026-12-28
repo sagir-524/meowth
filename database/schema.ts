@@ -165,7 +165,7 @@ export class EmailTokenSchema extends BaseModel {
 }
 
 export class HouseholdMemberSchema extends BaseModel {
-  static $columns = ['createdAt', 'householdId', 'id', 'userId'] as const
+  static $columns = ['createdAt', 'householdId', 'id', 'leftAt', 'userId'] as const
   $columns = HouseholdMemberSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -173,6 +173,8 @@ export class HouseholdMemberSchema extends BaseModel {
   declare householdId: number
   @column({ isPrimary: true })
   declare id: number
+  @column.dateTime()
+  declare leftAt: DateTime | null
   @column()
   declare userId: number
 }

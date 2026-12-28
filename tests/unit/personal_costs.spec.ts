@@ -379,7 +379,7 @@ test.group('Personal costs', (group) => {
     const sent = entries.map((entry) => new TransactionTransformer(entry, new Set()).toObject())
     assert.deepEqual(
       sent.map(({ personalFor }) => personalFor),
-      [named, null]
+      [{ ...named, former: false }, null]
     )
     const items = await listScheduledItems(member)
     assert.deepEqual(
@@ -461,7 +461,13 @@ test.group('Who paid', (group) => {
     const row = (person: User, figures: number[]) => {
       const [household, personal, total, spentOnThem] = figures
       const name = person.fullName!
-      return { person: { id: person.id, name }, household, personal, total, spentOnThem }
+      return {
+        person: { id: person.id, name, former: false },
+        household,
+        personal,
+        total,
+        spentOnThem,
+      }
     }
     const expected = {
       month: '2026-03',
@@ -509,10 +515,10 @@ test.group('Who paid', (group) => {
     assert.deepEqual(
       members.map(({ person }) => person),
       [
-        { id: nameless.id, name: 'mia@example.com' },
-        { id: first.id, name: 'Sam' },
-        { id: second.id, name: 'sam' },
-        { id: zoe.id, name: 'zoe' },
+        { id: nameless.id, name: 'mia@example.com', former: false },
+        { id: first.id, name: 'Sam', former: false },
+        { id: second.id, name: 'sam', former: false },
+        { id: zoe.id, name: 'zoe', former: false },
       ]
     )
     assert.isTrue(members.every(({ total, spentOnThem }) => total === 0 && spentOnThem === 0))

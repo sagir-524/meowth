@@ -2,7 +2,8 @@
 import { usePage } from '@inertiajs/vue3'
 
 export type Contribution = {
-  person: { id: number; name: string }
+  /** "former" is someone who has left the household */
+  person: { id: number; name: string; former: boolean }
   household: number
   personal: number
   total: number

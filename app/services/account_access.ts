@@ -1,8 +1,7 @@
 import Account from '#models/account'
 import AccountPermission from '#models/account_permission'
-import HouseholdMember from '#models/household_member'
 import db from '@adonisjs/lucid/services/db'
-import { memberIds } from '#services/household_members'
+import { isMember, memberIds } from '#services/household_members'
 import type Loan from '#models/loan'
 import type Transaction from '#models/transaction'
 import type { Member } from '#services/households'
@@ -116,16 +115,16 @@ export function accountsToChoose(member: Member) {
 }
 
 /**
- * Which of these entries the member has "spend" on, for the screens to know what
- * they can change and delete, in one query for all of them. The services ask again
- * when something is written.
+ * Which of these entries the member can change and delete ("refusalToChange"), for the
+ * screens, in one query for all of them. The services ask again when something is
+ * written.
  */
 export async function changeableEntries(
   member: Member,
   entries: Pick<Transaction, 'id' | 'fromAccountId' | 'toAccountId'>[]
 ): Promise<Set<number>> {
-  const access = await accessTo(member, entries.map(accountInCharge))
-  const changeable = entries.filter((entry) => access.get(accountInCharge(entry)!)?.spend)
+  const access = await accessTo(member, entries.flatMap(accountsOf))
+  const changeable = entries.filter((entry) => refusal(entry, access) === null)
 
   return new Set(changeable.map((entry) => entry.id))
 }
@@ -140,15 +139,24 @@ export function viewableAccountIds(member: Member) {
 
 /**
  * Whether the household has accounts whose balance the member cannot see, archived
- * ones too, so that figures about "their" accounts are not about all of them
+ * ones too, so that figures about "their" accounts are not about all of them. Those of
+ * former members count once an expense was paid from one, which everybody sees. Their
+ * income does not, as nobody may know of that.
  */
 export async function hasHiddenAccounts(member: Member): Promise<boolean> {
   const hidden = await reachable(member)
     .select('accounts.id')
     .whereRaw(`not ${allowed('view')}`, [member.id])
     .first()
+  if (hidden) return true
 
-  return hidden !== null
+  const paidByFormer = await db
+    .from('transactions')
+    .select('id')
+    .where({ household_id: member.householdId, type: 'expense' })
+    .whereNotIn('from_owner_id', memberIds(member))
+    .first()
+  return paidByFormer !== null
 }
 
 /**
@@ -176,7 +184,8 @@ export async function viewersOf(
   { id, userId }: Pick<Account, 'id' | 'userId'>,
   client: QueryClientContract
 ): Promise<number[]> {
-  // PostgreSQL removes these rows when either of the two leaves the household
+  // Of current members only: PostgreSQL removes these rows when either of the two leaves
+  // the household ("household_members_leave"), and refuses new ones after that
   const given = await AccountPermission.query({ client })
     .where({ accountId: id, canView: true })
     .orderBy('userId')
@@ -235,6 +244,44 @@ export function accountInCharge({
   toAccountId,
 }: Pick<Transaction, 'fromAccountId' | 'toAccountId'>) {
   return fromAccountId ?? toAccountId
+}
+
+const accountsOf = ({ fromAccountId, toAccountId }: Sides) => [fromAccountId, toAccountId]
+
+type Sides = Pick<Transaction, 'fromAccountId' | 'toAccountId'>
+
+/**
+ * Why the member cannot change or delete an entry of the household, or its files. It
+ * needs "spend" on the account in charge. And if an account on either side is that of
+ * someone who has left, nobody in the household can, as that would change a balance
+ * that is no longer its business.
+ */
+export type ChangeRefusal = 'former' | 'spend'
+
+/** Whether one of these entries is on an account of a former member, on either side */
+export async function hasFormerAccount(
+  member: Member,
+  entries: Sides[],
+  client: QueryClientContract
+): Promise<boolean> {
+  const access = await accessTo(member, entries.flatMap(accountsOf), client)
+  return entries.some((entry) => refusal(entry, access) === 'former')
+}
+
+/** Ask it with the accounts of the entry locked. Null means that they can. */
+export async function refusalToChange(
+  member: Member,
+  entry: Sides,
+  client: QueryClientContract
+): Promise<ChangeRefusal | null> {
+  return refusal(entry, await accessTo(member, accountsOf(entry), client))
+}
+
+/** "access" has every account of a current member, and only those */
+function refusal(entry: Sides, access: Map<number, Access>): ChangeRefusal | null {
+  if (accountsOf(entry).some((id) => id !== null && !access.has(id))) return 'former'
+
+  return access.get(accountInCharge(entry)!)?.spend ? null : 'spend'
 }
 
 /** For an account that was chosen without "spend" on it. Names what its owner can allow. */
@@ -305,10 +352,13 @@ export async function setAccess(
     if (userId === member.id) {
       throw new AccessError('person', 'You can do everything with your own account')
     }
-    const person = isId(userId)
-      ? await HouseholdMember.query({ client: trx }).where({ householdId, userId }).first()
-      : null
-    if (!person) throw new AccessError('person', 'This person is not in this household')
+    // Asked again, as they may have left while this waited for the account
+    if (!(await isMember(member, member.id, trx))) {
+      throw new AccessError('account', 'You are no longer in this household')
+    }
+    if (!isId(userId) || !(await isMember(member, userId, trx))) {
+      throw new AccessError('person', 'This person is not in this household')
+    }
 
     const key = { accountId: account.id, householdId, userId }
     if (!view && !spend && !manage) {
@@ -341,11 +391,15 @@ export async function setAccessOfAll(
   })
 }
 
-/** The accounts of the household's members, with what the member was given on each */
+/**
+ * The accounts of the household's current members, with what the member was given on
+ * each. None at all for someone who has left since "Member" was made for them.
+ */
 function reachable({ id, householdId }: Member, client?: QueryClientContract) {
   return (client ?? db)
     .from('accounts')
     .whereIn('accounts.user_id', memberIds({ householdId }))
+    .whereExists(memberIds({ householdId }).where('user_id', id))
     .leftJoin('account_permissions as given', (join) =>
       join
         .on('given.account_id', 'accounts.id')

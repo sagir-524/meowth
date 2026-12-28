@@ -355,9 +355,11 @@ const SERVICES: Record<string, ServiceCall> = {
 }
 
 const SETTINGS = [
-  { title: 'Another household of strangers', inBoth: false },
+  { title: 'Another household of strangers', inBoth: false, left: false },
   // They have recorded what is in it, so being its creator must not help either
-  { title: 'Another household of the same person, not open', inBoth: true },
+  { title: 'Another household of the same person, not open', inBoth: true, left: false },
+  // Everything of the one before, and then they left. It has to be like the first
+  { title: 'A household that the person has left', inBoth: false, left: true },
 ]
 
 test.group('Every route', () => {
@@ -382,13 +384,13 @@ test.group('Every route', () => {
   })
 })
 
-for (const { title, inBoth } of SETTINGS) {
+for (const { title, inBoth, left } of SETTINGS) {
   test.group(title, (group) => {
     let setting: Setting
 
     // Once for the group: every attempt takes back what it did
     group.setup(async () => {
-      setting = await createSetting({ inBoth })
+      setting = await createSetting({ inBoth, left })
       return () => setting.close()
     })
     group.each.timeout(30_000)
@@ -430,7 +432,7 @@ for (const { title, inBoth } of SETTINGS) {
       // repaid 900, less expense 300, transfer 800, a paid cost 100 and lent 1900
       const atHome = 8_600
       const bankBalance = accounts.find((account) => account.id === ids.own.bank)?.balance
-      assert.equal(bankBalance, inBoth ? atHome - PAID_ELSEWHERE : atHome)
+      assert.equal(bankBalance, inBoth || left ? atHome - PAID_ELSEWHERE : atHome)
     })
 
     // Neither would show as a leak: a count is small, and one of two targets is
