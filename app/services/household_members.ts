@@ -56,16 +56,6 @@ export async function isMember(
   return member !== null
 }
 
-/** Whether they belonged to it and have left. The id has to fit the column ("safeId"). */
-export async function hasLeft(householdId: number, userId: number): Promise<boolean> {
-  const row = await HouseholdMember.query()
-    .where({ householdId, userId })
-    .whereNotNull('leftAt')
-    .first()
-
-  return row !== null
-}
-
 /** Their ids at this moment, for whom an alert of the household is saved */
 export async function findMemberIds(
   { householdId }: HouseholdRef,

@@ -75,7 +75,7 @@ In tests, `leave(person)` (`tests/helpers/households.ts`) ends a membership with
 - The page's partial reload asks for `householdId` too. Someone who was removed gets the props of another household of theirs, and the page has to know, so that it does not show them under the old name. A dialog that is open closes then.
 - **Former members are marked in words**, with `formerLabel` (`inertia/lib/entries.ts`), from `former` and `createdByFormer`. Their account is "Account of <name> (former member)" (`useAccountNames`), never by a name. Saved alerts keep their words.
 - The list of entries names a former member in its person filters only when the address already has their id (`formerChosen` in `app/services/transactions.ts`), and only if an entry that the person can see names them. The entry form keeps the former member that a saved cost is for.
-- A change sent from a page of a household that someone has left, or was removed from, is refused with words of its own (`household_middleware.ts`), not those about another household being opened.
+- A change sent from a page of a household that someone has left, or was removed from, is refused with the same words as one from a page of any other household than the open one (`household_middleware.ts`), which name both cases. The isolation test asks for that. Someone with no household left is told on `/households/create` that nothing was saved.
 
 ## Invitations
 

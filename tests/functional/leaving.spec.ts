@@ -136,7 +136,10 @@ test.group('Leaving, removing and passing on', (group) => {
     const form = { type: 'bank', name: 'City', openingBalance: '0' }
     assert.equal(locationOf(await visit('/accounts', form)), '/accounts')
     const { flash, props } = await inertiaPage(visit, '/accounts')
-    assert.match(flash!.error, /^You are no longer in that household, so nothing was saved/)
+    assert.match(
+      flash!.error,
+      /^Another household was opened since this page was loaded, or you are no longer in/
+    )
     assert.property(props.errors, 'household')
     assert.equal(props.householdId, office.id)
 
@@ -157,14 +160,7 @@ test.group('Leaving, removing and passing on', (group) => {
     const form = { type: 'bank', name: 'City', openingBalance: '0' }
     assert.equal(locationOf(await visit('/accounts', form)), SETUP)
     const { flash } = await inertiaPage(visit, SETUP)
-    assert.match(flash!.error, /^You are no longer in that household/)
-
-    // Nothing is said about a household that was never theirs
-    const { household: office } = await createOtherHousehold('Office')
-    visit.page.householdId = office.id
-    await visit('/accounts', form)
-    const { flash: after } = await inertiaPage(visit, SETUP)
-    assert.isUndefined(after?.error)
+    assert.match(flash!.error, /^You are not in a household any more, so nothing was saved/)
   })
 
   /** What an open "/household" page gets when it asks for its props again */
