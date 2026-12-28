@@ -279,8 +279,8 @@ test.group('Deleting a household', (group) => {
     await leave(asBen)
     await leave(asCat)
 
-    const { entries, files } = (await beforeDeleting(asAnn))!
-    assert.deepEqual({ entries, files }, { entries: 8, files: 1 })
+    const shown = (await beforeDeleting(asAnn))!
+    assert.deepEqual([shown.entries, shown.files], [8, 1])
   })
 
   test('shows an archived account, which gets a balance by it', async ({ assert }) => {
