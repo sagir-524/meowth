@@ -15,7 +15,8 @@ export default defineConfig({
       host: env.get('REDIS_HOST'),
       port: env.get('REDIS_PORT'),
       password: env.get('REDIS_PASSWORD')?.release(),
-      db: 0,
+      // Channels are shared by all databases, so the prefix below still counts
+      db: env.get('REDIS_DB') ?? 0,
       retryStrategy: (times) => Math.min(times * 50, 2000),
       // Wait for Redis instead of failing: a failed first subscription would
       // be an unhandled error that stops the process

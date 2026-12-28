@@ -13,15 +13,18 @@ export default class Worker extends QueueWork {
 
   async run() {
     await import('#start/logging')
+    const { beginStop, doneInTime } = await import('#services/stopping')
+    // The time limit counts from the signal, not from the end of the running jobs
+    process.once('SIGTERM', beginStop)
+    process.once('SIGINT', beginStop)
 
     const stop = new AbortController()
     const sweeping = this.#sweep(stop.signal)
     // Before the database connections close
     this.app.terminating(async () => {
-      const { pushesSettled } = await import('#services/push_delivery')
+      // It may still send mails and pushes, which "stop_provider.ts" waits for
       stop.abort()
-      await sweeping
-      await pushesSettled()
+      await doneInTime(sweeping)
     })
 
     await super.run()

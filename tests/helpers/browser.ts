@@ -12,8 +12,11 @@ export const baseUrl = () => `http://${env.get('HOST')}:${env.get('PORT')}`
  *
  * Like a tab, it remembers the household of the last page it loaded, or had open
  * on signing in, and sends it along. Set "page.householdId" to change that.
+ *
+ * A "url" is for an app in another process (see "app_process.ts").
  */
-export function browser({ ip }: { ip?: string } = {}) {
+export function browser({ ip, url }: { ip?: string; url?: string } = {}) {
+  const base = url ?? baseUrl()
   const cookies = new Map<string, string>()
 
   /** Sent with everything, as the app's own script does */
@@ -42,11 +45,11 @@ export function browser({ ip }: { ip?: string } = {}) {
     if (body) {
       // "fetch" writes the content type of a multipart body itself
       if (!(body instanceof FormData)) headers['content-type'] = 'application/json'
-      headers['referer'] = `${baseUrl()}${from}`
+      headers['referer'] = `${base}${from}`
       headers['x-xsrf-token'] = decodeURIComponent(cookies.get('XSRF-TOKEN') ?? '')
     }
 
-    const response = await fetch(`${baseUrl()}${path}`, {
+    const response = await fetch(`${base}${path}`, {
       method,
       redirect: 'manual',
       headers,

@@ -25,9 +25,9 @@ Nothing here is built yet. "Checked" means read in the code or tested, "Docs" me
 ## Before going public
 
 1. **Back up first.** The upgrade moves all data into a household called "Home", owned by the first user by id, who also gets the savings target. All accounts become private, so owners have to share them again. Everyone is signed out once.
-2. **Working mail.** Without it nobody can confirm an address, so nobody new gets in. Production does not start without `SMTP_HOST`, `SMTP_PORT` and `MAIL_FROM_ADDRESS` (`start/env.ts`), which has to change with OneSignal.
+2. **Working mail.** Without it nobody can confirm an address, so nobody new gets in. Production does not start without `MAIL_FROM_ADDRESS`, and `SMTP_HOST` and `SMTP_PORT` or, with `MAIL_DRIVER=onesignal`, `ONESIGNAL_APP_ID` and `ONESIGNAL_API_KEY` (`start/env.ts`).
 3. **`APP_URL`** must be the public `https://` address. Links in mails are made from it.
-4. **`http.trustProxy`** (`config/app.ts`) trusts only a proxy on the same machine. That is right for PM2 with nginx or Caddy on the same host. For any other layout, change it, or all visitors share the same rate limits.
+4. **`TRUST_PROXY`** (`http.trustProxy`) is `loopback` by default: only a proxy on the same machine is trusted. That is right for PM2 with nginx or Caddy on the same host. For any other layout, list the proxy there, or all visitors share the same rate limits.
 5. **The reverse proxy** must use HTTPS, not buffer or compress `/__transmit/events`, allow uploads of 101 MB, and **not write query strings to its access log**, because the links in mails carry tokens there.
 6. **Reload open tabs** after the upgrade. Older ones are refused when they save.
 
@@ -35,19 +35,15 @@ Nothing here is built yet. "Checked" means read in the code or tested, "Docs" me
 
 Most important first.
 
-| Limit                                                                                 | What is there now                                                                                                                                                         | To plan                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **No storage limit**                                                                  | 10 MB for a file and 10 files for an entry, but any number of entries and no limit on uploads over time. A stranger could fill the disk                                   | A quota and a rate limit. `attachments` has `size` and `uploaded_by`, and its household comes from the entry. Check the quota under a lock, inside `saveWithAttachments` |
-| **No limit on households** or accounts for a person                                   | Anyone can create as many as they like                                                                                                                                    | A maximum in `createHousehold` and `createAccount`                                                                                                                       |
-| **Nobody can leave** a household, be removed, pass on ownership or delete a household | Entries, loans and scheduled costs refer to `household_members` with `on delete restrict`, so removing a member who has any is refused by PostgreSQL                      | Needs its own design: what happens to their entries and accounts. A "former member" state is likely simpler than deleting                                                |
-| **Nobody can delete their account**                                                   | Same reason. May be a legal need, and there are no terms or privacy pages                                                                                                 | Plan with the above                                                                                                                                                      |
-| **No Content-Security-Policy**                                                        | Off in `config/shield.ts`. No hole was found; this would be a second line of defence                                                                                      | Do it after OneSignal, whose script it has to allow. `inertia_layout.edge` has an inline script                                                                          |
-| **Mails can be lost on a restart**                                                    | `sendMail` and `afterAnswer` work in memory, and the web server does not wait for them when it stops. Mails are never retried                                             | Wait for both when the app terminates, or send through the queue. Matters more with frequent `pm2 reload`                                                                |
-| **Reset mails can be used up**                                                        | Someone can ask for 10 a day for another person's address, which blocks that person's own requests for up to a day                                                        | Accept, or limit differently for each network                                                                                                                            |
-| Small leaks between members                                                           | "Manage" without "See balance" tells whether an account is at zero, as only an empty one can be archived. Deleting a category tells that it has entries, even hidden ones | Accept, or change the messages                                                                                                                                           |
-| Sign-in limits count whole IPv6 addresses                                             | Other limits count a `/64`                                                                                                                                                | Use `clientNetwork` in `login_throttle.ts`                                                                                                                               |
-| Left out on purpose                                                                   | No captcha on registration. An account's name cannot be hidden from one household. An entry cannot be moved to another household                                          | Only if they turn out to be needed                                                                                                                                       |
-| Smaller                                                                               | Logout leaves Inertia's history in the browser. Tests can fail when they run across midnight in Dhaka. No test covers the invitation sweep in `commands/worker.ts`        |                                                                                                                                                                          |
+| Limit                                                                                 | What is there now                                                                                                                                                         | To plan                                                                                                                   |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| **Nobody can leave** a household, be removed, pass on ownership or delete a household | Entries, loans and scheduled costs refer to `household_members` with `on delete restrict`, so removing a member who has any is refused by PostgreSQL                      | Needs its own design: what happens to their entries and accounts. A "former member" state is likely simpler than deleting |
+| **Nobody can delete their account**                                                   | Same reason. May be a legal need, and there are no terms or privacy pages                                                                                                 | Plan with the above                                                                                                       |
+| **No Content-Security-Policy**                                                        | Off in `config/shield.ts`. No hole was found; this would be a second line of defence                                                                                      | Do it after OneSignal, whose script it has to allow. `inertia_layout.edge` has an inline script                           |
+| **Reset mails can be used up**                                                        | Someone can ask for 10 a day for another person's address, which blocks that person's own requests for up to a day                                                        | Accept, or limit differently for each network                                                                             |
+| Small leaks between members                                                           | "Manage" without "See balance" tells whether an account is at zero, as only an empty one can be archived. Deleting a category tells that it has entries, even hidden ones | Accept, or change the messages                                                                                            |
+| Left out on purpose                                                                   | No captcha on registration. An account's name cannot be hidden from one household. An entry cannot be moved to another household                                          | Only if they turn out to be needed                                                                                        |
+| Smaller                                                                               | Logout leaves Inertia's history in the browser. Tests can fail when they run across midnight in Dhaka. No test covers the invitation sweep in `commands/worker.ts`        |                                                                                                                           |
 
 ## Plan input: OneSignal
 
@@ -55,27 +51,13 @@ Wanted: web push, and email in production. Mail stays on Mailpit locally.
 
 ### Email
 
-**How it is now (checked).** Every mail is a class in `app/mails/`, sent with `sendMail` (`app/services/mails.ts`) through `@adonisjs/mail`. There are three: confirm an address, reset a password, invitation.
+**Built.** `MAIL_DRIVER=onesignal` sends through OneSignal's email API (`app/services/onesignal_transport.ts`; rules in [accounts-and-email.md](guide/accounts-and-email.md)). Mailpit and SMTP stay the default. Nothing has been sent to the real OneSignal yet.
 
-**Suggested way.** Write a transport for `@adonisjs/mail` that calls OneSignal's API, and choose it by an environment variable. Mail classes, views and tests stay as they are, and Mailpit stays the local default. The package has no OneSignal transport of its own (checked).
+**Left for the owner**
 
-**Must hold**
-
-- **Turn click tracking off for every mail**: `disable_email_click_tracking: true`. It is on by default and rewrites links (docs), so tokens for passwords would pass through a tracking address.
-- Send confirmations and resets with `include_unsubscribed: true` (docs), or someone who once unsubscribed can never get back in. Decide separately for invitations, which go to strangers.
-- Use `idempotency_key` (docs), which makes it safe to retry.
-- Log failures without the address, as `sendMail` does now.
-- Keep the REST key in `Env.schema.secret`, never in a prop or a log.
-
-**Change with it**
-
-- `start/env.ts`: SMTP variables are needed only for the SMTP transport, and the OneSignal ones only for theirs. Also `.env.example`, the README's table and `docs/guide/accounts-and-email.md`.
-- A sending domain with DNS records at OneSignal. Allow up to 48 hours for DNS.
-
-**Open**
-
-- Whether a plain-text version can be sent with the HTML one.
-- Whether a mail to a new address stores it at OneSignal as a contact. That would include invited people who never signed up, and belongs in a privacy page.
+- An account, the app id and REST key, and a sending domain with DNS records at OneSignal. Allow up to 48 hours for DNS.
+- Send one real mail of each kind. Check that links are not rewritten, whether opening is tracked, whether an unsubscribe link is added, and that the HTML looks right.
+- OneSignal stores every address written to, invited strangers included. The privacy page has to say so.
 - Limits: the free plan has 10,000 mails a month (docs). Check the current price.
 
 ### Web push
@@ -151,12 +133,8 @@ If PostgreSQL, Redis and the object store share the machine, measure with one we
 
 - Sessions, rate limits and the queue are in Redis, so any process can answer any request.
 - Live alerts work across processes: Transmit passes subscriptions and messages on through Redis.
-- `bin/server.js` and `ace.js` stop cleanly on PM2's `SIGINT`.
-
-**To fix first**
-
-- **Logout does not end live streams in the other web process.** `closeStreamsOf` (`app/services/live_streams.ts`) knows only its own, and the check every 30 seconds looks only for a changed password. After a logout, an open stream there could go on getting alerts. Send it to all processes through Redis.
-- **Mails in memory on a reload**, see "Known limits".
+- `bin/server.js` and `ace.js` stop cleanly on PM2's `SIGINT`, and first finish mails and other work in memory.
+- A logout ends the person's live streams in every web process.
 
 **For the configuration**
 
@@ -165,7 +143,7 @@ If PostgreSQL, Redis and the object store share the machine, measure with one we
 - Keep secrets out of the committed file. AdonisJS reads a `.env` from the app folder, or from the folder named in `ENV_PATH`, so it can stay outside `build/`. The web server and worker need the same values.
 - Set `ATTACHMENTS_PATH`, while files are on disk, to an absolute path outside `build/`, which each build replaces.
 - Do not set `wait_ready` without a change: PM2 waits for the message `ready`, and AdonisJS sends a different one. In cluster mode PM2 already waits until the port is open.
-- Set `kill_timeout` to about 20 seconds for the worker, as one push may take 10. PM2's default is far shorter.
+- Set `kill_timeout` to 25 seconds for both, see "Stopping" in [operations.md](guide/operations.md). PM2's default is far shorter.
 - Set `max_memory_restart` from measured use.
 - Set up `pm2 startup` and `pm2 save` for reboots, and rotate logs. They are JSON lines on stdout.
 - `HOST=127.0.0.1`, so that only the proxy reaches the app.

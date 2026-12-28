@@ -10,10 +10,14 @@
 */
 
 import { Env } from '@adonisjs/core/env'
+import { proxyList, wholeNumberFrom } from '#services/env_rules'
 import { parseFileSize } from '#services/file_size'
 
 /** Asked while validating, when NODE_ENV has been read from ".env" as well */
 const notInProduction = () => process.env.NODE_ENV !== 'production'
+const mailsThroughOneSignal = () => process.env.MAIL_DRIVER === 'onesignal'
+const notThroughOneSignal = () => !mailsThroughOneSignal()
+const noSmtpNeeded = () => notInProduction() || mailsThroughOneSignal()
 
 /** A size with its unit, read as bytes */
 function optionalFileSize(key: string, value?: string) {
@@ -36,6 +40,8 @@ export default await Env.create(new URL('../', import.meta.url), {
   APP_KEY: Env.schema.secret(),
   APP_URL: Env.schema.string({ format: 'url', tld: false }),
   APP_NAME: Env.schema.string.optional(),
+  // Proxies whose "X-Forwarded-For" is believed, "loopback" by default (config/app.ts)
+  TRUST_PROXY: proxyList,
 
   // Session
   SESSION_DRIVER: Env.schema.enum(['redis', 'memory'] as const),
@@ -46,12 +52,16 @@ export default await Env.create(new URL('../', import.meta.url), {
   DB_USER: Env.schema.string(),
   DB_PASSWORD: Env.schema.secret(),
   DB_DATABASE: Env.schema.string(),
+  // Most connections each process opens, 5 by default (config/database.ts)
+  DB_POOL_MAX: wholeNumberFrom(1),
 
   // Redis
   REDIS_HOST: Env.schema.string({ format: 'host' }),
   REDIS_PORT: Env.schema.number(),
   REDIS_PASSWORD: Env.schema.secret.optional(),
   REDIS_KEY_PREFIX: Env.schema.string(),
+  // The database number, 0 by default
+  REDIS_DB: wholeNumberFrom(0),
 
   // Attached files. An absolute path, or one under the app root
   ATTACHMENTS_PATH: Env.schema.string.optional(),
@@ -63,9 +73,18 @@ export default await Env.create(new URL('../', import.meta.url), {
   VAPID_PRIVATE_KEY: Env.schema.secret.optional(),
   VAPID_SUBJECT: Env.schema.string.optional(),
 
-  // Mail. Outside production the defaults in config/mail.ts are those of Mailpit
-  SMTP_HOST: Env.schema.string.optionalWhen(notInProduction, { format: 'host' }),
-  SMTP_PORT: Env.schema.number.optionalWhen(notInProduction),
+  // Mail, by SMTP unless MAIL_DRIVER says "onesignal". Outside production the
+  // SMTP defaults in config/mail.ts are those of Mailpit
+  MAIL_DRIVER: Env.schema.enum.optional(['smtp', 'onesignal'] as const),
+  ONESIGNAL_APP_ID: Env.schema.string.optionalWhen(notThroughOneSignal, {
+    format: 'uuid',
+    message: 'ONESIGNAL_APP_ID must be the app id, a UUID, with MAIL_DRIVER=onesignal',
+  }),
+  ONESIGNAL_API_KEY: Env.schema.secret.optionalWhen(notThroughOneSignal, {
+    message: 'ONESIGNAL_API_KEY is missing, and MAIL_DRIVER=onesignal needs it',
+  }),
+  SMTP_HOST: Env.schema.string.optionalWhen(noSmtpNeeded, { format: 'host' }),
+  SMTP_PORT: Env.schema.number.optionalWhen(noSmtpNeeded),
   SMTP_USERNAME: Env.schema.string.optional(),
   SMTP_PASSWORD: Env.schema.secret.optional(),
   SMTP_TLS: Env.schema.enum.optional(['tls', 'starttls', 'none'] as const),

@@ -12,6 +12,7 @@ import app from '@adonisjs/core/services/app'
 import transmit from '@adonisjs/transmit/services/main'
 import { middleware } from '#start/kernel'
 import { alertChannel } from '#services/alert_text'
+import { followClosings } from '#services/live_streams'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 
@@ -32,6 +33,8 @@ function ownChannelOnly({ auth, request, response, route }: HttpContext, next: N
 transmit.registerRoutes((route) => {
   route.use([middleware.liveAuth(), ownChannelOnly])
 })
+
+followClosings()
 
 // Or the server would wait for the open streams and never stop. Hooks run newest
 // first, so this one is added once the server's own "close" hook is in place

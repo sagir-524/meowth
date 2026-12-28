@@ -1,5 +1,6 @@
 import { BaseMail } from '@adonisjs/mail'
 import { appUrl } from '#services/mails'
+import { includeUnsubscribed } from '#services/onesignal_transport'
 
 /** The link to set a new password. It has nothing that anyone typed in it. */
 export default class ResetPasswordMail extends BaseMail {
@@ -17,6 +18,8 @@ export default class ResetPasswordMail extends BaseMail {
       link: appUrl(`/reset-password/link?token=${token}`),
     }
 
+    // About the person's own account, which they need it for
+    includeUnsubscribed(this.message)
     this.message
       .to(email)
       // So that nobody's "out of office" answers it

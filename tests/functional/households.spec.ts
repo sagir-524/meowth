@@ -120,6 +120,20 @@ test.group('Someone without a household', (group) => {
     assert.lengthOf(others, 0)
   })
 
+  test('is told on the page when they have created as many as they can', async ({ assert }) => {
+    const person = await createPerson({ household: null })
+    await Household.createMany(
+      Array.from({ length: 5 }, (_, at) => ({ name: `Made ${at}`, ownerId: person.id }))
+    )
+    const visit = await signedIn(person)
+
+    await visit('/households', { name: 'Sixth' }, 'POST', CREATE_PAGE)
+
+    const { errors } = await after(visit, CREATE_PAGE)
+    assert.match(errors.household, /^You have created 5 households/)
+    assert.lengthOf(await Household.all(), 5)
+  })
+
   test('is told when the name is missing or too long', async ({ assert }) => {
     const visit = await signedIn(await createPerson({ household: null }))
 

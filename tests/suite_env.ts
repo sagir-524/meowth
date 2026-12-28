@@ -72,6 +72,10 @@ const { port, hmrPort } = slot
 
 process.env.DB_DATABASE = `meowth_test_${name}`
 process.env.REDIS_KEY_PREFIX = `meowth_test:${name}:`
+// The defaults, whatever ".env" says. An empty value would not win over it
+process.env.REDIS_DB = '0'
+process.env.DB_POOL_MAX = '5'
+process.env.TRUST_PROXY = 'loopback'
 process.env.HOST = 'localhost'
 process.env.PORT = String(port)
 process.env.VITE_HMR_PORT = String(hmrPort)
@@ -83,7 +87,9 @@ const vapid = generateVAPIDKeys()
 process.env.VAPID_PUBLIC_KEY = vapid.publicKey
 process.env.VAPID_PRIVATE_KEY = vapid.privateKey
 process.env.VAPID_SUBJECT = 'mailto:push@example.com'
-// Mails are faked. Should one get past that, nothing listens here
+// Mails are faked. Should one get past that, nothing listens here. "smtp", so
+// that no ".env" can have a test send real mail through OneSignal
+process.env.MAIL_DRIVER = 'smtp'
 process.env.SMTP_HOST = '127.0.0.1'
 process.env.SMTP_PORT = '1'
 process.env.MAIL_FROM_ADDRESS = 'meowth@example.com'
