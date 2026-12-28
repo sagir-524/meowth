@@ -211,18 +211,6 @@ node ace.js user:create
 node ace.js user:reset-password
 ```
 
-### Upgrading from one household
-
-The first release with households changes what people see:
-
-- All existing data goes to a household called "Home". Its owner is the first
-  user by id, and every existing user is a member.
-- Accounts start private: others still see their names and expenses, but no
-  balance, income, transfer or loan, and cannot use them until the owner allows it.
-- The savings target becomes the first user's own.
-- Everyone is signed out once. "Remember me" signs them back in.
-- Tabs that were open before the upgrade must be reloaded.
-
 ### Health check
 
 The web server answers `GET /health` without sign-in. It only means that the server

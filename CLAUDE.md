@@ -34,7 +34,7 @@ PostgreSQL, Redis, Mailpit and SeaweedFS run in Docker (`compose.yaml`) on `127.
 - `node ace attachments:orphans` — lists stored files that no row knows; `--delete` removes them
 - `node ace make:<controller|model|migration|validator|...>` for scaffolding
 
-Test suites (defined in `adonisrc.ts`): `tests/unit/`, `tests/functional/`, `tests/browser/` with `*.spec.ts` files. The runner migrates the DB in setup and starts the HTTP server for functional/browser suites. `.env.test` overrides env for tests, and `tests/suite_env.ts` gives each suite its own database (`meowth_test_<suite>`), ports, Redis key prefix, web push keys, mail settings, `APP_URL` and bucket. Tests of the S3 store need SeaweedFS to run. A run without exactly one suite name uses the functional suite's. Tests use the in-memory session store.
+Test suites (defined in `adonisrc.ts`): `tests/unit/`, `tests/functional/`, `tests/browser/` (no tests there yet) with `*.spec.ts` files. The runner migrates the DB in setup and starts the HTTP server for functional/browser suites. `.env.test` overrides env for tests, and `tests/suite_env.ts` gives each suite its own database (`meowth_test_<suite>`), ports, Redis key prefix, web push keys, mail settings, `APP_URL` and bucket. Tests of the S3 store need SeaweedFS to run. A run without exactly one suite name uses the functional suite's. Tests use the in-memory session store.
 
 ## Guides
 
@@ -80,4 +80,4 @@ What the app does and its rules are in docs/PLAN.md. Read it before planning any
 - Anyone can register. People belong to one or more households, and what members may see and change is under "Households and permissions" in docs/PLAN.md.
 - Change the database only through new migrations, and keep `down()` working: the test run rolls back.
 - Ask before adding a dependency or departing from the plan.
-- What is left before going public is in docs/HANDOFF.md, and the first release on the server in docs/LAUNCH_PLAN.md (phase 8).
+- What is left before going public, the first release on the server included, is in docs/HANDOFF.md. Remove a point there once it is done.
