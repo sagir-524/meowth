@@ -73,9 +73,12 @@ export async function invitationLink(email: string) {
 }
 
 /** Every mail goes this way for a while, instead of being kept */
-export function sendMailsWith(send: () => Promise<never>, cleanup: (undo: () => void) => void) {
+export function sendMailsWith(
+  send: (message: unknown) => Promise<unknown>,
+  cleanup: (undo: () => void) => void
+) {
   const fake = fakeMail()
-  fake.send = send
+  fake.send = send as Fake['send']
   // Back to the method of its class
   cleanup(() => void delete (fake as Partial<Fake>).send)
 }

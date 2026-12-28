@@ -77,6 +77,9 @@ SMTP_PORT=
 MAIL_FROM_ADDRESS=
 ```
 
+To send mail through OneSignal instead of an SMTP server, replace the two `SMTP_`
+lines with `MAIL_DRIVER=onesignal`, `ONESIGNAL_APP_ID` and `ONESIGNAL_API_KEY`.
+
 Make an `APP_KEY` and copy the value into the file:
 
 ```sh
@@ -92,17 +95,23 @@ their service names as the hosts.
 | `APP_KEY`                 | yes               |                                       | Encrypts cookies. Keep it: a new one signs everyone out                                       |
 | `APP_URL`                 | yes               |                                       | Public address people open, with `https://` in production. Links in mails are built from it   |
 | `APP_NAME`                | no                |                                       | Name in the logs                                                                              |
+| `TRUST_PROXY`             | no                | `loopback`                            | Proxies whose `X-Forwarded-For` is believed (see HTTPS and reverse proxy)                     |
 | `DB_HOST`                 | yes               |                                       | PostgreSQL host                                                                               |
 | `DB_PORT`                 | no                | `5432`                                | PostgreSQL port                                                                               |
 | `DB_USER`                 | yes               |                                       | PostgreSQL user                                                                               |
 | `DB_PASSWORD`             | yes               |                                       | PostgreSQL password                                                                           |
 | `DB_DATABASE`             | yes               |                                       | Database name. It must already exist                                                          |
+| `DB_POOL_MAX`             | no                | `5`                                   | Most connections each process (web, worker, command) opens. A whole number from 1             |
 | `REDIS_HOST`              | yes               |                                       | Redis host                                                                                    |
 | `REDIS_PORT`              | no                | `6379`                                | Redis port                                                                                    |
 | `REDIS_PASSWORD`          | no                |                                       | Redis password, if it has one                                                                 |
 | `REDIS_KEY_PREFIX`        | yes               |                                       | Start of every Redis key, such as `meowth:`. Each installation sharing a Redis needs its own  |
-| `SMTP_HOST`               | yes in production | `127.0.0.1` (Mailpit)                 | Mail server                                                                                   |
-| `SMTP_PORT`               | yes in production | `1026` (Mailpit)                      | Mail server port                                                                              |
+| `REDIS_DB`                | no                | `0`                                   | Database number. Does not replace the prefix: live messages ignore it (see below)             |
+| `MAIL_DRIVER`             | no                | `smtp`                                | How mail is sent: `smtp` or `onesignal` (OneSignal's email API)                               |
+| `ONESIGNAL_APP_ID`        | with `onesignal`  |                                       | The OneSignal app's id, a UUID                                                                |
+| `ONESIGNAL_API_KEY`       | with `onesignal`  |                                       | Its REST API key. Secret                                                                      |
+| `SMTP_HOST`               | see meaning       | `127.0.0.1` (Mailpit)                 | Mail server. Needed in production with `smtp`                                                 |
+| `SMTP_PORT`               | see meaning       | `1026` (Mailpit)                      | Mail server port. Needed in production with `smtp`                                            |
 | `SMTP_USERNAME`           | no                |                                       | Login for the mail server, if it needs one                                                    |
 | `SMTP_PASSWORD`           | no                |                                       | Password for that login                                                                       |
 | `SMTP_TLS`                | no                | see meaning                           | `tls`, `starttls` or `none`. Production: `tls` on port 465, else `starttls`. Elsewhere `none` |
@@ -123,11 +132,26 @@ their service names as the hosts.
 
 The app refuses to start when a needed variable is missing, and the error names
 it. `APP_KEY`, `APP_URL`, the database, Redis and `REDIS_KEY_PREFIX` are needed
-everywhere; `SMTP_HOST`, `SMTP_PORT` and `MAIL_FROM_ADDRESS` only in production.
+everywhere; `MAIL_FROM_ADDRESS` only in production, as are `SMTP_HOST` and
+`SMTP_PORT` with `smtp`. With `onesignal`, `ONESIGNAL_APP_ID` and
+`ONESIGNAL_API_KEY` are needed everywhere.
 
-Mail is sent encrypted in production, unless `SMTP_TLS=none`. Without working
-mail nobody can confirm an address, so nobody new can use the app. Test it
-after setting up: register with your own address and check that the mail arrives.
+On a Redis shared with other apps, give each its own `REDIS_DB` **and** its own
+`REDIS_KEY_PREFIX`. Redis passes published messages, which carry the live alerts,
+across all databases, so only the prefix keeps those apart. `REDIS_DB` must be
+below the server's `databases` setting (16 unless changed): with a higher number
+Redis refuses it, the app logs an error and **uses database 0**.
+
+SMTP mail is sent encrypted in production, unless `SMTP_TLS=none`. Without
+working mail nobody can confirm an address, so nobody new can use the app. Test
+it after setting up: register with your own address and check that the mail
+arrives.
+
+With `onesignal`, set up and verify the sending domain at OneSignal first (DNS can
+take 48 hours). Mails are then sent as HTML only, and OneSignal stores every
+address written to. In the first real mail, check that the links point straight
+at your `APP_URL`, whether OneSignal tracks the opening (a hidden image) and
+whether it adds an unsubscribe link of its own, above all to a password reset.
 
 For web push, make one pair of keys, copy both lines into the file and add
 `VAPID_SUBJECT`. Do this once: after a change, every device has to subscribe
@@ -222,14 +246,17 @@ The proxy must:
   the query string (`/verify-email/link`, `/reset-password/link` and
   `/invitation/link`).
 
-The app only believes a proxy's `X-Forwarded-For` header from `127.0.0.1`
-(`http.trustProxy` in `config/app.ts`). Through a published Docker port, or from
+The app only believes a proxy's `X-Forwarded-For` header from the same machine
+(`TRUST_PROXY=loopback`, the default). Through a published Docker port, or from
 a proxy on another machine, the proxy does not look like that, so all visitors
 together count as one address. **Then everyone shares the limits**: 20 failed
-sign-ins in 15 minutes, 10 registrations an hour, and those on mails. Before opening
-the app to the public, add the address the proxy connects from (often the Docker
-network's gateway) to `http.trustProxy` and build the image again. Trust only that
-address, or visitors can fake theirs.
+sign-ins in 15 minutes, 10 registrations an hour, and those on mails. Before
+opening the app to the public, add the address the proxy connects from (often the
+Docker network's gateway) to `TRUST_PROXY`, such as
+`TRUST_PROXY=loopback,172.18.0.1`, and restart the web server. It takes
+`loopback`, `linklocal`, `uniquelocal`, single addresses and subnets, separated
+by commas. Trust only that address, or visitors can fake theirs. The app refuses
+to start with `true`, a number of hops or anything it cannot read.
 
 ### Backups
 

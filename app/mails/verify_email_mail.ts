@@ -1,5 +1,6 @@
 import { BaseMail } from '@adonisjs/mail'
 import { appUrl } from '#services/mails'
+import { includeUnsubscribed } from '#services/onesignal_transport'
 
 /**
  * Asks whoever has this address to confirm it. It does not repeat the name that
@@ -22,6 +23,8 @@ export default class VerifyEmailMail extends BaseMail {
       link: appUrl(`/verify-email/link?token=${token}`),
     }
 
+    // About the person's own account, which they need it for
+    includeUnsubscribed(this.message)
     this.message
       .to(email)
       // So that nobody's "out of office" answers it
