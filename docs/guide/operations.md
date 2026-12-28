@@ -27,6 +27,11 @@ PostgreSQL and Redis are shared with other apps, so each installation limits its
 - The key should work for this bucket only, and the bucket must be this installation's own.
 - The app starts, answers `/health` and works without the store, except for files. Nothing asks for the store at start, so a wrong key shows only with the first file: after setting it up, attach one and open it.
 - The client sends no ACLs and the newer checksums only when required, as not every S3 server knows them.
+- Its key also has to be allowed to list the bucket, for `attachments:orphans`.
+
+## Files without a row
+
+A save that was cut off or a removal that failed can leave a file that nothing refers to. `node ace attachments:orphans` lists them, for `fs` and `s3` alike; `--delete` removes them. Run it by hand now and then, with the server's environment (in the image `node ace.js attachments:orphans`, with the volume mounted for `fs`). It exits with 1 when it fails or refuses. What it checks is in [entries.md](entries.md).
 
 ## Stopping
 

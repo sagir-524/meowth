@@ -323,6 +323,28 @@ test.group('Attachment store | a bucket that is not available', (group) => {
     })
   }
 
+  /** SeaweedFS does not do this, but AWS does */
+  test('one that repeats the key in its answers does not get it into the log', async ({
+    assert,
+    cleanup,
+  }) => {
+    const lines = errorLines(cleanup)
+    const url = await fakeStore(cleanup, ({ method }, response) => {
+      const body =
+        '<Error><Code>InvalidAccessKeyId</Code><Message>No such key: SAIDBACK</Message>' +
+        '<AWSAccessKeyId>SAIDBACK</AWSAccessKeyId></Error>'
+      response.writeHead(403, { 'content-type': 'application/xml' })
+      response.end(method === 'HEAD' ? undefined : body)
+    })
+    useStore(cleanup, { endpoint: url })
+
+    await removeFiles([`${randomUUID()}.pdf`])
+
+    assert.lengthOf(lines, 1)
+    assert.include(lines[0], 'InvalidAccessKeyId')
+    assert.notInclude(lines[0], 'SAIDBACK')
+  })
+
   test('one that is down refuses files, and nothing else', async ({ assert, cleanup }) => {
     const mine = await save(await newFiles(2))
     const old = await Attachment.query().orderBy('id')
@@ -479,7 +501,8 @@ test.group('Attachment store | a bucket that is not available', (group) => {
   })
 
   test('a slow reader gets the whole file', async ({ assert, cleanup }) => {
-    limitStore(cleanup, { answer: 300, stall: 300 })
+    // Time enough for a store on a busy machine
+    limitStore(cleanup, { answer: 1500, stall: 1500 })
     const files = await newFiles(1, 8 * MB)
     const [{ content }] = files
     await storeFiles(files)
@@ -488,7 +511,7 @@ test.group('Attachment store | a bucket that is not available', (group) => {
     const pieces: Buffer[] = []
     for await (const piece of stream) {
       // Longer than both limits
-      if (pieces.length < 2) await wait(700)
+      if (pieces.length < 2) await wait(2000)
       pieces.push(piece)
     }
 

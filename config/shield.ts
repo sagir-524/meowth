@@ -1,26 +1,17 @@
+import app from '@adonisjs/core/services/app'
 import { defineConfig } from '@adonisjs/shield'
+import { cspDirectives } from '#services/content_security_policy'
+
+/** Sent by "content_security_policy_middleware", which runs before every route */
+export const contentSecurityPolicy = {
+  enabled: true,
+  directives: cspDirectives(app.inDev),
+  reportOnly: false,
+}
 
 const shieldConfig = defineConfig({
-  /**
-   * Configure CSP policies for your app. Refer documentation
-   * to learn more.
-   */
-  csp: {
-    /**
-     * Enable the Content-Security-Policy header.
-     */
-    enabled: false,
-
-    /**
-     * Per-resource CSP directives.
-     */
-    directives: {},
-
-    /**
-     * Report violations without blocking resources.
-     */
-    reportOnly: false,
-  },
+  /** Off here, or shield's router middleware would send the policy a second time */
+  csp: { enabled: false },
 
   /**
    * Configure CSRF protection options. Refer documentation

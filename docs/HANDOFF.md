@@ -35,15 +35,14 @@ Nothing here is built yet. "Checked" means read in the code or tested, "Docs" me
 
 Most important first.
 
-| Limit                                                                                 | What is there now                                                                                                                                                         | To plan                                                                                         |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| **Nobody can leave** a household, be removed, pass on ownership or delete a household | The database knows former members (`left_at`), and `endMembership` does what leaving needs there. No service, route or screen uses it yet                                 | The services and screens, by the rules in PLAN.md under "Leaving, removing and deleting"        |
-| **Nobody can delete their account**                                                   | Not built yet. May be a legal need, and there are no terms or privacy pages                                                                                               | Plan with the above                                                                             |
-| **No Content-Security-Policy**                                                        | Off in `config/shield.ts`. No hole was found; this would be a second line of defence                                                                                      | Do it after OneSignal, whose script it has to allow. `inertia_layout.edge` has an inline script |
-| **Reset mails can be used up**                                                        | Someone can ask for 10 a day for another person's address, which blocks that person's own requests for up to a day                                                        | Accept, or limit differently for each network                                                   |
-| Small leaks between members                                                           | "Manage" without "See balance" tells whether an account is at zero, as only an empty one can be archived. Deleting a category tells that it has entries, even hidden ones | Accept, or change the messages                                                                  |
-| Left out on purpose                                                                   | No captcha on registration. An account's name cannot be hidden from one household. An entry cannot be moved to another household                                          | Only if they turn out to be needed                                                              |
-| Smaller                                                                               | Logout leaves Inertia's history in the browser. Tests can fail when they run across midnight in Dhaka. No test covers the invitation sweep in `commands/worker.ts`        |                                                                                                 |
+| Limit                                    | What is there now                                                                                                                                                         | To plan                                       |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| **Leaving and deleting have no screens** | Leaving, removing a member and passing a household on work as services and routes, without buttons. Deleting a household is not built yet                                 | The rest of phase 5 in LAUNCH_PLAN.md         |
+| **Nobody can delete their account**      | Not built yet. May be a legal need, and there are no terms or privacy pages                                                                                               | Plan with the above                           |
+| **Reset mails can be used up**           | Someone can ask for 10 a day for another person's address, which blocks that person's own requests for up to a day                                                        | Accept, or limit differently for each network |
+| Small leaks between members              | "Manage" without "See balance" tells whether an account is at zero, as only an empty one can be archived. Deleting a category tells that it has entries, even hidden ones | Accept, or change the messages                |
+| Left out on purpose                      | No captcha on registration. An account's name cannot be hidden from one household. An entry cannot be moved to another household                                          | Only if they turn out to be needed            |
+| Smaller                                  | Logout leaves Inertia's history in the browser. Tests can fail when they run across midnight in Dhaka. No test covers the invitation sweep in `commands/worker.ts`        |                                               |
 
 ## Plan input: OneSignal
 
@@ -90,7 +89,7 @@ Wanted: web push, and email in production. Mail stays on Mailpit locally.
 
 ## Plan input: object storage (MinIO)
 
-**Built, with SeaweedFS.** `DRIVE_DISK=s3` keeps attached files in a bucket; the rules are in [entries.md](guide/entries.md) and [operations.md](guide/operations.md). A folder stays the default. **Left:** a command that finds files without a row, copying files that are already in a folder, and a bucket with a key of its own in production. The rest of this section is what it was planned from.
+**Built, with SeaweedFS.** `DRIVE_DISK=s3` keeps attached files in a bucket; the rules are in [entries.md](guide/entries.md) and [operations.md](guide/operations.md). A folder stays the default. `node ace attachments:orphans` finds files without a row. **Left:** copying files that are already in a folder, and a bucket with a key of its own in production. The rest of this section is what it was planned from.
 
 **Read this first.** MinIO's free edition no longer gets updates. Ready-made images and binaries ended in October 2025, it went into maintenance mode in December 2025, and the repository was archived in 2026. Published security problems stay open in it. Options:
 
@@ -162,8 +161,7 @@ If PostgreSQL, Redis and the object store share the machine, measure with one we
 4. Email through OneSignal. Without mail nobody can join, though any SMTP server works with the code as it is.
 5. Object storage, and copying the files.
 6. Web push through OneSignal, if decision 2 says so. The current push works until then.
-7. Content-Security-Policy.
-8. Leaving a household and deleting an account, with terms and privacy pages.
+7. Leaving a household and deleting an account, with terms and privacy pages.
 
 Opening to the public needs 1 to 4. If the first real files should already be in the object store, do 5 before opening too.
 

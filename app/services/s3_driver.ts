@@ -1,7 +1,13 @@
 import env from '#start/env'
 import { S3Driver } from '@adonisjs/drive/drivers/s3'
-import { PutObjectCommand, S3Client, type S3ClientConfig } from '@aws-sdk/client-s3'
-import { STORE_LIMITS } from '#services/attachment_disks'
+import {
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+  type ListObjectsV2CommandOutput,
+  type S3ClientConfig,
+} from '@aws-sdk/client-s3'
+import { STORE_LIMITS, type Listing, type StoredPage } from '#services/attachment_disks'
 import type { WriteOptions } from '@adonisjs/drive/types'
 
 /**
@@ -34,9 +40,10 @@ class LimitedClient extends S3Client {
   }
 }
 
-export class BucketDriver extends S3Driver {
+export class BucketDriver extends S3Driver implements Listing {
   #client: S3Client
   #bucket: string
+  #endpoint: string
 
   constructor({ endpoint, region, bucket, key, secret }: Settings) {
     const client = new LimitedClient({
@@ -57,6 +64,40 @@ export class BucketDriver extends S3Driver {
     super({ client, bucket, visibility: 'private', supportsACL: false })
     this.#client = client
     this.#bucket = bucket
+    this.#endpoint = endpoint
+  }
+
+  describe() {
+    // Without a name and password that the address may carry
+    const { origin, pathname } = new URL(this.#endpoint)
+    return `the bucket ${this.#bucket} at ${origin}${pathname.replace(/\/$/, '')}`
+  }
+
+  /** Each page is one question, with the time limit of any other */
+  async *pages(size: number): AsyncGenerator<StoredPage> {
+    let token: string | undefined
+    do {
+      const answer: ListObjectsV2CommandOutput = await this.#client.send(
+        new ListObjectsV2Command({
+          Bucket: this.#bucket,
+          Delimiter: '/',
+          MaxKeys: size,
+          ContinuationToken: token,
+        })
+      )
+      token = answer.NextContinuationToken
+      // Part of a list must not pass for all of it
+      if (answer.IsTruncated && !token) throw new Error('The list of the bucket ended early')
+
+      yield {
+        files: (answer.Contents ?? []).map((file) => ({
+          name: file.Key!,
+          size: file.Size ?? 0,
+          modifiedAt: new Date(file.LastModified!),
+        })),
+        folders: answer.CommonPrefixes?.length ?? 0,
+      }
+    } while (token)
   }
 
   /** As Drive's own, which cannot be broken off */

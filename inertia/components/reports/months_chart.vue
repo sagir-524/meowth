@@ -17,11 +17,12 @@ type Month = { month: string; income: number; expense: number; net: number }
 
 const props = defineProps<{ series: Month[] }>()
 
+// No "color" here: ChartContainer would add a style element without the nonce
 const config = {
-  income: { label: 'Income', color: 'var(--chart-income)' },
-  expense: { label: 'Spending', color: 'var(--chart-expense)' },
+  income: { label: 'Income' },
+  expense: { label: 'Spending' },
 } satisfies ChartConfig
-const colors = [config.income.color, config.expense.color]
+const colors = ['var(--chart-income)', 'var(--chart-expense)']
 
 const x = (_: Month, index: number) => index
 const y = [(row: Month) => row.income, (row: Month) => row.expense]
@@ -58,8 +59,12 @@ const rows = computed(() => {
   </p>
   <template v-else>
     <ul class="flex gap-4 text-sm" aria-hidden="true">
-      <li v-for="item in config" :key="item.label" class="flex items-center gap-1.5">
-        <span class="size-2.5 rounded-xs" :style="{ backgroundColor: item.color }" />
+      <li
+        v-for="(item, index) in Object.values(config)"
+        :key="item.label"
+        class="flex items-center gap-1.5"
+      >
+        <span class="size-2.5 rounded-xs" :style="{ backgroundColor: colors[index] }" />
         {{ item.label }}
       </li>
     </ul>

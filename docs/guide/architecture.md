@@ -6,7 +6,16 @@
 - `.adonisjs/server/pages.d.ts`, `.adonisjs/client/*` — typed Inertia page names, shared props (`Data.SharedProps`) and the Tuyau route registry.
 - `database/schema.ts` — Lucid schema classes (e.g. `UserSchema`) generated from the migrated DB. Models extend these instead of declaring columns themselves (`app/models/user.ts` does `compose(UserSchema, withAuthFinder(hash))`). To change columns: write a migration, run `migration:run`, and the schema class updates. Column-type overrides go in `database/schema_rules.ts`.
 
-**Request flow.** `start/kernel.ts` registers server middleware (static, cors, vite, inertia) and router middleware (bodyparser, session, shield/CSRF, auth init, `silent_auth`, `verified_email`), plus named `auth`/`guest`/`household` middleware. `start/routes.ts` groups guest-only routes (login, register), the pages for a forgotten password, to confirm an address and for the link of an invitation, auth-only routes (logout, notifications, households, answering an invitation) and those that also need a household (see [households.md](households.md)); `/` only redirects. Routes get names automatically from controller + method (e.g. `session.store`, `session.destroy`).
+**Request flow.** `start/kernel.ts` registers server middleware (health check, Content-Security-Policy, static, cors, vite, inertia) and router middleware (bodyparser, session, shield/CSRF, auth init, `silent_auth`, `verified_email`), plus named `auth`/`guest`/`household` middleware. `start/routes.ts` groups guest-only routes (login, register), the pages for a forgotten password, to confirm an address and for the link of an invitation, auth-only routes (logout, notifications, households, answering an invitation) and those that also need a household (see [households.md](households.md)); `/` only redirects. Routes get names automatically from controller + method (e.g. `session.store`, `session.destroy`).
+
+**Content-Security-Policy.** Every answer but the health check carries it, with a new nonce (`content_security_policy_middleware.ts`, which runs shield's guard before the router, so that unknown addresses have it too). The directives are in `app/services/content_security_policy.ts`. `GET /attachments/:id` replaces the header with its own, stricter one. It is enforced, and no other site is allowed.
+
+- A `<script>` or `<style>` in an Edge view needs `nonce="{{ cspNonce }}"`. No `onclick="..."` and no `style="..."` in HTML.
+- On the client, `inertia/lib/csp.ts` has the nonce of the first load (Inertia visits keep that document and its policy). `app.ts` gives it to Inertia, to reka-ui's `ConfigProvider` and to the charts. A new library that adds `<style>` or `<script>` elements must be given it too.
+- Styles set from script (`:style`, `el.style`) are allowed. An HTML string with `style="..."` in `v-html` or `innerHTML` is not.
+- Do not give `ChartContainer`'s config a `color` or `theme`: it then writes a `<style>` without the nonce. Use the `--chart-*` variables directly.
+- A source on another site (script, image, font, `fetch`) is blocked until it is added to the directives. Ask before allowing one.
+- Only `NODE_ENV=development` allows more (Vite's HMR socket, styles without a nonce, `onclick` and `style` attributes), so **check a new script or style in a production build**, with the browser console open. In development, Inertia's error dialog shows the error page without its scripts, because the frame takes over this policy; open the address itself to get them.
 
 **Inertia bridge.**
 

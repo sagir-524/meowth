@@ -3,7 +3,7 @@ import router from '@adonisjs/core/services/router'
 import db from '@adonisjs/lucid/services/db'
 import { HttpRequest } from '@adonisjs/core/http'
 import { attachmentsPath } from '#services/attachments'
-import { baseUrl, browser, readPage, type Browser } from '#tests/helpers/browser'
+import { baseUrl, browser, readPage, type Browser, comparableHeaders } from '#tests/helpers/browser'
 import { createPerson, leave } from '#tests/helpers/households'
 import { today } from '#services/dates'
 import { setAccess } from '#services/account_access'
@@ -353,13 +353,14 @@ async function build(
     }
     // An error page in development repeats the request, with a random boundary
     const sentBack = await response.text()
-    const text = sentBack.replace(/-*formdata-[\w-]+/g, '')
+    // So is the nonce of the Content-Security-Policy, here and in the headers
+    const text = sentBack.replace(/-*formdata-[\w-]+|nonce="[\w-]+"/g, '')
 
     return readPage(text) ?? (text && isJson(response) ? JSON.parse(text) : text)
   }
 
   const headersOf = (response: Response) =>
-    [...response.headers].filter(([name]) => !HEADERS_LEFT_OUT.includes(name))
+    Object.entries(comparableHeaders(response)).filter(([name]) => !HEADERS_LEFT_OUT.includes(name))
 
   /** Runs something that writes, and takes back all that it stored */
   async function takingBack<T>(run: () => Promise<T>): Promise<T> {

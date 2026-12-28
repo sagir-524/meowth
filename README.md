@@ -255,6 +255,8 @@ computer, `http://localhost:3333` works in browsers.
 The proxy must:
 
 - use HTTPS,
+- leave the app's `Content-Security-Policy` header as it is, add none of its own
+  and not cache pages: each answer has its own nonce,
 - not compress or buffer `/__transmit/events`, the live alerts stream,
 - allow uploads of up to 101 MB,
 - **not write query strings to its access log.** Links in mails carry a token in
@@ -282,3 +284,17 @@ the `meowth_attachments` volume, or with `DRIVE_DISK=s3` the bucket.
 Take the database **first** and the files right after it. Files are stored before
 their entry and removed after it, so the copy then has every file that the database
 knows, unless it was deleted in between.
+
+After restoring, and now and then otherwise, this lists the files that the database
+does not know, and the attachments whose file is missing:
+
+```sh
+docker run --rm --env-file ~/meowth.env \
+  -v meowth_attachments:/var/lib/meowth/attachments meowth node ace.js attachments:orphans
+```
+
+It removes nothing without `--delete`, and then only files older than a day. Add
+`-it` to be asked before it does. Read the database and store it prints first. **Do not
+use `--delete` while the database is older than the files**, as after restoring an
+older backup: the newer files would be lost for good. Without Docker it is
+`node ace attachments:orphans`.

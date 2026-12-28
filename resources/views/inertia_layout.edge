@@ -7,7 +7,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="theme-color" content="#ffffff" />
-    <script>
+    {{-- Vite and the app take the nonce for what they add to the page from here --}}
+    <meta property="csp-nonce" nonce="{{ cspNonce }}" />
+    <script nonce="{{ cspNonce }}">
       // Applies the theme before the first paint. Keep in step with use_theme.ts.
       ;(function () {
         var root = document.documentElement
@@ -28,7 +30,7 @@
       Meowth
     </title>
 
-    @vite(['inertia/app.ts'])
+    @vite(['inertia/app.ts'], { nonce: cspNonce })
     @inertiaHead()
     @stack('dumper')
   </head>

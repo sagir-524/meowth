@@ -13,7 +13,13 @@ import emitter from '@adonisjs/core/services/emitter'
 import limiter from '@adonisjs/limiter/services/main'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { cancelInvitation, INVITES_PER_INVITER_AND_EMAIL, statusOf } from '#services/invitations'
-import { baseUrl, browser, inertiaPage, type Browser } from '#tests/helpers/browser'
+import {
+  baseUrl,
+  browser,
+  inertiaPage,
+  type Browser,
+  comparableHeaders,
+} from '#tests/helpers/browser'
 import { createOtherHousehold, createPerson } from '#tests/helpers/households'
 import { invitationsSettled, inviteTo, ownerOf } from '#tests/helpers/invitations'
 import {
@@ -253,7 +259,7 @@ test.group('Whether an invited address has an account', (group) => {
       const response = await request()
       await invitationsSettled()
       assert.isFalse(waiting)
-      const headers = Object.fromEntries(response.headers)
+      const headers = comparableHeaders(response)
       for (const name of ['date', 'x-request-id', 'set-cookie']) delete headers[name]
       return { status: response.status, headers, queries }
     }

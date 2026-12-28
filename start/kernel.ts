@@ -17,6 +17,8 @@ server.use([
   // First, so that a health check touches nothing else
   () => import('#middleware/health_middleware'),
   () => import('#middleware/container_bindings_middleware'),
+  // Before whatever answers, so that files and unknown addresses have it too
+  () => import('#middleware/content_security_policy_middleware'),
   () => import('@adonisjs/static/static_middleware'),
   () => import('@adonisjs/cors/cors_middleware'),
   () => import('@adonisjs/vite/vite_middleware'),

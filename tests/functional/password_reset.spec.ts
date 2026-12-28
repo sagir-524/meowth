@@ -23,7 +23,14 @@ import {
   resetLinksSettled,
   RESETS_PER_IP,
 } from '#services/password_reset'
-import { baseUrl, browser, inertiaPage, readPage, type Browser } from '#tests/helpers/browser'
+import {
+  baseUrl,
+  browser,
+  inertiaPage,
+  readPage,
+  type Browser,
+  comparableHeaders,
+} from '#tests/helpers/browser'
 import { createPerson, removePeople } from '#tests/helpers/households'
 import {
   forgetMails,
@@ -227,7 +234,7 @@ test.group('Forgetting a password', (group) => {
       const visit = browser()
       await visit(FORGOT)
       const response = await visit(FORGOT, { email: address })
-      const headers = Object.fromEntries(response.headers)
+      const headers = comparableHeaders(response)
       delete headers['date']
       delete headers['x-request-id']
       // Their values are different for every visitor

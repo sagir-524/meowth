@@ -23,9 +23,8 @@ const props = defineProps<{
 }>()
 
 const color = computed(() => `var(--chart-${props.kind})`)
-const config = computed<ChartConfig>(() => ({
-  current: { label: 'Amount', color: color.value },
-}))
+// No "color" here: ChartContainer would add a style element without the nonce
+const config: ChartConfig = { current: { label: 'Amount' } }
 
 /* Unovis counts horizontal bars from the bottom */
 const data = computed(() => [...props.categories].reverse())

@@ -5,6 +5,19 @@ import { findMember } from '#services/households'
 export const baseUrl = () => `http://${env.get('HOST')}:${env.get('PORT')}`
 
 /**
+ * The headers of two answers, to compare them: each has a nonce of its own in
+ * its Content-Security-Policy, and the rest of the policy has to be the same
+ */
+export function comparableHeaders(response: Response) {
+  const headers = Object.fromEntries(response.headers)
+  headers['content-security-policy'] = headers['content-security-policy']?.replace(
+    /'nonce-[\w-]+'/g,
+    "'nonce-...'"
+  )
+  return headers
+}
+
+/**
  * A minimal cookie jar around "fetch", which does not keep cookies by itself.
  *
  * Give an "ip" to appear as that client: the app trusts "X-Forwarded-For" from
