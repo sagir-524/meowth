@@ -107,12 +107,12 @@ test.group('Accounts, the most a person can have', (group) => {
     const person = await createPerson({ household: null })
     await fill(person, MAX_ACCOUNTS)
 
-    // The first one still gives the cash account, and the second nothing
+    // Nor does it give another one, as they have accounts
     await joinHousehold(household.id, person)
     await joinHousehold(another.household.id, person)
     await createHousehold({ name: 'Own' }, person)
 
-    assert.equal(await accountsOf(person), MAX_ACCOUNTS + 1)
+    assert.equal(await accountsOf(person), MAX_ACCOUNTS)
   })
 })
 

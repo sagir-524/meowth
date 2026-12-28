@@ -163,7 +163,7 @@ A person can belong to several households. Their accounts are theirs, work in al
 - **Who paid:** a contribution belongs to the owner of the account that paid, whoever recorded it.
 - **Personal costs** still count in category limits and total spending. "Household" is preselected. Personal needs a member, who may differ from the payer.
 - **Invitations:** only the household's owner invites. They last 7 days, and only the invited, verified email can answer.
-- **Limits:** a person can create 5 households, and joining others does not count. One that is passed on to them counts, but is never refused. A person can have 50 accounts, archived ones included; the cash account given with a first household is never refused.
+- **Limits:** a person can create 5 households, and joining others does not count. One that is passed on to them counts, but is never refused. A person can have 50 accounts, archived ones included. Whoever has none at all gets a cash account with a household.
 
 | When                                          | Notified in the app, live and by push               | Also by email |
 | --------------------------------------------- | --------------------------------------------------- | ------------- |

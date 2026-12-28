@@ -77,9 +77,8 @@ const OPENING_CHANGED =
 const NAME_TAKEN = 'accounts_active_name_unique'
 
 /**
- * How many accounts a person can add, archived ones included. The cash account
- * that comes with their first household is given whatever the number, so that
- * joining one never fails.
+ * How many accounts a person can add, archived ones included. A household gives a cash
+ * account only to someone without any, so that joining one never fails for this.
  */
 export const MAX_ACCOUNTS = 50
 
@@ -331,7 +330,7 @@ export async function deleteAccount(id: number, member: Member): Promise<Account
 }
 
 /**
- * The cash account that a person gets with their first household (see the
+ * The cash account that a person without any gets with a household (see the
  * households service), such as "Sagir's cash". If they have an account with
  * that name already, a number is added. The migration that gave earlier users an account
  * names them the same way.

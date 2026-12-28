@@ -7,6 +7,7 @@ import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { createCashAccountFor } from '#services/accounts'
+import { deleteHousehold } from '#services/deleting_household'
 import {
   createHousehold,
   findMember,
@@ -70,6 +71,25 @@ test.group('Households', (group) => {
 
     assert.equal(await openIdOf(person), office.id)
     assert.deepEqual(await namesOf(person), ['Home', 'Office'])
+    assert.lengthOf(await cashNames(person), 1)
+  })
+
+  test('deleting the only one and creating another gives no more cash', async ({ assert }) => {
+    const person = await newcomer()
+    const again = async () => {
+      const { id: householdId } = await createHousehold({ name: 'Home' }, person)
+      await deleteHousehold('Home', { id: person.id, householdId })
+    }
+    await again()
+    await again()
+    assert.deepEqual(await cashNames(person), ["Sagir's cash"])
+
+    // An archived one counts, and with none at all they get one again
+    await Account.query().where('userId', person.id).update({ archivedAt: new Date() })
+    await again()
+    assert.lengthOf(await cashNames(person), 1)
+    await Account.query().where('userId', person.id).delete()
+    await again()
     assert.lengthOf(await cashNames(person), 1)
   })
 
@@ -193,7 +213,8 @@ test.group('Households', (group) => {
     const [one, two] = [await newcomer('Sagir One'), await newcomer('sagir Two')]
     await Account.create({ name: "SAGIR'S CASH", type: 'bank', userId: one.id })
 
-    await createHousehold({ name: 'Home' }, one)
+    // Only for someone without any account, so a household does not lead to it
+    await db.transaction((client) => createCashAccountFor(one, client))
     await createHousehold({ name: 'Home' }, two)
 
     assert.deepEqual(await cashNames(one), ["SAGIR'S CASH", "Sagir's cash 2"])
