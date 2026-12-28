@@ -1,12 +1,13 @@
 import limiter from '@adonisjs/limiter/services/main'
 import { errors as authErrors } from '@adonisjs/auth'
 import { errors as limiterErrors } from '@adonisjs/limiter'
+import { clientNetwork } from '#services/rate_limits'
 
 export const FAILURES_PER_EMAIL_AND_IP = 5
 export const FAILURES_PER_IP = 20
 const WINDOW = '15 mins'
 
-const accountKey = (email: string, ip: string) => `login:${ip}:${email}`
+const accountKey = (email: string, ip: string) => `login:${clientNetwork(ip)}:${email}`
 
 /**
  * Lets someone try again at once who has just set a new password through their
@@ -36,7 +37,7 @@ export async function throttleLogin<T>(
   const perAccount = limiter.use({ requests: FAILURES_PER_EMAIL_AND_IP, duration: WINDOW })
   const perIp = limiter.use({ requests: FAILURES_PER_IP, duration: WINDOW })
   const key = accountKey(email, ip)
-  const ipKey = `login_ip:${ip}`
+  const ipKey = `login_ip:${clientNetwork(ip)}`
 
   await perAccount.consume(key)
   try {

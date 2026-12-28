@@ -8,6 +8,7 @@ import InvitationTransformer from '#transformers/invitation_transformer'
 import ReceivedInvitationTransformer from '#transformers/received_invitation_transformer'
 import UserTransformer from '#transformers/user_transformer'
 import { householdValidator } from '#validators/household'
+import { errors as vineErrors } from '@vinejs/vine'
 import type { HttpContext } from '@adonisjs/core/http'
 
 /** For anyone signed in: these work without a household, but for "show" */
@@ -42,7 +43,15 @@ export default class HouseholdsController {
 
   async store({ auth, request, response, session }: HttpContext) {
     const input = await request.validateUsing(householdValidator)
-    const household = await createHousehold(input, auth.getUserOrFail())
+    let household
+    try {
+      household = await createHousehold(input, auth.getUserOrFail())
+    } catch (error) {
+      if (!(error instanceof HouseholdError)) throw error
+      throw new vineErrors.E_VALIDATION_ERROR([
+        { field: error.field, message: error.message, rule: 'household' },
+      ])
+    }
 
     session.flash('success', `Created "${household.name}"`)
     response.redirect().toRoute('dashboard')

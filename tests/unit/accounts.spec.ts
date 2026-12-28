@@ -13,6 +13,7 @@ import {
   archiveAccount,
   createAccount,
   deleteAccount,
+  MAX_ACCOUNTS,
   restoreAccount,
   updateAccount,
 } from '#services/accounts'
@@ -21,8 +22,11 @@ import {
   createCategory,
   createPerson,
   giveAccess,
+  waitForLocks,
 } from '#tests/helpers/ledger'
-import { firstMember, memberFor } from '#tests/helpers/households'
+import { createHousehold, joinHousehold } from '#services/households'
+import { createOtherHousehold, firstMember, memberFor } from '#tests/helpers/households'
+import type User from '#models/user'
 
 async function assertRefused(
   assert: Assert,
@@ -59,6 +63,58 @@ async function spend(accountId: number, amount: number) {
 }
 
 const card = { creditLimit: 5_000_000, statementDay: 5, dueDay: 25 }
+
+const TOO_MANY = /^You have 50 accounts, archived ones included/
+
+/** Accounts of this person, without what the service checks. The first is archived. */
+async function fill({ id }: User, count: number) {
+  await Account.createMany(
+    Array.from({ length: count }, (_, at) => ({
+      name: `Filled ${at}`,
+      type: 'bank' as const,
+      userId: id,
+      archivedAt: at === 0 ? DateTime.now() : null,
+    }))
+  )
+}
+
+async function accountsOf({ id }: User) {
+  const accounts = await Account.query().where('userId', id)
+  return accounts.length
+}
+
+const add = (person: User, name: string) =>
+  createAccount('bank', { name, openingBalance: 0 }, person)
+
+test.group('Accounts, the most a person can have', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  test('the fiftieth works and the next is refused, counting archived ones', async ({ assert }) => {
+    const [person, other] = [await createPerson(), await createPerson()]
+    await fill(person, MAX_ACCOUNTS - 1)
+
+    await add(person, 'Fiftieth')
+    await assertRefused(assert, 'account', TOO_MANY, () => add(person, 'One more'))
+
+    assert.equal(await accountsOf(person), 50)
+    // Only their own count
+    await add(other, 'Theirs')
+  })
+
+  test('joining a household never fails for it', async ({ assert }) => {
+    const { household } = await createOtherHousehold()
+    const another = await createOtherHousehold('Another')
+    const person = await createPerson({ household: null })
+    await fill(person, MAX_ACCOUNTS)
+
+    // The first one still gives the cash account, and the second nothing
+    await joinHousehold(household.id, person)
+    await joinHousehold(another.household.id, person)
+    await createHousehold({ name: 'Own' }, person)
+
+    assert.equal(await accountsOf(person), MAX_ACCOUNTS + 1)
+  })
+})
 
 test.group('Account service', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
@@ -267,5 +323,26 @@ test.group('Account service locking', (group) => {
 
     await saving.commit()
     assert.equal(await archiving, 'Move or spend the remaining balance first')
+  })
+
+  test('two accounts at once at the limit give only one', async ({ assert }) => {
+    const person = await createPerson()
+    await fill(person, MAX_ACCOUNTS - 1)
+
+    // Holds the person's row, so that both are surely waiting at the same time
+    const client = await db.transaction()
+    await client.from('users').where('id', person.id).forUpdate().select('id')
+    const both = Promise.allSettled([add(person, 'One'), add(person, 'Two')])
+    await waitForLocks(2)
+    await client.commit()
+    const results = await both
+
+    assert.sameMembers(
+      results.map(({ status }) => status),
+      ['fulfilled', 'rejected']
+    )
+    const refused = results.find((result) => result.status === 'rejected')!
+    assert.instanceOf((refused as PromiseRejectedResult).reason, AccountError)
+    assert.equal(await accountsOf(person), MAX_ACCOUNTS)
   })
 })
