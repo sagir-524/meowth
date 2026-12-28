@@ -307,12 +307,11 @@ After restoring, and now and then otherwise, this lists the files that the datab
 does not know, and the attachments whose file is missing:
 
 ```sh
-docker run --rm --env-file ~/meowth.env \
-  -v meowth_attachments:/var/lib/meowth/attachments meowth node ace.js attachments:orphans
+node ace.js attachments:orphans
 ```
 
-It removes nothing without `--delete`, and then only files older than a day. Add
-`-it` to be asked before it does. Read the database and store it prints first. **Do not
+Run it in `build/` like the commands above. It removes nothing without `--delete`,
+and then only files older than a day. Read the database and store it prints first. **Do not
 use `--delete` while the database is older than the files**, as after restoring an
-older backup: the newer files would be lost for good. Without Docker it is
-`node ace attachments:orphans`.
+older backup: the newer files would be lost for good. With Docker, mount the volume
+of the files as for the web server.
