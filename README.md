@@ -47,23 +47,35 @@ node ace user:create
 
 ## Running in production
 
-Production runs the same image twice: the **web server** serves the screens (the
-default command), and the **worker** sends alerts, reminders and the notices of
-invitations. Both need the same settings, and the database migrations must run
-before either starts.
+**PM2** on the server is the supported way. `ecosystem.config.cjs` runs the **web
+server**, which serves the screens, in two processes, and one **worker**, which
+sends alerts, reminders and the notices of invitations. PostgreSQL, Redis and, if
+used, the S3 store are set up outside this repository.
 
-### Build
+### Release
+
+The folders, the first start, going back and migrations that need a stop are in
+[docs/guide/operations.md](docs/guide/operations.md). In short, in a new folder
+under `releases/`:
 
 ```sh
-docker build -t meowth .
+export APP_DIR=<root>/current/build ENV_PATH=<root>/env NODE_ENV=production
+npm ci --include=dev && npm run build
+cd build && npm ci --omit=dev
+node ace.js migration:run --force
+# try it on a free port, as the guide shows, then:
+ln -sfn <root>/releases/<name> <root>/current
+pm2 startOrReload $APP_DIR/ecosystem.config.cjs
+curl --fail http://127.0.0.1:3333/health
 ```
+
+After the first start, `pm2 save` and `pm2 startup`. PM2 does not rotate its logs.
 
 ### Settings
 
-Put the settings in a file outside the repository, such as `~/meowth.env`, run
-`chmod 600 ~/meowth.env`, and pass it with `--env-file`. Give the web server, the
-worker and every command **the same file**. Docker takes each line as it is: no
-quotes, and `${HOST}` is not expanded.
+Put the settings in a file named `.env` in a folder outside the repository, the
+one `ENV_PATH` names, and run `chmod 600` on it. The web server, the worker and
+every command read **the same file**.
 
 ```sh
 APP_KEY=
@@ -79,18 +91,24 @@ SMTP_PORT=
 MAIL_FROM_ADDRESS=
 ```
 
+With PM2, add these lines too. The Docker image sets them itself.
+
+```sh
+HOST=127.0.0.1
+PORT=3333
+DB_PORT=5432
+REDIS_PORT=6379
+SESSION_DRIVER=redis
+LIMITER_STORE=redis
+LOG_LEVEL=info
+TZ=UTC
+```
+
 To send mail through OneSignal instead of an SMTP server, replace the two `SMTP_`
 lines with `MAIL_DRIVER=onesignal`, `ONESIGNAL_APP_ID` and `ONESIGNAL_API_KEY`.
 
-Make an `APP_KEY` and copy the value into the file:
-
-```sh
-docker run --rm meowth node ace.js generate:key --show
-```
-
-Inside a container `127.0.0.1` is the container itself. If PostgreSQL and Redis
-run in Docker, add `--network <their network>` to every command below and use
-their service names as the hosts.
+Make an `APP_KEY` with `node ace.js generate:key --show`, in the `build` folder,
+and copy the value into the file.
 
 | Variable                  | Needed            | Default                               | Meaning                                                                                       |
 | ------------------------- | ----------------- | ------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -99,13 +117,13 @@ their service names as the hosts.
 | `APP_NAME`                | no                |                                       | Name in the logs                                                                              |
 | `TRUST_PROXY`             | no                | `loopback`                            | Proxies whose `X-Forwarded-For` is believed (see HTTPS and reverse proxy)                     |
 | `DB_HOST`                 | yes               |                                       | PostgreSQL host                                                                               |
-| `DB_PORT`                 | no                | `5432`                                | PostgreSQL port                                                                               |
+| `DB_PORT`                 | with PM2          | `5432` (image)                        | PostgreSQL port                                                                               |
 | `DB_USER`                 | yes               |                                       | PostgreSQL user                                                                               |
 | `DB_PASSWORD`             | yes               |                                       | PostgreSQL password                                                                           |
 | `DB_DATABASE`             | yes               |                                       | Database name. It must already exist                                                          |
 | `DB_POOL_MAX`             | no                | `5`                                   | Most connections each process (web, worker, command) opens. A whole number from 1             |
 | `REDIS_HOST`              | yes               |                                       | Redis host                                                                                    |
-| `REDIS_PORT`              | no                | `6379`                                | Redis port                                                                                    |
+| `REDIS_PORT`              | with PM2          | `6379` (image)                        | Redis port                                                                                    |
 | `REDIS_PASSWORD`          | no                |                                       | Redis password, if it has one                                                                 |
 | `REDIS_KEY_PREFIX`        | yes               |                                       | Start of every Redis key, such as `meowth:`. Each installation sharing a Redis needs its own  |
 | `REDIS_DB`                | no                | `0`                                   | Database number. Does not replace the prefix: live messages ignore it (see below)             |
@@ -120,7 +138,7 @@ their service names as the hosts.
 | `MAIL_FROM_ADDRESS`       | yes in production | `meowth@localhost.test`               | Sender of every mail                                                                          |
 | `MAIL_FROM_NAME`          | no                | `Meowth`                              | Sender's name                                                                                 |
 | `DRIVE_DISK`              | no                | `fs`                                  | Where attached files are kept: `fs` (a folder) or `s3` (a bucket)                             |
-| `ATTACHMENTS_PATH`        | no                | `/var/lib/meowth/attachments` (image) | Folder of attached files with `fs`. Mount a volume there                                      |
+| `ATTACHMENTS_PATH`        | with PM2          | `/var/lib/meowth/attachments` (image) | Folder of attached files with `fs`. Mount a volume there                                      |
 | `S3_ENDPOINT`             | with `s3`         |                                       | Address of the S3 store, without a path. `http://` only on the same machine or Docker network |
 | `S3_REGION`               | with `s3`         |                                       | Its region. SeaweedFS takes any, such as `us-east-1`                                          |
 | `S3_BUCKET`               | with `s3`         |                                       | A private bucket that nothing else uses. It must already exist                                |
@@ -130,13 +148,18 @@ their service names as the hosts.
 | `VAPID_PUBLIC_KEY`        | no                |                                       | Web push key. Push is off unless all three are set                                            |
 | `VAPID_PRIVATE_KEY`       | no                |                                       | Web push key                                                                                  |
 | `VAPID_SUBJECT`           | no                |                                       | `mailto:you@example.com` or an `https://` address                                             |
-| `SESSION_DRIVER`          | no                | `redis`                               | Leave as it is (`memory` is for tests)                                                        |
-| `LIMITER_STORE`           | no                | `redis`                               | Where failed sign-ins are counted. Leave as it is                                             |
-| `NODE_ENV`                | no                | `production` (image)                  | Leave as it is                                                                                |
-| `HOST`                    | no                | `0.0.0.0` (image)                     | Address the web server listens on                                                             |
-| `PORT`                    | no                | `3333`                                | Port the web server listens on                                                                |
-| `LOG_LEVEL`               | no                | `info` (image)                        | `fatal`, `error`, `warn`, `info`, `debug` or `trace`                                          |
-| `TZ`                      | no                | `UTC`                                 | Leave as it is. Days and months are always Bangladesh time                                    |
+| `SESSION_DRIVER`          | with PM2          | `redis` (image)                       | Leave as it is (`memory` is for tests)                                                        |
+| `LIMITER_STORE`           | with PM2          | `redis` (image)                       | Where failed sign-ins are counted. Leave as it is                                             |
+| `NODE_ENV`                | with PM2          | `production` (image)                  | Leave as it is                                                                                |
+| `HOST`                    | with PM2          | `0.0.0.0` (image)                     | Address the web server listens on                                                             |
+| `PORT`                    | with PM2          | `3333` (image)                        | Port the web server listens on                                                                |
+| `LOG_LEVEL`               | with PM2          | `info` (image)                        | `fatal`, `error`, `warn`, `info`, `debug` or `trace`                                          |
+| `TZ`                      | no                | `UTC` (image)                         | Leave as it is. Days and months are always Bangladesh time                                    |
+
+Defaults marked "(image)" come from the Docker image. With PM2 the file needs
+them, apart from `NODE_ENV`, which the shell and `ecosystem.config.cjs` set. With
+`DRIVE_DISK=fs`, give `ATTACHMENTS_PATH` a folder outside the releases: the default
+is inside the release.
 
 The app refuses to start when a needed variable is missing, and the error names
 it. `APP_KEY`, `APP_URL`, the database, Redis and `REDIS_KEY_PREFIX` are needed
@@ -162,72 +185,35 @@ address written to. In the first real mail, check that the links point straight
 at your `APP_URL`, whether OneSignal tracks the opening (a hidden image) and
 whether it adds an unsubscribe link of its own, above all to a password reset.
 
-For web push, make one pair of keys, copy both lines into the file and add
-`VAPID_SUBJECT`. Do this once: after a change, every device has to subscribe
+For web push, make one pair of keys with `node ace.js push:keys --print`, copy
+both lines into the file and add `VAPID_SUBJECT`. Do this once: after a change, every device has to subscribe
 again. The web server and the worker need the same keys.
-
-```sh
-docker run --rm --env-file ~/meowth.env meowth node ace.js push:keys --print
-```
 
 ### Attached files
 
-Receipts and documents are files in `/var/lib/meowth/attachments`, not in the
-database. **Always mount a named volume there** (`-v meowth_attachments:...`, as
-below). Without one, Docker makes a nameless volume, and a new container does
-not get the old one's files. A folder of the host also works, if user id 1000
-can write to it.
+Receipts and documents are files, not rows of the database. By default they are
+in the folder `ATTACHMENTS_PATH`.
 
-With `DRIVE_DISK=s3` they are in a bucket of an S3 store instead, and the volume is
-not used. Create the bucket first, private and with a key of its own. The app starts
+With `DRIVE_DISK=s3` they are in a bucket of an S3 store instead. Create the bucket first, private and with a key of its own. The app starts
 without the store, so attach a file and open it to check the settings. Everything but
 attached files also works while the store is down. Changing `DRIVE_DISK` does not
 move files that are already stored: copy them under the same names.
 
-### Create the tables and the first users
+### Create the first users
+
+Anyone can register at `/register` once the server runs. To make an account on the
+command line, which asks for the name, email and password and counts as confirmed,
+or to set a new password (this signs that person out everywhere), run in `build/`
+with `ENV_PATH` and `NODE_ENV=production` set:
 
 ```sh
-docker run --rm --env-file ~/meowth.env meowth node ace.js migration:run --force
-docker run --rm -it --env-file ~/meowth.env meowth node ace.js user:create
+node ace.js user:create
+node ace.js user:reset-password
 ```
 
-The second command is optional, as anyone can register at `/register` once the server
-runs. It asks for the name, email and password, and the address counts as confirmed.
-To set a new password (this signs that person out everywhere):
+### Upgrading from one household
 
-```sh
-docker run --rm -it --env-file ~/meowth.env meowth node ace.js user:reset-password
-```
-
-### Run
-
-```sh
-docker run -d --name meowth-web --restart unless-stopped --env-file ~/meowth.env \
-  -p 127.0.0.1:3333:3333 -v meowth_attachments:/var/lib/meowth/attachments meowth
-
-docker run -d --name meowth-worker --restart unless-stopped --no-healthcheck \
-  --env-file ~/meowth.env meowth node ace.js worker
-```
-
-Stop them with `docker stop -t 25`: they may take up to 18 seconds to answer open
-requests and send mails that are on their way, and Docker's 10 would cut that off.
-Ctrl-C does not stop a web server started without `-d`.
-
-### Upgrade
-
-Back up the database first (see Backups). Then:
-
-```sh
-docker build -t meowth .
-docker stop -t 25 meowth-web meowth-worker
-docker run --rm --env-file ~/meowth.env meowth node ace.js migration:run --force
-docker rm meowth-web
-docker rm -v meowth-worker
-```
-
-and run both again as above. The named volume keeps the files.
-
-**Upgrading from the version with one household** changes what people see:
+The first release with households changes what people see:
 
 - All existing data goes to a household called "Home". Its owner is the first
   user by id, and every existing user is a member.
@@ -239,11 +225,9 @@ and run both again as above. The named volume keeps the files.
 
 ### Health check
 
-The web server answers `GET /health` without sign-in, and the image checks it
-(`docker ps` shows `healthy`). It only means that the server responds, not that
-PostgreSQL or Redis do, so that their outage does not restart the app. The
-worker has no web server, so start it with `--no-healthcheck`, or it shows as
-`unhealthy`. Read `docker logs meowth-worker` to see that it works.
+The web server answers `GET /health` without sign-in. It only means that the server
+responds, not that PostgreSQL or Redis do, so that their outage does not restart the
+app. The worker has no web server: `pm2 list` and its log show that it works.
 
 ### HTTPS and reverse proxy
 
@@ -273,11 +257,47 @@ Docker network's gateway) to `TRUST_PROXY`, such as
 by commas. Trust only that address, or visitors can fake theirs. The app refuses
 to start with `true`, a number of hops or anything it cannot read.
 
+### Docker, not used in production
+
+The Dockerfile builds one image for both, as an alternative to PM2. The settings
+are the same, in a file such as `~/meowth.env` passed with `--env-file`. Docker
+takes each line as it is: no quotes, and `${HOST}` is not expanded. Inside a
+container `127.0.0.1` is the container itself, so if PostgreSQL and Redis run in
+Docker, add `--network <their network>` to every command and use their service
+names as the hosts.
+
+**Always mount a named volume** at `/var/lib/meowth/attachments`, as below.
+Without one, Docker makes a nameless volume, and a new container does not get the
+old one's files. A folder of the host also works, if user id 1000 can write to it.
+
+```sh
+docker build -t meowth .
+docker run --rm --env-file ~/meowth.env meowth node ace.js migration:run --force
+
+docker run -d --name meowth-web --restart unless-stopped --env-file ~/meowth.env \
+  -p 127.0.0.1:3333:3333 -v meowth_attachments:/var/lib/meowth/attachments meowth
+
+docker run -d --name meowth-worker --restart unless-stopped --no-healthcheck \
+  --env-file ~/meowth.env meowth node ace.js worker
+```
+
+Other commands, such as `node ace.js user:create`, go in the same `docker run`
+with `--rm -it`. The image checks `/health` itself.
+
+Stop them with `docker stop -t 25`: they may take up to 18 seconds to answer open
+requests and send mails that are on their way, and Docker's 10 would cut that off.
+Ctrl-C does not stop a web server started without `-d`.
+
+To upgrade, back up the database, build, stop both with `docker stop -t 25`, run the
+migrations, remove them with `docker rm meowth-web` and `docker rm -v
+meowth-worker`, and run both again. The named volume keeps the files.
+
 ### Backups
 
 Back up both the database (`pg_dump`) and the attached files, and keep a copy of the
 settings file. A backup of only one of them does not match the other. The files are
-the `meowth_attachments` volume, or with `DRIVE_DISK=s3` the bucket.
+in `ATTACHMENTS_PATH` (the `meowth_attachments` volume with Docker), or with
+`DRIVE_DISK=s3` in the bucket.
 
 Take the database **first** and the files right after it. Files are stored before
 their entry and removed after it, so the copy then has every file that the database

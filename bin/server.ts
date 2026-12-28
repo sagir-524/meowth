@@ -41,5 +41,7 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
   .start()
   .catch((error) => {
     process.exitCode = 1
-    prettyPrintError(error)
+    // PM2 starts a process with a channel to itself, which would keep one that
+    // failed to start alive: shown as online, and never started again
+    prettyPrintError(error).finally(() => process.channel?.unref())
   })

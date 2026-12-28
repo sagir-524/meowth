@@ -35,7 +35,16 @@ export async function freePort() {
   return port
 }
 
-function run(args: string[], settings: Record<string, string>, cleanup: Cleanup) {
+/**
+ * "node" with these arguments. With "asPm2", it has a channel to its parent, which
+ * "stop_settings.ts" listens on, as a process of PM2 does.
+ */
+export function run(
+  args: string[],
+  settings: Record<string, string>,
+  cleanup: Cleanup,
+  { asPm2 = false } = {}
+) {
   const child = spawn(
     process.execPath,
     ['--import=@poppinss/ts-exec', '--import=./tests/helpers/stop_settings.ts', ...args],
@@ -50,13 +59,13 @@ function run(args: string[], settings: Record<string, string>, cleanup: Cleanup)
         REDIS_KEY_PREFIX: childPrefix(),
         ...settings,
       },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['ignore', 'pipe', 'pipe', ...(asPm2 ? (['ipc'] as const) : [])],
       timeout: TIME_LIMIT,
       killSignal: 'SIGKILL',
     }
   )
   const app = { output: '' }
-  for (const stream of [child.stdout, child.stderr]) {
+  for (const stream of [child.stdout!, child.stderr!]) {
     stream.setEncoding('utf8').on('data', (text) => (app.output += text))
   }
   // "close" comes after the last output
@@ -85,12 +94,17 @@ function run(args: string[], settings: Record<string, string>, cleanup: Cleanup)
 export type AppProcess = Awaited<ReturnType<typeof startServer>>
 
 /** "node bin/server.js", ready for requests */
-export async function startServer(settings: Record<string, string>, cleanup: Cleanup) {
+export async function startServer(
+  settings: Record<string, string>,
+  cleanup: Cleanup,
+  options?: { asPm2: boolean }
+) {
   const port = await freePort()
   const server = run(
     ['bin/server.ts'],
     { HOST: '127.0.0.1', PORT: String(port), ...settings },
-    cleanup
+    cleanup,
+    options
   )
   const url = `http://127.0.0.1:${port}`
   await until(
@@ -109,8 +123,12 @@ export async function startServer(settings: Record<string, string>, cleanup: Cle
 }
 
 /** "node ace worker", waiting for jobs */
-export async function startWorker(settings: Record<string, string>, cleanup: Cleanup) {
-  const worker = run(['ace.js', 'worker'], settings, cleanup)
+export async function startWorker(
+  settings: Record<string, string>,
+  cleanup: Cleanup,
+  options?: { asPm2: boolean }
+) {
+  const worker = run(['ace.js', 'worker'], settings, cleanup, options)
   await until(
     'the worker to start',
     () => {
