@@ -221,6 +221,18 @@ export async function storagePathsOf(
   return files.map(({ path }) => path)
 }
 
+/** The same for some entries, which have to be locked too */
+export async function storagePathsOfEntries(
+  entryIds: number[],
+  client: TransactionClientContract
+): Promise<string[]> {
+  const files: { path: string }[] = await client
+    .from('attachments')
+    .whereIn('transaction_id', entryIds)
+    .select('storage_path as path')
+  return files.map(({ path }) => path)
+}
+
 function filesOf({ householdId }: HouseholdRef, client: TransactionClientContract | typeof db) {
   return client
     .from('attachments')

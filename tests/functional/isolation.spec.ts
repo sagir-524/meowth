@@ -90,6 +90,11 @@ const CASES: Record<string, Case | Case[]> = {
   // For anyone signed in, also without a household
   'GET /notifications/unread': {},
   'POST /logout': {},
+  'GET /account': {},
+  'POST /account/delete': {
+    body: { password: 'password' },
+    refused: 'They own a household with others. "own_login.spec.ts" has someone who does not',
+  },
   // Whose link it is decides, and "registration.spec.ts" tries those of others. The
   // person here has confirmed their address, so all of these only send them on.
   'GET /verify-email': {},
@@ -266,6 +271,7 @@ const OPEN_ROUTES: Record<string, string> = {
   'GET /terms': 'The terms, which are the same text for everyone',
   'GET /privacy': 'The privacy page, which is the same text for everyone',
   'POST /register': 'Makes a new account that belongs to no household',
+  'GET /account/deleted': 'Says that a login was deleted, to whoever has just done that',
   'GET /verify-email/link': 'Keeps what is in the link for the next page, whoever it is for',
   // A forgotten password: none of these takes an id, or reads data of a household
   'GET /forgot-password': 'Asks for an email address',

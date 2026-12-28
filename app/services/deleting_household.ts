@@ -74,8 +74,18 @@ export async function eraseHousehold(
   household: Household,
   client: TransactionClientContract
 ): Promise<string[]> {
-  const { id: householdId } = household
   await lockEverything(household, client)
+  return eraseLocked(household, client)
+}
+
+/**
+ * The second half of "eraseHousehold", for whoever has taken the locks of
+ * "lockEverything" already, for several households at once (deleting_login.ts).
+ */
+export async function eraseLocked(
+  { id: householdId }: Household,
+  client: TransactionClientContract
+): Promise<string[]> {
   const storagePaths = await storagePathsOf({ householdId }, client)
   await keepBalancesOfFormer({ householdId }, client)
 
@@ -97,7 +107,8 @@ export async function eraseHousehold(
  * logged, and "attachments:orphans" finds it.
  */
 export function removeFilesLater(storagePaths: string[]): void {
-  withoutWaiting(() => removeFiles(storagePaths), 'Could not remove the files of a household')
+  if (storagePaths.length === 0) return
+  withoutWaiting(() => removeFiles(storagePaths), 'Could not remove the files of what was deleted')
 }
 
 export type BeforeDeleting = {
@@ -188,7 +199,7 @@ export async function retryDeadlocks<T>(run: () => Promise<T>): Promise<T> {
       return await run()
     } catch (error) {
       if ((error as { code?: string }).code !== DEADLOCK || attempt === ATTEMPTS) throw error
-      logger.warn({ attempt }, 'Deleting a household met a deadlock. Trying again')
+      logger.warn({ attempt }, 'A deletion met a deadlock. Trying again')
     }
   }
 }

@@ -111,7 +111,10 @@ export async function endTokens(
 
 const isLive = ({ usedAt, expiresAt }: EmailToken) => !usedAt && expiresAt > DateTime.now()
 
-/** Everything that changes a person's tokens takes this lock first */
+/**
+ * Everything that changes a person's tokens takes this lock first. Whoever has deleted
+ * their login meanwhile is not found, which is a 404 for a request that was running.
+ */
 export function lockPerson(id: number, client: TransactionClientContract) {
-  return User.query({ client }).where('id', id).forUpdate().firstOrFail()
+  return User.query({ client }).where('id', id).whereNull('deletedAt').forUpdate().firstOrFail()
 }

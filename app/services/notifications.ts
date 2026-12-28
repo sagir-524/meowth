@@ -154,10 +154,10 @@ export function alertMessage(
       id,
       // Named for everyone, from the copy
       householdName: null,
-      invitationId: alert.invitationId!,
+      invitationId: alert.invitationId,
       household: alert.householdName!,
       person: alert.personName!,
-      personEmail: alert.personEmail!,
+      personEmail: alert.personEmail,
     }
   }
 

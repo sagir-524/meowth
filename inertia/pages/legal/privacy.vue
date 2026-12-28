@@ -342,18 +342,24 @@ const contents = [
         <li>
           In those, and in households you had left before, entries that no current member can see
           and that only touch your accounts are deleted, with their files. All others stay,
-          including what you wrote in their notes and attached to them.
+          including what you wrote in their notes and attached to them. A loan goes or stays with
+          all its entries, and scheduled costs stay.
         </li>
         <li>
-          Your sessions, "Remember me" sign-ins, links, devices, savings target, notifications and
-          all invitations to your address are deleted.
+          Your sessions, "Remember me" sign-ins, links, devices, savings target and notifications
+          are deleted. So are all invitations to your address, if you had confirmed it.
         </li>
         <li>
           What is left of you is "Deleted person", without an email address or a usable password,
-          and accounts without their names. Your address can be used to register again, as somebody
-          new.
+          and accounts without their names or opening balances. In notifications that others got
+          about you, your name is replaced too, and your address removed. What people typed
+          themselves, such as your name in a note, stays. Your address can be used to register
+          again, as somebody new.
         </li>
-        <li>We ask OneSignal to forget your address, again and again until it has.</li>
+        <li>
+          We ask OneSignal to forget your address, again and again until it has, unless somebody
+          uses it to register again before that. Until then we keep it for this, encrypted.
+        </li>
       </ul>
       <h3>A household</h3>
       <p>

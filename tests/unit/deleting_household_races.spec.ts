@@ -36,6 +36,7 @@ import { invitationsSettled, inviteTo, IP, memberIn } from '#tests/helpers/invit
 import { createAccount, waitForLocks } from '#tests/helpers/ledger'
 import { forgetMails } from '#tests/helpers/mail'
 import { fakePushService } from '#tests/helpers/push'
+import { behind, messages, type Work } from '#tests/helpers/races'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -55,49 +56,6 @@ const TABLES = [
 const HAS_MEMBERS = /^There are other members in this household/
 const NOT_OWNER = /^Only the owner of this household can delete it$/
 const NO_INVITATION = 'This invitation does not exist'
-
-/** For people. Whatever else PostgreSQL says is a mistake, but for these two */
-const FOR_PEOPLE = [
-  ...['HouseholdError', 'InvitationError', 'LedgerError', 'LoanError', 'ScheduledItemError'],
-  ...['CategoryError', 'BudgetError', 'AccountError', 'AccessError', 'AttachmentError'],
-]
-/** The exception handler has words for it when the household is gone */
-const MISSING_ROW = '23503'
-
-type Work = () => Promise<unknown>
-
-/** What each says, null if it was done */
-async function messages(work: Promise<unknown>[]) {
-  const settled = await Promise.allSettled(work)
-  return settled.map((one) => {
-    if (one.status === 'fulfilled') return null
-    const { name, message, code } = one.reason as Error & { code?: string }
-    if (code === MISSING_ROW) return 'gone'
-    if (!FOR_PEOPLE.includes(name)) throw one.reason
-    return message
-  })
-}
-
-/** Starts each once the ones before it wait for a lock that "hold" takes, and lets them go */
-async function behind(
-  hold: (client: TransactionClientContract) => Promise<unknown>,
-  ...work: Work[]
-) {
-  const client = await db.transaction()
-  try {
-    await hold(client)
-    const running: Promise<unknown>[] = []
-    for (const start of work) {
-      running.push(start())
-      running.at(-1)!.catch(() => {})
-      await waitForLocks(running.length)
-    }
-    await client.commit()
-    return await messages(running)
-  } finally {
-    if (!client.isCompleted) await client.rollback()
-  }
-}
 
 const storedFiles = () => readdir(attachmentsPath()).catch(() => [])
 

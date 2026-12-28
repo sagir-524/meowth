@@ -14,6 +14,7 @@ import { archiveCategory, createCategory } from '#services/categories'
 import { currentMonth, today } from '#services/dates'
 import { createEntry, type EntryInput } from '#services/ledger'
 import { addRepayment, createLoan } from '#services/loans'
+import { deleteLogin } from '#services/deleting_login'
 import { issueToken } from '#services/email_tokens'
 import { laterWorkSettled } from '#services/after_answer'
 import { createHousehold } from '#services/households'
@@ -261,6 +262,22 @@ export async function fillHousehold({ household, owner, recorder, marked }: Opti
   )
   await leave(asFormer)
 
+  // And someone who has deleted their login. What others see of them stays
+  const gone = await createPerson({ household, fullName: text('deleted') })
+  const goneAccount = await createAccount(
+    'cash',
+    { name: text('deleted account'), openingBalance: money(21) },
+    gone
+  )
+  const goneExpense = await createEntry(
+    {
+      ...{ type: 'expense', date, note: text('note'), amount: money(1), personalForId: null },
+      ...{ fromAccountId: goneAccount.id, categoryId: food.id },
+    } as EntryInput,
+    { id: gone.id, householdId: household.id }
+  )
+  await deleteLogin(gone, 'password', '203.0.113.98')
+
   const check = await LimitCheck.findByOrFail('transactionId', expense.entry.id)
   await db
     .table('reminder_days')
@@ -360,6 +377,10 @@ export async function fillHousehold({ household, owner, recorder, marked }: Opti
     formerExpense: formerExpense.id,
     formerLoan: formerLoan.loan.id,
     formerCost: formerCost.id,
+    /** Someone whose login is deleted, with an expense that they paid */
+    gone: gone.id,
+    goneAccount: goneAccount.id,
+    goneExpense: goneExpense.id,
     /** From before the app, so it has no entry */
     oldLoan: oldLoan.id,
     limitAlert: limitAlert.id,

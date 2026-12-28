@@ -213,4 +213,11 @@ So every household always has an owner who is a current member.
 3. In those, and in households they had left before, the entries that no current member can see and that touch only accounts of theirs are deleted, with their files. All others stay.
 4. Sessions, "Remember me", links, devices, the savings target, their notifications and all invitations to their address are deleted. Live streams end.
 5. What is left of them is "Deleted person", without an address or a usable password, and accounts without a name of their own. The address can register again, as somebody new.
-6. OneSignal is asked to forget the address, again and again until it has.
+6. Copies of their name and address in notifications of other people go too: the name becomes "Deleted person" and the address is removed. What anybody typed into a note, a loan or a name stays.
+7. OneSignal is asked to forget the address, again and again until it has.
+
+- A loan goes or stays with all its entries. It goes if no current member added it and none of its entries is on an account of anybody else; one from before the app only if they added it themselves. So what is left of a loan never changes for whoever keeps it.
+- Scheduled costs of the others stay, without them, as when they leave. Everyone in the household sees those.
+- Invitations to an address go only if they had confirmed it. Otherwise a stranger could register with somebody's address and take away what that person was invited to.
+- Before it, they are told which households are deleted and left and how many entries go, of those that they can see. That more can go from households they have left is said without a number.
+- A wrong password counts as a failed sign-in.

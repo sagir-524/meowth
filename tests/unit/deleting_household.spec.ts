@@ -90,6 +90,7 @@ const STAYS: Record<string, string> = {
   users: 'People stay. The household is closed for whoever has it open',
   accounts: 'They belong to a person. The opening balance of former members changes',
   savings_targets: 'They belong to a person',
+  onesignal_removals: 'Addresses of deleted logins',
   push_subscriptions: 'They belong to a person',
   email_tokens: 'They belong to a person',
   remember_me_tokens: 'They belong to a person',

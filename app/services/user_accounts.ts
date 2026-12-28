@@ -129,8 +129,8 @@ export async function changePassword(
 
 /**
  * Destroys every session tagged with the user, which sign-in does, and ends their
- * live streams. It never throws, as the password has changed by now: a session
- * that stays is refused by its next request (see "isCurrentSession").
+ * live streams. It never throws, as the password has changed or the login is deleted by
+ * now: a session that stays is refused by its next request (see "isCurrentSession").
  */
 export async function endSessions({ id }: Pick<User, 'id'>) {
   try {
@@ -142,10 +142,7 @@ export async function endSessions({ id }: Pick<User, 'id'>) {
   } catch (error) {
     // The error itself can have session ids in it
     const { name, code } = error as Error & { code?: string }
-    logger.error(
-      { userId: id, error: { name, code } },
-      'Could not end the sessions after a password change'
-    )
+    logger.error({ userId: id, error: { name, code } }, 'Could not end the sessions of a person')
   }
 
   closeStreamsOf(id)

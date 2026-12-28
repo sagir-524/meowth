@@ -176,7 +176,7 @@ function withoutTemplates(html: string) {
 }
 
 /** A "Retry-After" header, as seconds or a date, in milliseconds */
-function retryAfter(header: string | null) {
+export function retryAfter(header: string | null) {
   if (!header) return undefined
   const wait = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now()
 

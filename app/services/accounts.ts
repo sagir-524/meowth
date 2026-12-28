@@ -12,6 +12,7 @@ import {
   type AccountBalance,
   type CardStatus,
 } from '#services/balances'
+import { lockPerson } from '#services/email_tokens'
 import { memberIds } from '#services/household_members'
 import type { HouseholdRef, Member, PersonRef } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -214,7 +215,7 @@ export async function createAccount(
     // A savepoint inside a larger transaction, so that a taken name does not end it
     db.transaction(async (client) => {
       // So that two requests at once cannot both add the last one
-      await User.query({ client }).where('id', user.id).forUpdate().firstOrFail()
+      await lockPerson(user.id, client)
       const owned = await Account.query({ client }).where('userId', user.id)
       if (owned.length >= MAX_ACCOUNTS) {
         throw new AccountError(

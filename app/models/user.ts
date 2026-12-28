@@ -7,6 +7,14 @@ import { DbRememberMeTokensProvider } from '@adonisjs/auth/session'
 export default class User extends compose(UserSchema, withAuthFinder(hash)) {
   static rememberMeTokens = DbRememberMeTokensProvider.forModel(User)
 
+  /**
+   * Null in the database once they have deleted their login, and never before. Such a
+   * person is only met where an old row names them, by "displayName", which is then
+   * "Deleted person". They cannot be found by an address, locked with "lockPerson" or
+   * signed in, so whatever starts from one of those can rely on this.
+   */
+  declare email: string
+
   /** What others see. Not everyone gives a name. */
   get displayName() {
     return this.fullName || this.email

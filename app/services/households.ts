@@ -193,7 +193,7 @@ function householdQuery(user: UserRef, client?: TransactionClientContract) {
 }
 
 function lockUser({ id }: UserRef, client: TransactionClientContract) {
-  return User.query({ client }).where('id', id).forUpdate().firstOrFail()
+  return User.query({ client }).where('id', id).whereNull('deletedAt').forUpdate().firstOrFail()
 }
 
 /** An id that does not fit the column would be a database error, so it finds nothing */

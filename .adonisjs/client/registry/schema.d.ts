@@ -203,6 +203,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/legal_controller').default['privacy']>>>
     }
   }
+  'own_login.deleted': {
+    methods: ["GET","HEAD"]
+    pattern: '/account/deleted'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/own_login_controller').default['deleted']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/own_login_controller').default['deleted']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/own_login_controller').default['deleted']>>>
+    }
+  }
   'invitation_answers.link': {
     methods: ["GET","HEAD"]
     pattern: '/invitation/link'
@@ -279,6 +292,32 @@ export interface Registry {
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/session_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/session_controller').default['destroy']>>>
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/session_controller').default['destroy']>>>
+    }
+  }
+  'own_login.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/account'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/own_login_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/own_login_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/own_login_controller').default['show']>>>
+    }
+  }
+  'own_login.destroy': {
+    methods: ["POST"]
+    pattern: '/account/delete'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/login').deleteLoginValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/login').deleteLoginValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/own_login_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/own_login_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/own_login_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'households.create': {

@@ -37,6 +37,11 @@ export interface ApiDefinition {
     terms: typeof routes['legal.terms']
     privacy: typeof routes['legal.privacy']
   }
+  ownLogin: {
+    deleted: typeof routes['own_login.deleted']
+    show: typeof routes['own_login.show']
+    destroy: typeof routes['own_login.destroy']
+  }
   invitationAnswers: {
     link: typeof routes['invitation_answers.link']
     show: typeof routes['invitation_answers.show']

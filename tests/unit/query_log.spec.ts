@@ -17,6 +17,9 @@ test.group('Query log', () => {
       'insert into "remember_me_tokens" ("hash") values (?)',
       'select * from "push_subscriptions" where "endpoint" = ?',
       'select * from "email_tokens" where "hash" = ?',
+      'insert into "onesignal_removals" ("address") values (?)',
+      'select * from "users" where "email" = ?',
+      'update "notifications" set "person_name" = ? where "person_email" = ?',
       'update "invitations" set "hash" = ? where "id" = ?',
     ]) {
       assert.equal(visibleBindings({ sql, bindings: ['secret'] }), '[hidden]')

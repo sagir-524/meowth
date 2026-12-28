@@ -57,11 +57,13 @@ export type ReminderAlert = Alert & {
 export type InvitationAlert = Alert & {
   /** Someone invited this person, or answered an invitation of theirs */
   kind: 'invited' | 'invite_accepted' | 'invite_declined'
-  invitationId: number
+  /** Null once the other person has deleted their login, which cannot be so for "invited" */
+  invitationId: number | null
   household: string
   /** Of the other person. Their address if they gave no name, or have declined. */
   person: string
-  personEmail: string
+  /** Null once they have deleted their login. "person" is then "Deleted person" */
+  personEmail: string | null
 }
 
 /** One notification, as one person gets it. They may see all of it. */
@@ -100,7 +102,8 @@ function titleOf(alert: AlertMessage): string {
 
 export function alertBody(alert: AlertMessage): string {
   if (isInvitation(alert)) {
-    const email = shortEmail(alert.personEmail)
+    const { personEmail } = alert
+    const email = personEmail === null ? nameOf(alert) : shortEmail(personEmail)
     if (alert.kind === 'invite_accepted') return `${email} accepted your invitation.`
     if (alert.kind === 'invite_declined') return `${email} does not want to join.`
 
@@ -130,7 +133,7 @@ const NAME_LENGTH = 40
 const EMAIL_LENGTH = 60
 
 const nameOf = ({ person, personEmail }: InvitationAlert) =>
-  person === personEmail ? shortEmail(personEmail) : typed(person) || shortEmail(personEmail)
+  (person === personEmail ? '' : typed(person)) || shortEmail(personEmail ?? person)
 
 /**
  * A name in words that reach someone who may not know whose it is, also on a locked

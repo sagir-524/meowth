@@ -37,10 +37,10 @@ export async function settleSession(ctx: HttpContext, user: User): Promise<void>
   // Lets a password reset find and end it
   await ctx.session.tag(String(user.id))
 
-  // The password may have been reset since it was checked. The reset could not
-  // see this session and its "Remember me" token then, so they end here
+  // The password may have been reset since it was checked, or the login deleted. That
+  // could not see this session and its "Remember me" token then, so they end here
   const current = await User.find(user.id)
-  if (current?.password !== user.password) {
+  if (!current || current.deletedAt || current.password !== user.password) {
     await db.from('remember_me_tokens').where('tokenable_id', user.id).delete()
     return ctx.auth.use('web').logout()
   }
@@ -50,11 +50,11 @@ export async function settleSession(ctx: HttpContext, user: User): Promise<void>
 }
 
 /**
- * False for a session that was started before the password changed. A reset
- * destroys those, and this refuses any that it did not reach.
+ * False for a session that was started before the password changed or the login was
+ * deleted. Both destroy those, and this refuses any that they did not reach.
  */
 export function isCurrentSession({ session }: HttpContext, user: User): boolean {
-  return session.get(PASSWORD) === stampOf(user)
+  return !user.deletedAt && session.get(PASSWORD) === stampOf(user)
 }
 
 const stampOf = ({ password }: User) => createHash('sha256').update(password).digest('hex')

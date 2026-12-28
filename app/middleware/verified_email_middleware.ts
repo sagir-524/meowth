@@ -22,6 +22,10 @@ export const OPEN_TO_UNVERIFIED = [
   'invitation_answers.accept',
   'invitation_answers.decline',
   'session.destroy',
+  // Whoever registered with a wrong address, or no longer wants to, can take it back
+  'own_login.show',
+  'own_login.destroy',
+  'own_login.deleted',
   // Text that anyone can read
   'legal.terms',
   'legal.privacy',

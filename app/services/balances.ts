@@ -119,6 +119,7 @@ export async function ownBalancesWithout({ id, householdId }: Member): Promise<B
  * Adds what the entries of a household did to each account of its former members to
  * the opening balance of that account. Call it in the transaction that deletes those
  * entries, with them and the accounts locked: the balances are then the same as before.
+ * Not for those who have deleted their login, as nobody is left to see theirs.
  */
 export async function keepBalancesOfFormer(
   { householdId }: HouseholdRef,
@@ -128,7 +129,7 @@ export async function keepBalancesOfFormer(
     `update accounts set opening_balance = opening_balance + ${moved(IN_HOUSEHOLD)}, updated_at = now()
       where user_id in (
         select user_id from household_members where household_id = ? and left_at is not null
-      ) and id in (
+      ) and user_id in (select id from users where deleted_at is null) and id in (
         select from_account_id from transactions where household_id = ?
         union select to_account_id from transactions where household_id = ?
       )`,

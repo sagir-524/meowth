@@ -52,6 +52,10 @@ export default class HttpExceptionHandler extends ExceptionHandler {
         'Someone has just left this household, so nothing was saved. Reload the page and try again.'
       return this.refuse(ctx, 'household', message)
     }
+    // The same for a request that was running while they deleted their login
+    if ((error as { constraint?: string } | null)?.constraint === 'users_not_deleted') {
+      return this.refuse(ctx, 'form', 'This login has been deleted, so nothing was saved.')
+    }
     if (await this.isHouseholdGone(error, ctx)) {
       const message = 'This household has just been deleted, so nothing was saved.'
       return this.refuse(ctx, 'household', message)

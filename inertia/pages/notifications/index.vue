@@ -125,7 +125,7 @@ const action = 'h-11 md:h-9'
             </p>
             <div v-if="link || !read || invitation?.status === 'open'" class="flex flex-wrap gap-2">
               <InvitationButtons
-                v-if="isInvitation(alert) && invitation?.status === 'open'"
+                v-if="isInvitation(alert) && alert.invitationId && invitation?.status === 'open'"
                 :id="alert.invitationId"
                 :household="alert.household"
               />

@@ -98,6 +98,12 @@ const routes = {
     tokens: [[0,"privacy"]],
     types: placeholder as Registry['legal.privacy']['types'],
   },
+  'own_login.deleted': {
+    methods: ["GET","HEAD"],
+    pattern: '/account/deleted',
+    tokens: [[0,"account"],[0,"deleted"]],
+    types: placeholder as Registry['own_login.deleted']['types'],
+  },
   'invitation_answers.link': {
     methods: ["GET","HEAD"],
     pattern: '/invitation/link',
@@ -133,6 +139,18 @@ const routes = {
     pattern: '/logout',
     tokens: [[0,"logout"]],
     types: placeholder as Registry['session.destroy']['types'],
+  },
+  'own_login.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/account',
+    tokens: [[0,"account"]],
+    types: placeholder as Registry['own_login.show']['types'],
+  },
+  'own_login.destroy': {
+    methods: ["POST"],
+    pattern: '/account/delete',
+    tokens: [[0,"account"],[0,"delete"]],
+    types: placeholder as Registry['own_login.destroy']['types'],
   },
   'households.create': {
     methods: ["GET","HEAD"],
