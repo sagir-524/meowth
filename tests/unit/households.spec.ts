@@ -13,6 +13,7 @@ import {
   HouseholdError,
   householdsOf,
   joinHousehold,
+  MAX_HOUSEHOLDS,
   switchHousehold,
 } from '#services/households'
 import { createOtherHousehold, createPerson, removePeople } from '#tests/helpers/households'
@@ -212,6 +213,44 @@ test.group('Households', (group) => {
   })
 })
 
+const TOO_MANY =
+  'You have created 5 households, which is the most you can. You can still join others by invitation'
+
+/** Households that this person created, without what comes with them */
+async function created(owner: User, count: number) {
+  await Household.createMany(
+    Array.from({ length: count }, (_, at) => ({ name: `Made ${at}`, ownerId: owner.id }))
+  )
+}
+
+test.group('Households, the most a person can create', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  test('the fifth works and the sixth is refused', async ({ assert }) => {
+    const person = await newcomer()
+    await created(person, MAX_HOUSEHOLDS - 1)
+
+    await createHousehold({ name: 'Fifth' }, person)
+    await assertRefused(assert, TOO_MANY, () => createHousehold({ name: 'Sixth' }, person))
+
+    assert.lengthOf(await Household.query().where('ownerId', person.id), 5)
+  })
+
+  test('those joined by invitation do not count, and can still be joined', async ({ assert }) => {
+    const person = await newcomer()
+    const theirs = []
+    for (let at = 0; at < MAX_HOUSEHOLDS; at++) theirs.push(await createOtherHousehold(`${at}`))
+    for (const { household } of theirs) await joinHousehold(household.id, person)
+
+    await created(person, MAX_HOUSEHOLDS - 1)
+    await createHousehold({ name: 'Fifth' }, person)
+
+    const last = await createOtherHousehold('Last')
+    await joinHousehold(last.household.id, person)
+    assert.equal(await openIdOf(person), last.household.id)
+  })
+})
+
 test.group('Households and an address that is not confirmed', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
 
@@ -249,6 +288,33 @@ test.group('Households, committed', () => {
 
     assert.lengthOf(await householdsOf(person), 2)
     assert.lengthOf(await cashNames(person), 1)
+  })
+
+  test('two at once at the limit give only one more', async ({ assert, cleanup }) => {
+    const person = await newcomer()
+    cleanup(async () => {
+      await Account.query().where('userId', person.id).delete()
+      await removePeople(person.id)
+    })
+    await created(person, MAX_HOUSEHOLDS - 1)
+
+    const client = await db.transaction()
+    await client.from('users').where('id', person.id).forUpdate().select('id')
+    const both = Promise.allSettled([
+      createHousehold({ name: 'One' }, person),
+      createHousehold({ name: 'Two' }, person),
+    ])
+    await waitForLocks(2)
+    await client.commit()
+    const results = await both
+
+    assert.sameMembers(
+      results.map(({ status }) => status),
+      ['fulfilled', 'rejected']
+    )
+    const refused = results.find((result) => result.status === 'rejected')!
+    assert.instanceOf((refused as PromiseRejectedResult).reason, HouseholdError)
+    assert.lengthOf(await Household.query().where('ownerId', person.id), MAX_HOUSEHOLDS)
   })
 
   test('creates no household when the cash account fails', async ({ assert, cleanup }) => {

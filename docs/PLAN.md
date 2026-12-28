@@ -89,7 +89,7 @@ People sign in with email and password, using server sessions stored in Redis.
 - Anyone can register. An email address must be verified before it can be used to create or join a household.
 - A forgotten password is reset by email, or with a command run on the server.
 - Passwords are stored only as hashes. The session cookie is secure and HTTP-only.
-- Forms have CSRF protection, repeated failed logins are limited, and “Remember me” is available.
+- Forms have CSRF protection, repeated failed logins are limited (an IPv6 `/64` counts as one address), and “Remember me” is available.
 - Attachments and the live alert channel require a signed-in user.
 - Logging out stops push alerts to that device.
 
@@ -159,6 +159,7 @@ A person can belong to several households. Their accounts are theirs, work in al
 - **Who paid:** a contribution belongs to the owner of the account that paid, whoever recorded it.
 - **Personal costs** still count in category limits and total spending. "Household" is preselected. Personal needs a member, who may differ from the payer.
 - **Invitations:** only the household's creator invites. They last 7 days, and only the invited, verified email can answer.
+- **Limits:** a person can create 5 households, and joining others does not count. A person can have 50 accounts, archived ones included; the cash account given with a first household is never refused.
 
 | When                                          | Notified in the app, live and by push               | Also by email |
 | --------------------------------------------- | --------------------------------------------------- | ------------- |

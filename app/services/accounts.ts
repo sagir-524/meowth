@@ -67,6 +67,13 @@ export type AccountInput = {
 const MAX_ID = 2_147_483_647
 const NAME_TAKEN = 'accounts_active_name_unique'
 
+/**
+ * How many accounts a person can add, archived ones included. The cash account
+ * that comes with their first household is given whatever the number, so that
+ * joining one never fails.
+ */
+export const MAX_ACCOUNTS = 50
+
 type UserRef = { id: number }
 
 /** An account as one member sees it. Nothing here tells what they may not know. */
@@ -185,7 +192,11 @@ export async function findAccountOrFail(
     .firstOrFail()
 }
 
-/** Adds an account that belongs to this person */
+/**
+ * Adds an account that belongs to this person. It locks their row, which entries
+ * being saved wait for while they hold account locks, so never call it in a
+ * transaction that has locked an account.
+ */
 export async function createAccount(
   type: AccountType,
   input: AccountInput,
@@ -193,9 +204,19 @@ export async function createAccount(
 ): Promise<Account> {
   return mapConflicts(() =>
     // A savepoint inside a larger transaction, so that a taken name does not end it
-    db.transaction((client) =>
-      Account.create({ ...toColumns(type, input), type, userId: user.id }, { client })
-    )
+    db.transaction(async (client) => {
+      // So that two requests at once cannot both add the last one
+      await User.query({ client }).where('id', user.id).forUpdate().firstOrFail()
+      const owned = await Account.query({ client }).where('userId', user.id)
+      if (owned.length >= MAX_ACCOUNTS) {
+        throw new AccountError(
+          'account',
+          `You have ${MAX_ACCOUNTS} accounts, archived ones included, which is the most you can have. To add another, delete one that has no entries`
+        )
+      }
+
+      return Account.create({ ...toColumns(type, input), type, userId: user.id }, { client })
+    })
   )
 }
 
