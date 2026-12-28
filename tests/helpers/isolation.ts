@@ -88,6 +88,7 @@ export const PAID_ELSEWHERE = 1_234
 
 /** Tables that hold nothing of any household, each with the reason */
 export const TABLES_LEFT_OUT: Record<string, string> = {
+  onesignal_removals: 'Addresses of deleted logins, which name nobody and no household',
   adonis_schema: 'Lucid keeps the names of the migrations here',
   adonis_schema_versions: 'Lucid keeps the version of its own tables here',
 }

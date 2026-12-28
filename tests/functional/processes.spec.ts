@@ -141,6 +141,29 @@ test.group('Logging out with several web processes', () => {
     assert.isTrue(others.isOpen)
   })
 
+  test('so does deleting the login, and its session ends in all', async ({ assert, cleanup }) => {
+    const [user, other] = [await person(cleanup), await person(cleanup)]
+    const settings = { SESSION_DRIVER: 'redis' }
+    const [first, second] = await Promise.all([
+      startServer(settings, cleanup),
+      startServer(settings, cleanup),
+    ])
+    const visit = await signedIn(first, user)
+    const device = await signedIn(second, user)
+    const here = await openStream(visit, 'here')
+    const there = await openStream(device, 'there')
+    const others = await openStream(await signedIn(second, other), 'others')
+
+    const response = await visit('/account/delete', { password: 'password' })
+
+    assert.equal(response.headers.get('location'), '/account/deleted')
+    await until('the other stream to end', () => !there.isOpen, 3000)
+    assert.isFalse(here.isOpen)
+    assert.isTrue(others.isOpen)
+    const again = await device('/account')
+    assert.equal(again.headers.get('location'), '/login')
+  })
+
   test('a password reset by a command ends them at once', async ({ assert, cleanup }) => {
     const [user, other] = [await person(cleanup), await person(cleanup)]
     const server = await startServer({ SESSION_DRIVER: 'redis' }, cleanup)

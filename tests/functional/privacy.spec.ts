@@ -45,6 +45,7 @@ const PAGES: Record<string, ((home: PrivateHome) => string[]) | string> = {
   'GET /dashboard': () => ['/dashboard'],
   'GET /reports': () => ['/reports', '/reports?kind=income', `/reports?month=${date.slice(0, 7)}`],
   'GET /household': () => ['/household'],
+  'GET /account': () => ['/account'],
   'GET /households/create': () => ['/households/create'],
   'GET /accounts': () => ['/accounts'],
   'GET /scheduled': () => ['/scheduled'],
@@ -83,6 +84,8 @@ const about = 'It is about the person or the household, and no account'
 /** What to try on every route that changes something. Amounts in them are small. */
 const CHANGES: Record<string, ((home: PrivateHome) => Change[]) | string> = {
   'POST /logout': about,
+  // With the right one they would be gone. "deleting_login.spec.ts" has what they are told
+  'POST /account/delete': () => [['', { password: 'wrong' }]],
   'POST /verify-email': about,
   'POST /verify-email/confirm': about,
   'POST /households': about,
