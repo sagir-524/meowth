@@ -700,7 +700,9 @@ test.group('Deleting a login', (group) => {
   })
 
   test('nobody who stays loses sight of anything', async ({ assert }) => {
-    const { ben, others, asBen, asWorker } = await benEverywhere()
+    const { ben, benBank, loanOfBen, others, asAnn, asBen, asWorker } = await benEverywhere()
+    // Ann may use this account, so she can record what Ben gets back on it
+    const byAnn = await addRepayment(loanOfBen.id, repaying(benBank, 100), asAnn)
     const visible = async () => {
       const seen = []
       const entries = await Transaction.query().orderBy('id')
@@ -720,7 +722,10 @@ test.group('Deleting a login', (group) => {
     await remove(ben)
 
     assert.deepEqual(await visible(), before)
-    assert.isTrue(before.some((of) => of.length > 0))
+    assert.include(before[0], byAnn.id)
+    // With all entries of that loan, although she sees only hers
+    assert.exists(await Loan.find(loanOfBen.id))
+    assert.lengthOf(await Transaction.query().where('loanId', loanOfBen.id), 2)
   })
 
   test('someone who has left can delete their login too', async ({ assert }) => {

@@ -260,7 +260,7 @@ export function onlyLoansLostWith<Query extends Conditions>(query: Query, member
 }
 
 /** ":person" is who goes. A current member other than them recorded the row */
-const RECORDED_BY_OTHERS = (table: 'transactions' | 'loans') => `exists (
+const RECORDED_BY_OTHERS = (table: 'transactions' | 'loans' | 'used') => `exists (
   select 1 from household_members as staying
   where staying.household_id = ${table}.household_id and staying.user_id = ${table}.created_by
     and staying.left_at is null and staying.user_id <> :person
@@ -273,7 +273,7 @@ const ONLY_ON_THEIRS = (table: string) =>
 
 /**
  * A loan goes or stays with all its entries, or what is still owed would change for
- * whoever keeps it. One from before the app has no entry that says whose it is, so it
+ * whoever keeps it. Whoever recorded one of these still sees that. One from before the app has no entry that says whose it is, so it
  * only goes with whoever added it.
  */
 const LOAN_GOES = `(
@@ -281,7 +281,8 @@ const LOAN_GOES = `(
   and (loans.created_by = :person or not loans.predates_app)
   and not exists (
     select 1 from transactions as used
-    where used.loan_id = loans.id and not ${ONLY_ON_THEIRS('used')}
+    where used.loan_id = loans.id
+      and (not ${ONLY_ON_THEIRS('used')} or ${RECORDED_BY_OTHERS('used')})
   )
 )`
 
