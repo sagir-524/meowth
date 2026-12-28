@@ -10,6 +10,7 @@
 */
 
 import { Env } from '@adonisjs/core/env'
+import { proxyList, wholeNumberFrom } from '#services/env_rules'
 
 /** Asked while validating, when NODE_ENV has been read from ".env" as well */
 const notInProduction = () => process.env.NODE_ENV !== 'production'
@@ -26,6 +27,8 @@ export default await Env.create(new URL('../', import.meta.url), {
   APP_KEY: Env.schema.secret(),
   APP_URL: Env.schema.string({ format: 'url', tld: false }),
   APP_NAME: Env.schema.string.optional(),
+  // Proxies whose "X-Forwarded-For" is believed, "loopback" by default (config/app.ts)
+  TRUST_PROXY: proxyList,
 
   // Session
   SESSION_DRIVER: Env.schema.enum(['redis', 'memory'] as const),
@@ -36,12 +39,16 @@ export default await Env.create(new URL('../', import.meta.url), {
   DB_USER: Env.schema.string(),
   DB_PASSWORD: Env.schema.secret(),
   DB_DATABASE: Env.schema.string(),
+  // Most connections each process opens, 5 by default (config/database.ts)
+  DB_POOL_MAX: wholeNumberFrom(1),
 
   // Redis
   REDIS_HOST: Env.schema.string({ format: 'host' }),
   REDIS_PORT: Env.schema.number(),
   REDIS_PASSWORD: Env.schema.secret.optional(),
   REDIS_KEY_PREFIX: Env.schema.string(),
+  // The database number, 0 by default
+  REDIS_DB: wholeNumberFrom(0),
 
   // Attached files. An absolute path, or one under the app root
   ATTACHMENTS_PATH: Env.schema.string.optional(),

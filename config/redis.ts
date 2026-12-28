@@ -7,13 +7,14 @@ const redisConfig = defineConfig({
 
   connections: {
     /**
-     * Default connection, also used by the session store.
+     * Default connection, also used by the session store, the rate limits and
+     * the job queue.
      */
     main: {
       host: env.get('REDIS_HOST'),
       port: env.get('REDIS_PORT'),
       password: env.get('REDIS_PASSWORD')?.release(),
-      db: 0,
+      db: env.get('REDIS_DB') ?? 0,
       keyPrefix: env.get('REDIS_KEY_PREFIX'),
       retryStrategy(times) {
         // Never give up: the app must recover when Redis restarts.

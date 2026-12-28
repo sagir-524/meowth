@@ -27,7 +27,7 @@ Nothing here is built yet. "Checked" means read in the code or tested, "Docs" me
 1. **Back up first.** The upgrade moves all data into a household called "Home", owned by the first user by id, who also gets the savings target. All accounts become private, so owners have to share them again. Everyone is signed out once.
 2. **Working mail.** Without it nobody can confirm an address, so nobody new gets in. Production does not start without `SMTP_HOST`, `SMTP_PORT` and `MAIL_FROM_ADDRESS` (`start/env.ts`), which has to change with OneSignal.
 3. **`APP_URL`** must be the public `https://` address. Links in mails are made from it.
-4. **`http.trustProxy`** (`config/app.ts`) trusts only a proxy on the same machine. That is right for PM2 with nginx or Caddy on the same host. For any other layout, change it, or all visitors share the same rate limits.
+4. **`TRUST_PROXY`** (`http.trustProxy`) is `loopback` by default: only a proxy on the same machine is trusted. That is right for PM2 with nginx or Caddy on the same host. For any other layout, list the proxy there, or all visitors share the same rate limits.
 5. **The reverse proxy** must use HTTPS, not buffer or compress `/__transmit/events`, allow uploads of 101 MB, and **not write query strings to its access log**, because the links in mails carry tokens there.
 6. **Reload open tabs** after the upgrade. Older ones are refused when they save.
 

@@ -11,6 +11,14 @@
 - `GET /health` is a server middleware (`health_middleware.ts`), not a route, so that it sets no cookie and saves no session. Keep PostgreSQL and Redis out of it.
 - To try an image, run it with `--network meowth_default` against a test database and a Redis prefix of its own.
 
+## Shared server
+
+PostgreSQL and Redis are shared with other apps, so each installation limits itself. `start/env.ts` refuses a wrong value at start, with the rules of `app/services/env_rules.ts`; an empty value counts as missing.
+
+- **`DB_POOL_MAX`** (5): connections of each process, web, worker and command alike. Inside `db.transaction`, pass its client to every query: one without it takes a second connection, and when all are held by transactions that each want another, they wait for one another until knex gives up after a minute.
+- **`REDIS_DB`** (0): the database of `config/redis.ts`, which sessions, rate limits and the job queue use, and of `config/transmit.ts`. Published messages ignore it, so each app also needs its own `REDIS_KEY_PREFIX`. A number the server does not have is only logged, and database 0 is used.
+- **`TRUST_PROXY`** (`loopback`): `http.trustProxy`, see [accounts-and-email.md](accounts-and-email.md).
+
 ## Logs
 
 - Logs are structured (pino): JSON lines on stdout in production, the same fields printed for people elsewhere. Pass details as an object, not inside the message: `logger.error({ err, limitCheckId }, 'Could not check limits')`.

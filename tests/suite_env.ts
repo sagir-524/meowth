@@ -72,6 +72,10 @@ const { port, hmrPort } = slot
 
 process.env.DB_DATABASE = `meowth_test_${name}`
 process.env.REDIS_KEY_PREFIX = `meowth_test:${name}:`
+// The defaults, whatever ".env" says. An empty value would not win over it
+process.env.REDIS_DB = '0'
+process.env.DB_POOL_MAX = '5'
+process.env.TRUST_PROXY = 'loopback'
 process.env.HOST = 'localhost'
 process.env.PORT = String(port)
 process.env.VITE_HMR_PORT = String(hmrPort)

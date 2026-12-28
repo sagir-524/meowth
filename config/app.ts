@@ -1,3 +1,4 @@
+import env from '#start/env'
 import app from '@adonisjs/core/services/app'
 import { defineConfig } from '@adonisjs/core/http'
 
@@ -23,12 +24,12 @@ export const http = defineConfig({
    * The login rate limit is keyed on that address.
    *
    * The default trusts only a proxy on the same machine. A proxy reaching the
-   * app from elsewhere (such as another container) must be listed here by its
-   * address or subnet, for example 'loopback,172.18.0.0/16'. Otherwise
-   * everybody shares the proxy's address. Never use "true": clients could
-   * then fake their address.
+   * app from elsewhere (such as another container) must be listed in
+   * TRUST_PROXY by its address or subnet, for example
+   * "loopback,172.18.0.0/16". Otherwise everybody shares the proxy's address.
+   * start/env.ts refuses "true": clients could then fake their address.
    */
-  trustProxy: 'loopback',
+  trustProxy: env.get('TRUST_PROXY') ?? 'loopback',
 
   /**
    * Enabling async local storage will let you access HTTP context

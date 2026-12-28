@@ -92,15 +92,18 @@ their service names as the hosts.
 | `APP_KEY`           | yes               |                                       | Encrypts cookies. Keep it: a new one signs everyone out                                       |
 | `APP_URL`           | yes               |                                       | Public address people open, with `https://` in production. Links in mails are built from it   |
 | `APP_NAME`          | no                |                                       | Name in the logs                                                                              |
+| `TRUST_PROXY`       | no                | `loopback`                            | Proxies whose `X-Forwarded-For` is believed (see HTTPS and reverse proxy)                     |
 | `DB_HOST`           | yes               |                                       | PostgreSQL host                                                                               |
 | `DB_PORT`           | no                | `5432`                                | PostgreSQL port                                                                               |
 | `DB_USER`           | yes               |                                       | PostgreSQL user                                                                               |
 | `DB_PASSWORD`       | yes               |                                       | PostgreSQL password                                                                           |
 | `DB_DATABASE`       | yes               |                                       | Database name. It must already exist                                                          |
+| `DB_POOL_MAX`       | no                | `5`                                   | Most connections each process (web, worker, command) opens. A whole number from 1             |
 | `REDIS_HOST`        | yes               |                                       | Redis host                                                                                    |
 | `REDIS_PORT`        | no                | `6379`                                | Redis port                                                                                    |
 | `REDIS_PASSWORD`    | no                |                                       | Redis password, if it has one                                                                 |
 | `REDIS_KEY_PREFIX`  | yes               |                                       | Start of every Redis key, such as `meowth:`. Each installation sharing a Redis needs its own  |
+| `REDIS_DB`          | no                | `0`                                   | Database number. Does not replace the prefix: live messages ignore it (see below)             |
 | `SMTP_HOST`         | yes in production | `127.0.0.1` (Mailpit)                 | Mail server                                                                                   |
 | `SMTP_PORT`         | yes in production | `1026` (Mailpit)                      | Mail server port                                                                              |
 | `SMTP_USERNAME`     | no                |                                       | Login for the mail server, if it needs one                                                    |
@@ -123,6 +126,12 @@ their service names as the hosts.
 The app refuses to start when a needed variable is missing, and the error names
 it. `APP_KEY`, `APP_URL`, the database, Redis and `REDIS_KEY_PREFIX` are needed
 everywhere; `SMTP_HOST`, `SMTP_PORT` and `MAIL_FROM_ADDRESS` only in production.
+
+On a Redis shared with other apps, give each its own `REDIS_DB` **and** its own
+`REDIS_KEY_PREFIX`. Redis passes published messages, which carry the live alerts,
+across all databases, so only the prefix keeps those apart. `REDIS_DB` must be
+below the server's `databases` setting (16 unless changed): with a higher number
+Redis refuses it, the app logs an error and **uses database 0**.
 
 Mail is sent encrypted in production, unless `SMTP_TLS=none`. Without working
 mail nobody can confirm an address, so nobody new can use the app. Test it
@@ -221,14 +230,17 @@ The proxy must:
   the query string (`/verify-email/link`, `/reset-password/link` and
   `/invitation/link`).
 
-The app only believes a proxy's `X-Forwarded-For` header from `127.0.0.1`
-(`http.trustProxy` in `config/app.ts`). Through a published Docker port, or from
+The app only believes a proxy's `X-Forwarded-For` header from the same machine
+(`TRUST_PROXY=loopback`, the default). Through a published Docker port, or from
 a proxy on another machine, the proxy does not look like that, so all visitors
 together count as one address. **Then everyone shares the limits**: 20 failed
-sign-ins in 15 minutes, 10 registrations an hour, and those on mails. Before opening
-the app to the public, add the address the proxy connects from (often the Docker
-network's gateway) to `http.trustProxy` and build the image again. Trust only that
-address, or visitors can fake theirs.
+sign-ins in 15 minutes, 10 registrations an hour, and those on mails. Before
+opening the app to the public, add the address the proxy connects from (often the
+Docker network's gateway) to `TRUST_PROXY`, such as
+`TRUST_PROXY=loopback,172.18.0.1`, and restart the web server. It takes
+`loopback`, `linklocal`, `uniquelocal`, single addresses and subnets, separated
+by commas. Trust only that address, or visitors can fake theirs. The app refuses
+to start with `true`, a number of hops or anything it cannot read.
 
 ### Backups
 
