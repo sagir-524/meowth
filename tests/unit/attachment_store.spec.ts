@@ -323,6 +323,28 @@ test.group('Attachment store | a bucket that is not available', (group) => {
     })
   }
 
+  /** SeaweedFS does not do this, but AWS does */
+  test('one that repeats the key in its answers does not get it into the log', async ({
+    assert,
+    cleanup,
+  }) => {
+    const lines = errorLines(cleanup)
+    const url = await fakeStore(cleanup, ({ method }, response) => {
+      const body =
+        '<Error><Code>InvalidAccessKeyId</Code><Message>No such key: SAIDBACK</Message>' +
+        '<AWSAccessKeyId>SAIDBACK</AWSAccessKeyId></Error>'
+      response.writeHead(403, { 'content-type': 'application/xml' })
+      response.end(method === 'HEAD' ? undefined : body)
+    })
+    useStore(cleanup, { endpoint: url })
+
+    await removeFiles([`${randomUUID()}.pdf`])
+
+    assert.lengthOf(lines, 1)
+    assert.include(lines[0], 'InvalidAccessKeyId')
+    assert.notInclude(lines[0], 'SAIDBACK')
+  })
+
   test('one that is down refuses files, and nothing else', async ({ assert, cleanup }) => {
     const mine = await save(await newFiles(2))
     const old = await Attachment.query().orderBy('id')
