@@ -34,6 +34,8 @@ defineProps<{
   /** Null for everyone but the owner, who is also the only one that can invite */
   invitations: Data.Invitation[] | null
   received: Data.ReceivedInvitation[]
+  /** In percent, rounded to tens. Only the owner gets it */
+  storageShare?: number
 }>()
 
 const page = usePage()
@@ -170,6 +172,18 @@ function restoreFocus(event: Event) {
         </ul>
         <CardContent v-else class="text-muted-foreground py-4 text-sm">
           Nobody has been invited yet.
+        </CardContent>
+      </Card>
+    </section>
+
+    <section v-if="storageShare !== undefined" aria-labelledby="files">
+      <h2 id="files" class="mb-2 font-semibold">Attached files</h2>
+      <Card class="py-0">
+        <CardContent class="px-4 py-3 text-sm">
+          <p>{{ storageShare ? `About ${storageShare}%` : 'Less than 10%' }} of 500 MB used</p>
+          <p class="text-muted-foreground mt-1">
+            Once it is full, files have to be deleted before new ones can be added.
+          </p>
         </CardContent>
       </Card>
     </section>

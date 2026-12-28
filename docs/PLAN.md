@@ -81,6 +81,8 @@ Any log entry, including a loan repayment, can carry images or documents, and no
 - Files are stored in a folder set by an environment variable, on a persistent volume in production, with their details in PostgreSQL.
 - Only signed-in people who can see the entry can open them.
 - Images, PDF and office documents, up to 10 MB each and 10 for an entry. The type is decided by the content.
+- The files of a household can take up to 500 MB together, and there is a limit for the whole app. Deleting files or entries makes room. Only the owner sees how much is used, roughly, as it counts files of entries that they may not see.
+- A person can send files 60 times an hour and 300 times a day. Entries without files are not limited.
 
 ## Login and security
 
@@ -89,7 +91,7 @@ People sign in with email and password, using server sessions stored in Redis.
 - Anyone can register. An email address must be verified before it can be used to create or join a household.
 - A forgotten password is reset by email, or with a command run on the server.
 - Passwords are stored only as hashes. The session cookie is secure and HTTP-only.
-- Forms have CSRF protection, repeated failed logins are limited, and “Remember me” is available.
+- Forms have CSRF protection, repeated failed logins are limited (an IPv6 `/64` counts as one address), and “Remember me” is available.
 - Attachments and the live alert channel require a signed-in user.
 - Logging out stops push alerts to that device.
 
@@ -159,6 +161,7 @@ A person can belong to several households. Their accounts are theirs, work in al
 - **Who paid:** a contribution belongs to the owner of the account that paid, whoever recorded it.
 - **Personal costs** still count in category limits and total spending. "Household" is preselected. Personal needs a member, who may differ from the payer.
 - **Invitations:** only the household's creator invites. They last 7 days, and only the invited, verified email can answer.
+- **Limits:** a person can create 5 households, and joining others does not count. A person can have 50 accounts, archived ones included; the cash account given with a first household is never refused.
 
 | When                                          | Notified in the app, live and by push               | Also by email |
 | --------------------------------------------- | --------------------------------------------------- | ------------- |

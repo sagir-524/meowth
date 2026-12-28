@@ -104,7 +104,9 @@ export default defineConfig({
       {
         files: ['tests/unit/**/*.spec.{ts,js}'],
         name: 'unit',
-        timeout: 2000,
+        // As long as for functional tests. The code of a test that runs out of time
+        // goes on inside the next one, and the two can wait for each other for ever
+        timeout: 30000,
       },
       {
         files: ['tests/functional/**/*.spec.{ts,js}'],

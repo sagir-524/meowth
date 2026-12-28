@@ -29,6 +29,7 @@ PostgreSQL, Redis and Mailpit run in Docker (`compose.yaml`) on `127.0.0.1:5433`
 - `npm test` — all suites, one after another
 - `npm run test:unit` / `test:functional` / `test:browser` — one suite; these can run at the same time as each other. They don't regenerate `.adonisjs/`, so run `node ace test <suite>` after adding a controller, page or route
 - Single test: `node ace test --files=tests/functional/foo.spec.ts` or `node ace test --tests="test title"`; add `--watch` to rerun on change
+- `TEST_SLOT=<1 to 99>` gives a test run a database, ports, Redis prefix and attachments folder of its own, so that several checkouts, or several parts of one suite, can test at the same time. Set it in the shell, one number for each run that goes on at once. The database (`meowth_test_<suite>_<slot>`) is created when it is missing, and kept. Part of a suite: `TEST_SLOT=7 npm run test:functional -- --files=/auth.spec.ts --files=/loans.spec.ts`. A `--files` value matches the end of a file name, so `accounts` also runs `user_accounts`; the leading `/` keeps to the one file
 - `node ace migration:run` — runs migrations **and regenerates `database/schema.ts`**
 - `node ace make:<controller|model|migration|validator|...>` for scaffolding
 
@@ -61,7 +62,7 @@ When a change makes a guide wrong, correct it in the same change. Put new detail
 - **Household data needs a `Member`** (`memberOf(ctx)`). An id of another household behaves like one that does not exist.
 - **What someone may not see does not exist for them**, and no message or figure may hint at it. Only `account_access.ts` decides. Leave private figures out on the server, not on the screen.
 - **Every new route** needs a case in `tests/functional/isolation.spec.ts` and, if signed in, `tests/functional/privacy.spec.ts`. A new table is filled in `tests/helpers/full_household.ts`.
-- **Lock order**: entry, scheduled item or loan, accounts by id, category. Ask for rights after the accounts are locked.
+- **Lock order**: entry, scheduled item or loan, accounts by id, category, household storage. Ask for rights after the accounts are locked.
 - **Sign people in only with `signIn`**, and set `email_verified_at` only through `confirming`.
 - Nothing may tell whether an email address has an account, except registering with it. What would show in the time an answer takes goes into `afterAnswer`.
 - Never log or show passwords, tokens, push endpoints or addresses. New secret columns go in `SECRET` (`app/services/query_log.ts`).

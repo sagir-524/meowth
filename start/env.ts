@@ -10,9 +10,19 @@
 */
 
 import { Env } from '@adonisjs/core/env'
+import { parseFileSize } from '#services/file_size'
 
 /** Asked while validating, when NODE_ENV has been read from ".env" as well */
 const notInProduction = () => process.env.NODE_ENV !== 'production'
+
+/** A size with its unit, read as bytes */
+function optionalFileSize(key: string, value?: string) {
+  if (!value) return undefined
+
+  const bytes = parseFileSize(value)
+  if (bytes === null) throw new Error(`"${key}" must be a size such as "500mb" or "20gb"`)
+  return bytes
+}
 
 export default await Env.create(new URL('../', import.meta.url), {
   // Node
@@ -45,6 +55,8 @@ export default await Env.create(new URL('../', import.meta.url), {
 
   // Attached files. An absolute path, or one under the app root
   ATTACHMENTS_PATH: Env.schema.string.optional(),
+  // All of them together, such as "20gb", which is the default (app/services/attachments.ts)
+  ATTACHMENTS_TOTAL_LIMIT: optionalFileSize,
 
   // Web push. Without all three it is off (app/services/push_keys.ts)
   VAPID_PUBLIC_KEY: Env.schema.string.optional(),

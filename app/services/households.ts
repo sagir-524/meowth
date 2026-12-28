@@ -45,6 +45,9 @@ type Options = { client?: TransactionClientContract }
 
 const MAX_ID = 2_147_483_647
 
+/** How many households a person can create. Joining others is not limited. */
+export const MAX_HOUSEHOLDS = 5
+
 const UNVERIFIED = 'Confirm your email address first'
 
 /** Adds a household that belongs to this person, with its built-in categories, and opens it */
@@ -56,6 +59,15 @@ export async function createHousehold(
   return (client ?? db).transaction(async (trx) => {
     const person = await lockUser(user, trx)
     if (!person.emailVerifiedAt) throw new HouseholdError('household', UNVERIFIED)
+    // Counted after the lock, so that it includes what the lock waited for. The
+    // owner is the only record of who created a household.
+    const owned = await Household.query({ client: trx }).where('ownerId', person.id)
+    if (owned.length >= MAX_HOUSEHOLDS) {
+      throw new HouseholdError(
+        'household',
+        `You have created ${MAX_HOUSEHOLDS} households, which is the most you can. You can still join others by invitation`
+      )
+    }
     const household = await Household.create(
       { name: input.name.trim(), ownerId: person.id },
       { client: trx }
