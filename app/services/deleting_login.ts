@@ -9,12 +9,8 @@ import {
   onlyVisibleEntries,
 } from '#services/account_access'
 import { storagePathsOfEntries } from '#services/attachments'
-import {
-  beforeDeleting,
-  eraseLocked,
-  removeFilesLater,
-  retryDeadlocks,
-} from '#services/deleting_household'
+import { retryDeadlocks } from '#services/deadlocks'
+import { beforeDeleting, eraseLocked, removeFilesLater } from '#services/deleting_household'
 import { findMemberIds } from '#services/household_members'
 import { HouseholdError, householdsOf, lockHousehold } from '#services/households'
 import { DELETED_NAME, forgetAnswered } from '#services/invitations'

@@ -4,6 +4,7 @@ import type Household from '#models/household'
 import HouseholdMember from '#models/household_member'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
+import { retryDeadlocks } from '#services/deadlocks'
 import { findMemberById, findMemberIds } from '#services/household_members'
 import { HouseholdError, lockHousehold, safeId, type Member } from '#services/households'
 import { countLoansLostWith } from '#services/loans'
@@ -52,8 +53,8 @@ const NO_MEMBER = 'This person is not in this household'
 export async function leaveHousehold(
   member: Member
 ): Promise<{ household: Household; repeated: boolean }> {
-  try {
-    return await db.transaction(async (client) => {
+  const attempt = () =>
+    db.transaction(async (client) => {
       const household = await lockHousehold(member, client)
       if (household.ownerId === member.id) {
         const members = await findMemberIds(member, client)
@@ -62,6 +63,9 @@ export async function leaveHousehold(
 
       return { household, repeated: !(await endMembership(member, client)) }
     })
+
+  try {
+    return await retryDeadlocks(attempt)
   } catch (error) {
     throw asOwnerStays(error)
   }
@@ -75,7 +79,7 @@ export async function removeMember(
   userId: number,
   member: Member
 ): Promise<{ household: Household; person: User }> {
-  return db.transaction(async (client) => {
+  const attempt = async (client: TransactionClientContract) => {
     const household = await lockHousehold(member, client)
     if (household.ownerId !== member.id) throw new HouseholdError('household', NOT_OWNER)
     if (userId === member.id) {
@@ -90,7 +94,9 @@ export async function removeMember(
     }
 
     return { household, person }
-  })
+  }
+
+  return retryDeadlocks(() => db.transaction(attempt))
 }
 
 /** PostgreSQL has the last word on the owner. This gives its refusal in ours. */

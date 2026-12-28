@@ -1,10 +1,10 @@
 import type Household from '#models/household'
 import db from '@adonisjs/lucid/services/db'
-import logger from '@adonisjs/core/services/logger'
 import { onlyVisibleEntries } from '#services/account_access'
 import { withoutWaiting } from '#services/after_answer'
 import { countVisibleFiles, removeFiles, storagePathsOf } from '#services/attachments'
 import { keepBalancesOfFormer, ownBalancesWithout } from '#services/balances'
+import { retryDeadlocks } from '#services/deadlocks'
 import { findMemberIds, membersOf } from '#services/household_members'
 import { HouseholdError, lockHousehold, type HouseholdRef, type Member } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -28,10 +28,6 @@ const NOT_OWNER = 'Only the owner of this household can delete it'
 const HAS_MEMBERS =
   'There are other members in this household. Remove them first, or pass it on to one of them'
 const WRONG_NAME = 'This is not the name of the household'
-
-/** PostgreSQL stopped this one of two that waited for each other */
-const DEADLOCK = '40P01'
-const ATTEMPTS = 3
 
 /**
  * Deletes the household for its owner, who has typed its name. Null if it was deleted
@@ -185,23 +181,6 @@ async function lockEverything({ id, ownerId }: Household, client: TransactionCli
     'select id from household_members where household_id = ? and user_id = ? for update',
     [id, ownerId]
   )
-}
-
-/**
- * The locks above are in the order of a write. But some single statements lock many
- * rows of a table in no order, such as marking all notifications as read or removing
- * old limit checks, and an entry saved during those locks can be changed at once. If
- * this meets one of those, it is done again from the start.
- */
-export async function retryDeadlocks<T>(run: () => Promise<T>): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await run()
-    } catch (error) {
-      if ((error as { code?: string }).code !== DEADLOCK || attempt === ATTEMPTS) throw error
-      logger.warn({ attempt }, 'A deletion met a deadlock. Trying again')
-    }
-  }
 }
 
 async function isGone({ householdId }: HouseholdRef): Promise<boolean> {
