@@ -1,9 +1,13 @@
 import limiter from '@adonisjs/limiter/services/main'
 import { errors } from '@adonisjs/limiter'
 import { errors as vineErrors } from '@vinejs/vine'
+import { createHash } from 'node:crypto'
 import { isIPv6 } from 'node:net'
 
-/** Something that may happen this often. The key says what, and by whom. */
+/**
+ * Something that may happen this often. The key says what, and by whom. An email
+ * address is in it as "addressKey" only.
+ */
 export type RateLimit = { key: string; requests: number; duration: string }
 
 /**
@@ -23,6 +27,9 @@ export async function countTowards(limits: RateLimit[]): Promise<void> {
     }
   }
 }
+
+/** For the key of a limit, as Redis needs no list of addresses */
+export const addressKey = (email: string) => createHash('sha256').update(email).digest('hex')
 
 export const isTooMany = (
   error: unknown

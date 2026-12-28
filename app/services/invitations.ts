@@ -2,7 +2,6 @@ import type User from '#models/user'
 import Household from '#models/household'
 import Invitation from '#models/invitation'
 import InvitationMail from '#mails/invitation_mail'
-import { createHash } from 'node:crypto'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
@@ -15,7 +14,7 @@ import { joinHousehold, safeId, type HouseholdRef, type Member } from '#services
 import { notifyInvited, saveAnswerAlert } from '#services/invitation_alerts'
 import { statusOf } from '#services/invitation_status'
 import { sendMail } from '#services/mails'
-import { clientNetwork, countTowards, isTooMany } from '#services/rate_limits'
+import { addressKey, clientNetwork, countTowards, isTooMany } from '#services/rate_limits'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -340,9 +339,6 @@ async function lockOwn(id: number, { householdId }: Member, client: TransactionC
 
   return found
 }
-
-/** Redis needs no list of who was invited */
-const addressKey = (email: string) => createHash('sha256').update(email).digest('hex')
 
 /** The limits that the inviter is told about: all are about what they did themselves */
 function countInvite(email: string, { id, householdId }: Member, ip: string) {

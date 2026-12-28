@@ -8,6 +8,7 @@ import {
   forgetFailedLogins,
   throttleLogin,
 } from '#services/login_throttle'
+import { addressKey } from '#services/rate_limits'
 
 const email = 'guessed@example.com'
 
@@ -63,6 +64,16 @@ test.group('Failed sign-ins of one network', (group) => {
     await forgetFailedLogins(email, nearby)
 
     assert.equal(await succeed(here), 'in')
+  })
+
+  test('are counted without the email itself in the key', async ({ assert }) => {
+    await fail('192.0.2.1')
+
+    const counted = limiter.use({ requests: FAILURES_PER_EMAIL_AND_IP, duration: '15 mins' })
+    assert.isNull(await counted.get(`login:192.0.2.1:${email}`))
+    const found = await counted.get(`login:192.0.2.1:${addressKey(email)}`)
+    assert.equal(found?.consumed, 1)
+    assert.notInclude(addressKey(email), 'guessed')
   })
 
   test('of IPv4 are counted by address, however it is written', async ({ assert }) => {
