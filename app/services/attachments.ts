@@ -6,6 +6,7 @@ import Household from '#models/household'
 import { onlyVisibleEntries, onlyVisibleLoans, refusalToChange } from '#services/account_access'
 import { openFile, removeFiles, storeFiles } from '#services/attachment_store'
 import { StoreUnavailableException } from '#exceptions/store_unavailable_exception'
+import { memberIds } from '#services/household_members'
 import { parseFileSize } from '#services/file_size'
 import { detectType } from '#services/file_type'
 import {
@@ -167,14 +168,27 @@ export async function saveWithAttachments<T extends EntryRow>(
   return entry
 }
 
-/** Bytes of all files, or of those of one household */
+/** All files of the app, or those that count towards the limit of a household */
 async function storedBytes(
   client: TransactionClientContract | typeof db,
   household?: HouseholdRef
 ) {
-  const query = household ? filesOf(household, client) : client.from('attachments')
+  const query = household ? filesInHand(household, client) : client.from('attachments')
   const [{ bytes }] = await query.sum('attachments.size as bytes')
   return Number(bytes ?? 0)
+}
+
+/**
+ * Files on entries with an account of a former member do not count: nobody in the
+ * household can change these entries ("refusalToChange"), so nobody could make room.
+ * They count again once that person is back.
+ */
+function filesInHand(household: HouseholdRef, client: TransactionClientContract | typeof db) {
+  const files = filesOf(household, client)
+  for (const owner of ['transactions.from_owner_id', 'transactions.to_owner_id']) {
+    files.where((side) => side.whereNull(owner).orWhereIn(owner, memberIds(household)))
+  }
+  return files
 }
 
 /**

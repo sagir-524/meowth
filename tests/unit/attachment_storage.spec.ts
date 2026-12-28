@@ -12,12 +12,14 @@ import {
   saveWithAttachments,
   storageShare,
 } from '#services/attachments'
+import { joinHousehold } from '#services/households'
 import { parseFileSize } from '#services/file_size'
 import { createEntry, deleteEntry, updateEntry, type EntryInput } from '#services/ledger'
 import { createAccount, createCategory } from '#tests/helpers/ledger'
 import {
   createOtherHousehold,
   createPerson,
+  leave,
   memberFor,
   removePeople,
 } from '#tests/helpers/households'
@@ -26,6 +28,7 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type User from '#models/user'
+import type { Member } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 const CONTENT = '%PDF-1.4'
@@ -64,7 +67,7 @@ async function spender(person: User) {
 }
 
 /** An entry with a file of this size, of which only the row is there */
-async function fill({ member, input }: Awaited<ReturnType<typeof spender>>, size: number) {
+async function fill({ member, input }: { member: Member; input: EntryInput }, size: number) {
   const entry = await createEntry(input, member)
   const file = await Attachment.create({
     transactionId: entry.id,
@@ -190,6 +193,40 @@ test.group('Attachment storage', (group) => {
     assert.lengthOf(await stored(), 1)
     assert.equal(await storageShare(me.member), 0)
     assert.equal(await storageShare(memberFor(owner)), 100)
+  })
+
+  test('does not count what nobody can change, as someone has left', async ({
+    assert,
+    cleanup,
+  }) => {
+    const me = await spender(await createPerson())
+    const ben = await createPerson()
+    const hers = await fill(await spender(ben), FULL)
+    // On either side
+    const { account } = await spender(ben)
+    const input: EntryInput = {
+      ...{ type: 'transfer', amount: 5, date: today(), note: null },
+      ...{ fromAccountId: me.account.id, toAccountId: account.id },
+    }
+    const { file: moved } = await fill({ member: me.member, input }, FULL)
+    await assert.rejects(() => add(me), attachmentMessages.householdFull)
+
+    await leave(ben)
+    assert.equal(await storageShare(me.member), 0)
+    await add(me)
+    assert.equal(await storageShare(me.member), 0)
+    // The whole app still has them
+    cleanup(limitApp(2 * FULL + SIZE))
+    await assert.rejects(() => add(me), attachmentMessages.appFull)
+
+    await joinHousehold(me.member.householdId, ben)
+    assert.equal(await storageShare(me.member), 100)
+    await assert.rejects(() => add(me), attachmentMessages.householdFull)
+    // And can be removed again
+    await deleteEntry(hers.entry.id, { ...me.member, id: ben.id })
+    await deleteEntry(moved.transactionId, me.member)
+    env.set('ATTACHMENTS_TOTAL_LIMIT', inMegabytes(3 * FULL))
+    await add(me)
   })
 
   test('counts all households for the limit of the app', async ({ assert, cleanup }) => {
