@@ -44,7 +44,7 @@ function leave() {
     <Card class="py-0">
       <CardContent class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <p class="text-muted-foreground min-w-0 flex-1 basis-60 text-sm">
-          You will no longer see it. What you entered stays.
+          You will no longer see it. Expenses that you entered stay.
         </p>
         <Button variant="destructive" class="ml-auto h-11 md:h-9" @click="open = true">
           Leave household
@@ -60,14 +60,19 @@ function leave() {
       @confirm="leave"
     >
       <li>You will no longer see this household.</li>
-      <li>What you entered stays in it, with your name and the words "former member".</li>
+      <li>Expenses stay in its lists and reports, with your name and the words "former member".</li>
       <li>
         Your accounts leave with you, with the same balances. The others cannot choose or see them.
+      </li>
+      <li>
+        They can no longer see income, transfers and loans on your accounts, also of past months,
+        unless they recorded them or can see another account in them.
       </li>
       <li>Access to accounts that you gave or got in this household ends.</li>
       <li>Scheduled costs that were for you become household costs.</li>
       <li v-if="leaving.hasScheduledCosts">
-        Scheduled costs that are set to your accounts stay, with no account.
+        Scheduled costs that are set to your accounts stay, with no account. They then count in
+        "Safe to spend" of the member who added them.
       </li>
       <li v-if="leaving.hiddenLoans">
         {{

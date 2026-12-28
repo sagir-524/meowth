@@ -173,7 +173,7 @@ A person can belong to several households. Their accounts are theirs, work in al
 
 ## Leaving, removing and deleting
 
-Someone who left is a **former member**. Their row in `household_members` stays, with the time they left, so old entries keep a real person and past months do not change. For everything else they are a stranger to the household.
+Someone who left is a **former member**. Their row in `household_members` stays, with the time they left, so old entries keep a real person, and what was spent in past months does not change. For everything else they are a stranger to the household.
 
 **Who may do what**
 
@@ -189,11 +189,12 @@ So every household always has an owner who is a current member.
 
 **When someone leaves or is removed**
 
-- **Their past entries stay**, in lists, limits and reports, with their name and "former member". "Who paid" shows them in the months in which they paid or something was paid for them, and in no others.
+- **Past expenses stay**, in lists, limits and reports, with their name and "former member". "Who paid" shows them in the months in which they paid or something was paid for them, and in no others.
 - **Their accounts leave with them**, with the same balances. Nobody left in the household can choose or see them.
+- **Income, transfers and loans on their accounts** can no longer be seen by those who stay, except by whoever recorded them, or can see another account in them. So for a member who could see the balance of such an account, income and net of past months change: that income is gone, and net no longer covers the account.
 - **An entry with an account of a former member on either side cannot be changed or deleted** by the household, because that would change a balance that is no longer its business. The same goes for a loan with such an entry; it can still be repaid on other accounts.
 - Rights on accounts go in both directions, in that household only. They do not come back by themselves.
-- Scheduled costs stay. One that was set to their account has none after that, and one that was for them personally becomes the household's. None of that household count in their Safe to spend any more.
+- Scheduled costs stay. One that was set to their account has none after that, so from then on it counts in Safe to spend of the member who added it, and one that was for them personally becomes the household's. None of that household count in their Safe to spend any more.
 - Loans they added that no remaining member can see are hidden until they return. Before leaving, they are told of their open ones.
 - They lose the household's notifications, and pushes on their way are dropped. If it was their open household, another of theirs opens, or none.
 - To return, they need a new invitation. They then are the same member again.

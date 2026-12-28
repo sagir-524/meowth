@@ -300,8 +300,12 @@ const contents = [
       </p>
       <ul>
         <li>
-          Your past entries stay in the household's lists, limits and reports, with your name and
+          Your past expenses stay in the household's lists, limits and reports, with your name and
           "former member".
+        </li>
+        <li>
+          Those who stay can no longer see income, transfers and loans on your accounts, unless they
+          recorded them or can see another account in them.
         </li>
         <li>
           Your accounts leave with you, with the same balances. Nobody left in the household can
@@ -317,8 +321,9 @@ const contents = [
         </li>
         <li>
           Scheduled costs stay in the household. One that was set to your account has no account
-          after that, one that was for you personally becomes the household's, and none of them
-          count in your "Safe to spend" any more.
+          after that and counts in "Safe to spend" of the member who added it, one that was for you
+          personally becomes the household's, and none of them count in your "Safe to spend" any
+          more.
         </li>
         <li>
           Loans that you added and that no remaining member can see are hidden until you return. You
