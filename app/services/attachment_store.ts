@@ -1,7 +1,7 @@
 import app from '@adonisjs/core/services/app'
 import logger from '@adonisjs/core/services/logger'
 import { Disk } from '@adonisjs/drive'
-import { STORE_LIMITS } from '#services/attachment_disks'
+import { STORE_LIMITS, type Listing } from '#services/attachment_disks'
 import { StoreUnavailableException } from '#exceptions/store_unavailable_exception'
 import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
@@ -26,6 +26,12 @@ const REMOVALS_AT_ONCE = 5
 const MB = 1024 * 1024
 
 const storeDisk = () => app.container.make(Disk)
+
+/** Both drivers of "config/drive.ts" can list */
+async function listing() {
+  const disk = await storeDisk()
+  return disk.driver as unknown as Listing
+}
 
 /** Stored names are random, and "basename" keeps them inside the folder or bucket */
 const keyOf = (storagePath: string) => basename(storagePath)
@@ -128,18 +134,20 @@ export async function storeFiles(files: NewFile[]) {
 
 /**
  * Removes stored files. Call it only once their rows are gone for good. It never
- * throws: a file that cannot be removed is logged and left behind.
+ * throws: a file that cannot be removed is logged, left behind and returned.
  */
 export async function removeFiles(storagePaths: string[]) {
-  if (!storagePaths.length) return
+  if (!storagePaths.length) return []
 
   const disk = await storeDisk()
+  const failed: string[] = []
   const left = await eachOf(storagePaths, REMOVALS_AT_ONCE, async (storagePath) => {
     try {
       await disk.delete(keyOf(storagePath))
       return true
     } catch (error) {
       logger.error({ storagePath, error: visible(error) }, 'Could not remove an attached file')
+      failed.push(storagePath)
       return !gotNoAnswer(error)
     }
   })
@@ -148,6 +156,27 @@ export async function removeFiles(storagePaths: string[]) {
       { storagePaths: left },
       'Left attached files behind, as their store does not answer'
     )
+  }
+  return [...failed, ...left]
+}
+
+/** Where the files are, without a key */
+export async function describeStore() {
+  const store = await listing()
+  return store.describe()
+}
+
+/**
+ * What is in the store, a page at a time. A list that cannot be read to its end is a
+ * StoreUnavailableException, never a shorter list.
+ */
+export async function* listFiles(pageSize: number) {
+  const store = await listing()
+  try {
+    yield* store.pages(pageSize)
+  } catch (error) {
+    logger.error({ error: visible(error) }, 'Could not list the attached files')
+    throw new StoreUnavailableException()
   }
 }
 
