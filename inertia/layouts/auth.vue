@@ -5,6 +5,7 @@
 import Logo from '~/components/logo.vue'
 import FlashToasts from '~/components/flash_toasts.vue'
 import ThemeToggle from '~/components/theme_toggle.vue'
+import LegalLinks from '~/components/legal/legal_links.vue'
 import { Card, CardContent } from '~/components/ui/card'
 </script>
 
@@ -15,7 +16,7 @@ import { Card, CardContent } from '~/components/ui/card'
     <div class="flex justify-end p-3">
       <ThemeToggle />
     </div>
-    <main class="flex flex-1 flex-col items-center justify-center gap-6 px-4 pb-16">
+    <main class="flex flex-1 flex-col items-center justify-center gap-6 px-4 pb-8">
       <Logo />
       <Card class="w-full max-w-sm">
         <CardContent>
@@ -23,6 +24,9 @@ import { Card, CardContent } from '~/components/ui/card'
         </CardContent>
       </Card>
     </main>
+    <footer class="px-4 pb-4">
+      <LegalLinks />
+    </footer>
   </div>
   <FlashToasts />
 </template>

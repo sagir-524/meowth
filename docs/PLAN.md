@@ -89,6 +89,7 @@ Any log entry, including a loan repayment, can carry images or documents, and no
 
 People sign in with email and password, using server sessions stored in Redis.
 
+- The terms (`/terms`) and the privacy page (`/privacy`) are open to everyone. Registering accepts the terms, without a checkbox. Both say what the app does, so a change of a rule here can change them too.
 - Anyone can register. An email address must be verified before it can be used to create or join a household.
 - A forgotten password is reset by email, or with a command run on the server.
 - Passwords are stored only as hashes. The session cookie is secure and HTTP-only.

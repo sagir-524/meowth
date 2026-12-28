@@ -4,7 +4,7 @@
  * `expanded` shows the name beside the initials from 1024 px up.
  */
 import { computed } from 'vue'
-import { LogOut } from '@lucide/vue'
+import { FileText, LogOut, ShieldCheck } from '@lucide/vue'
 import { router, usePage } from '@inertiajs/vue3'
 import { urlFor } from '~/client'
 import { forgetPush } from '~/lib/push'
@@ -55,6 +55,20 @@ function logOut() {
       <DropdownMenuSeparator />
       <DropdownMenuLabel class="text-muted-foreground text-xs">Theme</DropdownMenuLabel>
       <ThemeMenuItems />
+      <DropdownMenuSeparator />
+      <!-- New tabs, so that the page behind stays as it was -->
+      <DropdownMenuItem as-child class="min-h-11 md:min-h-0">
+        <a :href="urlFor('legal.terms')" target="_blank" rel="noopener">
+          <FileText />
+          Terms<span class="sr-only"> (opens in a new tab)</span>
+        </a>
+      </DropdownMenuItem>
+      <DropdownMenuItem as-child class="min-h-11 md:min-h-0">
+        <a :href="urlFor('legal.privacy')" target="_blank" rel="noopener">
+          <ShieldCheck />
+          Privacy<span class="sr-only"> (opens in a new tab)</span>
+        </a>
+      </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuItem class="min-h-11 md:min-h-0" @select="logOut">
         <LogOut />

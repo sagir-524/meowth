@@ -22,6 +22,9 @@ export const OPEN_TO_UNVERIFIED = [
   'invitation_answers.accept',
   'invitation_answers.decline',
   'session.destroy',
+  // Text that anyone can read
+  'legal.terms',
+  'legal.privacy',
 ]
 
 /**
