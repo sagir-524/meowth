@@ -1,6 +1,6 @@
 # Launch plan
 
-Made on 2026-12-28 from `docs/HANDOFF.md`, the code and the owner's answers. Where the two differ, this plan wins. Nothing in it is built yet.
+Made on 2026-12-28 from `docs/HANDOFF.md`, the code and the owner's answers. Where the two differ, this plan wins. Phase 1 is built.
 
 ## Decided
 
