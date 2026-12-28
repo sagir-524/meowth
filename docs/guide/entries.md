@@ -33,12 +33,28 @@ Files of an entry (any `transactions` row, loan repayments included) are handled
 
 ### The store
 
-`app/services/attachment_store.ts` is the only user of the disk in `config/drive.ts`, and only `attachments.ts` uses it, because it does not ask for rights. The drivers are `attachment_disks.ts` (folder) and `s3_driver.ts` (bucket, imported only with `s3`).
+`app/services/attachment_store.ts` is the only user of the disk in `config/drive.ts`, and only `attachments.ts` and `attachment_orphans.ts` use it, because it does not ask for rights. The drivers are `attachment_disks.ts` (folder) and `s3_driver.ts` (bucket, imported only with `s3`).
 
 - **No links and no route of Drive.** The config has no `serveFiles`, `routeBasePath` or `urlBuilder`, and nothing calls `getUrl` or `getSignedUrl`: such a link works for anyone who has it.
 - **Never wait for the store inside a transaction**, which would keep rows and accounts locked for as long as it hangs.
 - **Missing is not the same as not available.** Only `ENOENT`, `NoSuchKey` and `NotFound` mean a missing file (404, with a warning in the log). A bucket that does not exist also answers `NotFound` to a question about a file, so `openFile` reads to be sure. Everything else is a `StoreUnavailableException`: a 503 with a page of its own when opening, after the rights are checked, and `AttachmentError` on the field when saving. Entries without new files never need the store, and removing files never fails, but logs what is left behind.
 - **Time limits** are in `STORE_LIMITS`. Before the first upload it asks a small question, so a store that hangs is found in 6 seconds and before anything is sent. An upload has 10 seconds and 2 more for each MB, and all of a request 45. With the removals after a failure that stays below the 60 seconds many proxies wait. 100 MB took 3 seconds locally. Three uploads run at once, each with its file in memory.
 - A download has no limit as a whole. It ends if the store sends nothing for 15 seconds, but not because its reader is slow. When the browser goes away, the connection to the store closes at once.
-- **What can stay behind** without a row: an upload that was given up but arrives after its removal, a removal that failed, and the files of a process that was killed. The first two are logged with their names.
+- **What can stay behind** without a row: an upload that was given up but arrives after its removal, a removal that failed, and the files of a process that was killed. The first two are logged with their names. `node ace attachments:orphans` finds them all.
 - **Never log an error of the S3 client itself.** Its message and response can hold the access key and a signature. `visible` picks what may be logged.
+- **Listing does not go through Drive**, whose `listAll` throws at names it does not like, such as one with brackets, that someone else put there. Each driver has `pages` and `describe` (`Listing` in `attachment_disks.ts`). A list that cannot be read to its end is a `StoreUnavailableException`, never a shorter list.
+
+### Files without a row
+
+`node ace attachments:orphans` (`commands/attachments_orphans.ts`, rules in `app/services/attachment_orphans.ts`) lists stored files that no row knows, and removes them only with `--delete`. Nothing runs it by itself. It also counts, with their ids, the attachments whose file is missing, and never changes those rows.
+
+The danger is removing files that are needed, so:
+
+- Only files with a name as the app gives it (a UUID, at the top level) are touched. Anything else is counted as not from Meowth, and its name is not shown, as a person may have chosen it.
+- Only files older than a day by the store's date: a younger one may be an upload whose entry is being saved, which takes under a minute. This machine's clock would have to be nearly a day ahead of the store's to matter.
+- The store is listed **before** the database is asked about each page, and the database is asked again right before each batch of 100 is removed.
+- Missing files are only reported for rows that were there before the listing began.
+- The command shows the database (name and host) and the store (folder, or bucket and address) it works on. On a terminal it asks before removing; without one, as under cron, `--delete` is enough, as the checks below still hold.
+- `--delete` removes nothing, and fails, if the database has no attachments, if it knows none of the stored files, or if more than 10 files and more than half of those older than a day would go. That is the wrong database or store until someone has made sure, and then adds `--force`.
+- A store that is down, a missing bucket or an unreadable folder fails, and so does a store that shows none of the files the database knows, `--force` or not.
+- These checks cannot tell a **copy** of the database, or a restored older backup, from the real one: files added since have no row in it.

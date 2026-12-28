@@ -90,7 +90,7 @@ Wanted: web push, and email in production. Mail stays on Mailpit locally.
 
 ## Plan input: object storage (MinIO)
 
-**Built, with SeaweedFS.** `DRIVE_DISK=s3` keeps attached files in a bucket; the rules are in [entries.md](guide/entries.md) and [operations.md](guide/operations.md). A folder stays the default. **Left:** a command that finds files without a row, copying files that are already in a folder, and a bucket with a key of its own in production. The rest of this section is what it was planned from.
+**Built, with SeaweedFS.** `DRIVE_DISK=s3` keeps attached files in a bucket; the rules are in [entries.md](guide/entries.md) and [operations.md](guide/operations.md). A folder stays the default. `node ace attachments:orphans` finds files without a row. **Left:** copying files that are already in a folder, and a bucket with a key of its own in production. The rest of this section is what it was planned from.
 
 **Read this first.** MinIO's free edition no longer gets updates. Ready-made images and binaries ended in October 2025, it went into maintenance mode in December 2025, and the repository was archived in 2026. Published security problems stay open in it. Options:
 

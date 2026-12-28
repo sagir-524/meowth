@@ -24,7 +24,7 @@ const removed = defineModel<number[]>('removed', { required: true })
 const isPhone = useMediaQuery('(pointer: coarse), (max-width: 767px)')
 const camera = useTemplateRef('camera')
 const chooser = useTemplateRef('chooser')
-const list = useTemplateRef('list')
+const problems = useTemplateRef('problems')
 
 /** Why files that were just chosen were not taken */
 const refused = ref<string[]>([])
@@ -96,11 +96,13 @@ function release(keep: File[]) {
 watch(files, (now) => release(now))
 onBeforeUnmount(() => release([]))
 
+/*
+ * To the middle, as the buttons of the form stay over its last lines. Also after
+ * another try, which can end with the same message
+ */
 watch(
-  () => props.error,
-  (message) => {
-    if (message) list.value?.scrollIntoView({ block: 'nearest' })
-  },
+  () => [props.error, refused.value, props.progress === undefined],
+  () => problems.value?.scrollIntoView({ block: 'center' }),
   { flush: 'post' }
 )
 
@@ -110,7 +112,6 @@ const thumb = 'bg-muted flex size-10 shrink-0 items-center justify-center rounde
 
 <template>
   <div
-    ref="list"
     role="group"
     class="grid min-w-0 gap-2"
     aria-labelledby="entry-attachments-label"
@@ -226,7 +227,12 @@ const thumb = 'bg-muted flex size-10 shrink-0 items-center justify-center rounde
       </Button>
     </div>
 
-    <div v-if="refused.length || error" role="alert" class="text-destructive grid gap-1 text-sm">
+    <div
+      v-if="refused.length || error"
+      ref="problems"
+      role="alert"
+      class="text-destructive grid gap-1 text-sm"
+    >
       <p v-if="error" id="entry-attachments-error" class="wrap-anywhere">{{ error }}</p>
       <p v-for="message in refused" :key="message" class="wrap-anywhere">{{ message }}</p>
     </div>
