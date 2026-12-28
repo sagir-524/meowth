@@ -136,7 +136,7 @@ Needs the password. Someone who owns a household with other members has to pass 
 ## Phase 7: PM2 files and release steps
 
 - `ecosystem.config.cjs`: `meowth-web` in cluster mode with **2** processes, and `meowth-worker` in fork mode with 1. That leaves room on the 4 cores for the services and other apps. The number comes from a variable.
-- `kill_timeout` of 20 seconds for both: a push may take 10, and waiting for mails up to 15. `max_memory_restart` comes from measured use. No `wait_ready`.
+- `kill_timeout` of 25 seconds for both: a stop takes up to 15 seconds for work and 3 for closing. `max_memory_restart` comes from measured use. No `wait_ready`, but a `listen_timeout` of 30 seconds, as PM2's 3 stop the old process before a slow new one listens.
 - Secrets stay outside the repository, in a folder named by `ENV_PATH`, the same for web, worker and commands.
 - A release goes in a folder of its own: install, build, migrate, switch, reload the web processes and the worker, then ask `/health`. To go back, switch to the previous folder. A migration that breaks the running version needs a short stop.
 - The README describes PM2 as the supported way. The Dockerfile stays, marked as an alternative that is not used in production.

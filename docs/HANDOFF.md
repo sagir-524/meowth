@@ -123,6 +123,8 @@ Wanted: web push, and email in production. Mail stays on Mailpit locally.
 
 ## Plan input: PM2 on 2 cores
 
+Done since: `ecosystem.config.cjs`, and "PM2" in [operations.md](guide/operations.md), which was tried with PM2 and counts where this differs.
+
 **Suggested layout**
 
 | Process                          | Mode    | Count | Why                                                  |

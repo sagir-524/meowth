@@ -26,5 +26,8 @@ export default class StopProvider {
     const { leaveClosings } = await import('#services/stream_messages')
     await finishWork()
     await leaveClosings()
+    // PM2 starts a process with a channel to itself, which would keep it alive
+    // until "endAfter" ends it. What is still to be closed keeps it alive by itself.
+    process.channel?.unref()
   }
 }
