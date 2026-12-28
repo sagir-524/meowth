@@ -163,7 +163,8 @@ test.group('Leaving, removing and passing on', (group) => {
     const { household: office } = await createOtherHousehold('Office')
     visit.page.householdId = office.id
     await visit('/accounts', form)
-    assert.isUndefined((await inertiaPage(visit, SETUP)).flash?.error)
+    const { flash: after } = await inertiaPage(visit, SETUP)
+    assert.isUndefined(after?.error)
   })
 
   /** What an open "/household" page gets when it asks for its props again */
