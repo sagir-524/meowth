@@ -49,6 +49,7 @@ defineProps<{
       balance: number
       balanceAfter: number
     }[]
+    /** Only those that they can see. The others go too, which the page says without a number */
     entries: number
     files: number
   } | null

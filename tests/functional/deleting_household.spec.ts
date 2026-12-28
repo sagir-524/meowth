@@ -149,7 +149,7 @@ test.group('Deleting a household, by its page', (group) => {
           ...{ balance: 88_860, balanceAfter: 90_000 },
         },
       ],
-      ...{ entries: 10, files: 0 },
+      ...{ entries: 8, files: 0 },
     })
   })
 

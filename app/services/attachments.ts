@@ -203,9 +203,9 @@ async function checkStorage(household: HouseholdRef, client: TransactionClientCo
   }
 }
 
-/** How many files the entries of a household have */
-export async function countFiles({ householdId }: HouseholdRef): Promise<number> {
-  const files = await filesOf({ householdId }, db).count('* as total')
+/** How many files there are on the entries of a household that the member can see */
+export async function countVisibleFiles(member: Member): Promise<number> {
+  const files = await onlyVisibleEntries(filesOf(member, db), member).count('* as total')
   return files[0].total
 }
 

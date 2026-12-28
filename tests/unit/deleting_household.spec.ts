@@ -28,7 +28,7 @@ import { listNotifications } from '#services/notifications'
 import { startPushes } from '#services/push_delivery'
 import { runReminders } from '#services/reminders'
 import { today } from '#services/dates'
-import { family, spend } from '#tests/helpers/former_member'
+import { family, move, spend } from '#tests/helpers/former_member'
 import { fillHousehold, MARK } from '#tests/helpers/full_household'
 import { balancesOf, everyRow, leftFamily, totalsOf } from '#tests/helpers/household_to_delete'
 import { createOtherHousehold, createPerson, enter, leave } from '#tests/helpers/households'
@@ -261,9 +261,26 @@ test.group('Deleting a household', (group) => {
           ...{ balance: 90_000 - 200 - 40 + 30 - 1_000 + 70, balanceAfter: 90_000 },
         },
       ],
-      // Six entries, two loans with an entry each, and two repayments
-      ...{ entries: 10, files: 0 },
+      // Five entries, a loan with an entry, and two repayments. Not the income and
+      // the loan of Ben
+      ...{ entries: 8, files: 0 },
     })
+  })
+
+  test('says nothing of entries and files that the owner cannot see', async ({ assert }) => {
+    const { asAnn, asBen, asCat, ben, benBank, benCash, paidByBen } = await family()
+    const hidden = await createEntry(move(benBank, benCash, 500), asBen)
+    for (const [index, { id }] of [paidByBen, hidden, hidden].entries()) {
+      await Attachment.create({
+        ...{ transactionId: id, originalName: 'a.pdf', mimeType: 'application/pdf', size: 1 },
+        ...{ storagePath: `not-there-${index}`, uploadedBy: ben.id },
+      })
+    }
+    await leave(asBen)
+    await leave(asCat)
+
+    const { entries, files } = (await beforeDeleting(asAnn))!
+    assert.deepEqual({ entries, files }, { entries: 8, files: 1 })
   })
 
   test('shows an archived account, which gets a balance by it', async ({ assert }) => {

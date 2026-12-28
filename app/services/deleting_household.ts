@@ -1,8 +1,9 @@
 import type Household from '#models/household'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
+import { onlyVisibleEntries } from '#services/account_access'
 import { withoutWaiting } from '#services/after_answer'
-import { countFiles, removeFiles, storagePathsOf } from '#services/attachments'
+import { countVisibleFiles, removeFiles, storagePathsOf } from '#services/attachments'
 import { keepBalancesOfFormer, ownBalancesWithout } from '#services/balances'
 import { findMemberIds, membersOf } from '#services/household_members'
 import { HouseholdError, lockHousehold, type HouseholdRef, type Member } from '#services/households'
@@ -110,7 +111,10 @@ export type BeforeDeleting = {
     balance: number
     balanceAfter: number
   }[]
-  /** How many go */
+  /**
+   * How many go of those that they can see. There can be more, of former members, and
+   * nothing may say how many. So the screen says that everything else goes too.
+   */
   entries: number
   files: number
 }
@@ -126,10 +130,7 @@ export async function beforeDeleting(member: Member): Promise<BeforeDeleting | n
   if (!own || members.length > 1) return null
 
   const accounts = await ownBalancesWithout(member)
-  const [{ total }] = await db
-    .from('transactions')
-    .where('household_id', householdId)
-    .count('* as total')
+  const [{ total }] = await onlyVisibleEntries(db.from('transactions'), member).count('* as total')
 
   return {
     accounts: accounts.map(({ account, balance, without }) => ({
@@ -141,7 +142,7 @@ export async function beforeDeleting(member: Member): Promise<BeforeDeleting | n
       balanceAfter: without,
     })),
     entries: total,
-    files: await countFiles(member),
+    files: await countVisibleFiles(member),
   }
 }
 
