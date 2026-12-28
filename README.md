@@ -194,9 +194,9 @@ docker run -d --name meowth-worker --restart unless-stopped --no-healthcheck \
   --env-file ~/meowth.env meowth node ace.js worker
 ```
 
-Stop them with `docker stop`. Ctrl-C does not stop a web server started without
-`-d`. If Redis is down, Docker may have to kill the worker to stop it; no alert
-is lost by that.
+Stop them with `docker stop -t 25`: they may take up to 18 seconds to answer open
+requests and send mails that are on their way, and Docker's 10 would cut that off.
+Ctrl-C does not stop a web server started without `-d`.
 
 ### Upgrade
 
@@ -204,7 +204,7 @@ Back up the database first (see Backups). Then:
 
 ```sh
 docker build -t meowth .
-docker stop meowth-web meowth-worker
+docker stop -t 25 meowth-web meowth-worker
 docker run --rm --env-file ~/meowth.env meowth node ace.js migration:run --force
 docker rm meowth-web
 docker rm -v meowth-worker

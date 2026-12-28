@@ -11,7 +11,8 @@ import logger from '@adonisjs/core/services/logger'
 /** The longest that it waits, in milliseconds */
 const SPREAD = 2000
 
-const working = new Set<Promise<void>>()
+/** Each with the words for its failure, which say what it is */
+const working = new Map<Promise<void>, string>()
 
 /**
  * Starts the work once the answer is out, and a random moment later: it slows
@@ -46,10 +47,15 @@ function track(running: Promise<unknown>, failure: string) {
       logger.error({ error: { name, code } }, failure)
     })
     .finally(() => working.delete(work))
-  working.add(work)
+  working.set(work, failure)
 }
 
-/** For tests, which must not end before this work is done */
+/** For a process that stops, and tests, which must not end before this work is done */
 export async function laterWorkSettled(): Promise<void> {
-  await Promise.all(working)
+  await Promise.all(working.keys())
+}
+
+/** What is not done yet, by the words for its failure */
+export function unfinishedWork(): string[] {
+  return [...working.values()]
 }

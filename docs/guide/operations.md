@@ -19,6 +19,19 @@ PostgreSQL and Redis are shared with other apps, so each installation limits its
 - **`REDIS_DB`** (0): the database of `config/redis.ts`, which sessions, rate limits and the job queue use, and of `config/transmit.ts`. Published messages ignore it, so each app also needs its own `REDIS_KEY_PREFIX`. A number the server does not have is only logged, and database 0 is used.
 - **`TRUST_PROXY`** (`loopback`): `http.trustProxy`, see [accounts-and-email.md](accounts-and-email.md).
 
+## Stopping
+
+On SIGTERM, on SIGINT from PM2, and for the worker on both, a process finishes what it has (`app/services/stopping.ts`, `providers/stop_provider.ts`):
+
+1. Live streams are closed, and the server takes no new connections. The worker takes no new jobs.
+2. Requests are answered, and running jobs and sweeps end.
+3. `afterAnswer` work, then mails and pushes, are waited for. This comes after the requests, which can start some, and before any connection closes. `stop_provider.ts` has to stay the last provider in `adonisrc.ts`, as they shut down in reverse order.
+4. The mail, Redis and database connections close.
+
+- Steps 1 to 3 have 15 seconds **together** (`STOP.work`). Then requests are cut off, and the log says which kinds of mails and later work were given up, without addresses. Step 4 has 3 more seconds (`STOP.closing`), after which the process ends whatever is still open.
+- So it is gone after 18 seconds at most. **Give it 25 before it is killed**: `kill_timeout: 25000` in PM2 for the web server and the worker (its default is 1.6 seconds), `docker stop -t 25`.
+- `tests/functional/processes.spec.ts` starts the real app in processes of its own, with `tests/helpers/app_process.ts`.
+
 ## Logs
 
 - Logs are structured (pino): JSON lines on stdout in production, the same fields printed for people elsewhere. Pass details as an object, not inside the message: `logger.error({ err, limitCheckId }, 'Could not check limits')`.
