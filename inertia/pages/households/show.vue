@@ -38,6 +38,20 @@ defineProps<{
     /** Whether an unpaid scheduled cost is set to an account of theirs */
     hasScheduledCosts: boolean
   } | null
+  /** What goes if they delete it. Null for everyone but an owner who is alone in it */
+  deleting: {
+    /** Accounts of theirs whose balance changes. In paisa, and negative is a debt on a card */
+    accounts: {
+      id: number
+      name: string
+      type: string
+      archived: boolean
+      balance: number
+      balanceAfter: number
+    }[]
+    entries: number
+    files: number
+  } | null
   /** Null for everyone but the owner, who is also the only one that can invite */
   invitations: Data.Invitation[] | null
   received: Data.ReceivedInvitation[]

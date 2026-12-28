@@ -172,12 +172,7 @@ async function storedBytes(
   client: TransactionClientContract | typeof db,
   household?: HouseholdRef
 ) {
-  const query = client.from('attachments')
-  if (household) {
-    query
-      .join('transactions', 'transactions.id', 'attachments.transaction_id')
-      .where('transactions.household_id', household.householdId)
-  }
+  const query = household ? filesOf(household, client) : client.from('attachments')
   const [{ bytes }] = await query.sum('attachments.size as bytes')
   return Number(bytes ?? 0)
 }
@@ -206,6 +201,31 @@ async function checkStorage(household: HouseholdRef, client: TransactionClientCo
     logger.warn('Refused files, as ATTACHMENTS_TOTAL_LIMIT is reached')
     throw new AttachmentError(attachmentMessages.appFull)
   }
+}
+
+/** How many files the entries of a household have */
+export async function countFiles({ householdId }: HouseholdRef): Promise<number> {
+  const files = await filesOf({ householdId }, db).count('* as total')
+  return files[0].total
+}
+
+/**
+ * What to give to "removeFiles" once the household is deleted and that is committed.
+ * Call it with its entries locked, so that none gets another file.
+ */
+export async function storagePathsOf(
+  household: HouseholdRef,
+  client: TransactionClientContract
+): Promise<string[]> {
+  const files = await filesOf(household, client).select('attachments.storage_path as path')
+  return files.map(({ path }) => path)
+}
+
+function filesOf({ householdId }: HouseholdRef, client: TransactionClientContract | typeof db) {
+  return client
+    .from('attachments')
+    .join('transactions', 'transactions.id', 'attachments.transaction_id')
+    .where('transactions.household_id', householdId)
 }
 
 /**

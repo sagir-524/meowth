@@ -107,6 +107,7 @@ const CHANGES: Record<string, ((home: PrivateHome) => Change[]) | string> = {
 
   // Whoever tries owns the household, unless they have left it
   'POST /household/leave': () => [['', {}]],
+  'POST /household/delete': () => [['', { name: 'Home' }]],
   'POST /household/members/:id/remove': ({ owner }) => [[`${owner.id}`, {}]],
   'POST /household/members/:id/pass-on': ({ owner }) => [[`${owner.id}`, {}]],
 

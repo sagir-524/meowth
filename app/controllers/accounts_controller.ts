@@ -76,11 +76,14 @@ export default class AccountsController {
   async update(ctx: HttpContext) {
     const { params, request, response, session } = ctx
     const member = memberOf(ctx)
-    const { id, type } = await findAccountOrFail(member, params.id)
+    const { id, type, openingBalance } = await findAccountOrFail(member, params.id)
     const access = await accessTo(member, [id])
     // The service decides again once the account is locked
     const seesBalance = access.get(id)?.view ?? false
-    const input = await validateAccount(request, type, { seesBalance })
+    const input = await validateAccount(request, type, {
+      seesBalance,
+      opening: openingBalance,
+    })
 
     const account = await asFieldError(() => updateAccount(id, input, member))
 

@@ -1,4 +1,5 @@
 import vine, { SimpleMessagesProvider } from '@vinejs/vine'
+import { MAX_AMOUNT } from '#services/ledger'
 import { taka } from '#validators/money'
 import type { HttpRequest } from '@adonisjs/core/http'
 import type { AccountInput, AccountType } from '#services/accounts'
@@ -32,16 +33,28 @@ export const accountTypeValidator = vine.create({
   type: vine.enum(['bank', 'wallet', 'cash', 'card'] as const),
 })
 
-const moneyAccount = vine.create({
+/**
+ * The opening balance that an account has can be over the limit, as those of deleted
+ * households were added to it. It must not keep anyone from changing the name.
+ */
+type OpeningMeta = { largestOpening: number }
+const largest = ({ largestOpening }: Record<string, any>) => largestOpening
+
+/** What the form showed, in paisa. See "AccountInput". */
+const openingWas = () => vine.number().withoutDecimals().optional()
+
+const moneyAccount = vine.withMetaData<OpeningMeta>().create({
   name: name(),
-  openingBalance: taka({ allowNegative: true }),
+  openingBalance: taka({ allowNegative: true, largest }),
+  openingWas: openingWas(),
 })
 
-const card = vine.create({
+const card = vine.withMetaData<OpeningMeta>().create({
   name: name(),
   /** Which way the starting amount goes. Owed if left out. */
   openingSide: vine.enum(['owed', 'overpaid'] as const).optional(),
-  amountOwed: taka(),
+  amountOwed: taka({ largest }),
+  openingWas: openingWas(),
   creditLimit: taka(),
   statementDay: day(),
   dueDay: day(),
@@ -85,19 +98,21 @@ for (const validator of [
 
 /**
  * Reads an account form, whose fields depend on the type. Without "seesBalance",
- * the figures that give the balance away are not even looked at.
+ * the figures that give the balance away are not even looked at. "opening" is what an
+ * account that is changed has now.
  */
 export async function validateAccount(
   request: HttpRequest,
   type: AccountType,
-  { seesBalance }: { seesBalance: boolean }
+  { seesBalance, opening = 0 }: { seesBalance: boolean; opening?: number }
 ): Promise<AccountInput> {
   if (!seesBalance) {
     return request.validateUsing(type === 'card' ? cardWithoutBalance : moneyAccountWithoutBalance)
   }
-  if (type !== 'card') return request.validateUsing(moneyAccount)
+  const meta = { largestOpening: Math.max(MAX_AMOUNT, Math.abs(opening)) }
+  if (type !== 'card') return request.validateUsing(moneyAccount, { meta })
 
-  const { openingSide, amountOwed, ...input } = await request.validateUsing(card)
+  const { openingSide, amountOwed, ...input } = await request.validateUsing(card, { meta })
 
   return { ...input, amountOwed: openingSide === 'overpaid' ? -amountOwed : amountOwed }
 }

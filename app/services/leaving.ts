@@ -4,7 +4,7 @@ import type Household from '#models/household'
 import HouseholdMember from '#models/household_member'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
-import { findMemberById } from '#services/household_members'
+import { findMemberById, findMemberIds } from '#services/household_members'
 import { HouseholdError, lockHousehold, safeId, type Member } from '#services/households'
 import { countLoansLostWith } from '#services/loans'
 import {
@@ -37,6 +37,8 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 const OWNER_STAYS =
   'You own this household, so you cannot leave it. Pass it on to another member first'
+const ONLY_MEMBER =
+  'You are the only member of this household, so you cannot leave it. You can delete it instead'
 const NOT_OWNER = 'Only the owner of this household can remove others'
 const NOT_ONESELF = 'You cannot remove yourself. Pass the household on first, and then leave it'
 const NO_MEMBER = 'This person is not in this household'
@@ -51,7 +53,10 @@ export async function leaveHousehold(
   try {
     return await db.transaction(async (client) => {
       const household = await lockHousehold(member, client)
-      if (household.ownerId === member.id) throw new HouseholdError('household', OWNER_STAYS)
+      if (household.ownerId === member.id) {
+        const members = await findMemberIds(member, client)
+        throw new HouseholdError('household', members.length > 1 ? OWNER_STAYS : ONLY_MEMBER)
+      }
 
       return { household, repeated: !(await endMembership(member, client)) }
     })

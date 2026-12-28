@@ -3,14 +3,19 @@ import type { FieldContext } from '@vinejs/vine/types'
 import { MAX_AMOUNT } from '#services/ledger'
 import { InvalidAmountError, parseTaka } from '#services/money'
 
-type TakaOptions = { allowNegative?: boolean }
+type TakaOptions = {
+  allowNegative?: boolean
+  /** The largest amount, if not "MAX_AMOUNT". Gets the "meta" of the validation. */
+  largest?: (meta: Record<string, any>) => number
+}
 
 const takaRule = vine.createRule((value: unknown, options: TakaOptions, field: FieldContext) => {
   // "vine.string()" has already reported anything else
   if (typeof value !== 'string') return
 
   try {
-    if (Math.abs(parseTaka(value, options)) > MAX_AMOUNT) {
+    const largest = options.largest?.(field.meta) ?? MAX_AMOUNT
+    if (Math.abs(parseTaka(value, options)) > largest) {
       field.report('The amount is too large', 'taka', field)
     }
   } catch (error) {

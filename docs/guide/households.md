@@ -31,6 +31,7 @@ Someone who left is a former member: their row in `household_members` stays, wit
 
 **`app/services/leaving.ts` ends memberships**: `leaveHousehold(member)` for anyone but the owner, and `removeMember(userId, member)` for the owner. Both throw `HouseholdError`. Whatever else ends one calls `endMembership(member, client)`, in a transaction, after deciding whether it may.
 
+- An owner who is alone is told that they can delete it instead.
 - Leaving again, or after being removed a moment ago, is no error (`repeated`). Removing someone who has just left gives the same words as an id that does not exist.
 - `beforeLeaving(member)` says how many open loans of theirs nobody will see once they have left (`onlyLoansLostWith` in `account_access.ts`), and whether an unpaid cost is set to an account of theirs. `/household` sends it as `leaving`, **to that person only**. The owner who removes somebody must never get it, nor any word that depends on it.
 
@@ -54,6 +55,18 @@ In tests, `leave(person)` (`tests/helpers/households.ts`) ends a membership with
 - It locks the household (`lockHousehold`) and asks under that lock who owns it. Leaving and removing take the same lock, so the new owner cannot be gone.
 - **Every invitation without an answer gets the new owner as `invited_by`**, those that are too old as well. The links stay valid. The answer then goes to the new owner, and only they see, send again and cancel. A notification that the owner before had already stays theirs, and so does the name in one that the invited person had.
 - Inviting, sending again, cancelling and answering lock the household `for share` first (`keepOwner`), so that no invitation is left with the owner before.
+
+## Deleting a household
+
+`deleteHousehold(typedName, member)` (`app/services/deleting_household.ts`) deletes the household for its owner, once they are its only current member. It throws `HouseholdError`: on `name` for a wrong name, on `household` for anything else. A second press gives null and is no error. The route is `POST /household/delete`.
+
+- `eraseHousehold(household, client)` does it without asking who may, for whatever else deletes one. Its caller holds `lockHousehold`, has seen under that lock that the owner is alone, runs the transaction in `retryDeadlocks`, and gives the returned paths to `removeFilesLater` **after the commit**.
+- **Balances of former members stay as they are**: `keepBalancesOfFormer` (`balances.ts`) adds what the entries did to their opening balances, with the same sum that every balance is made of. The owner's change, and `beforeDeleting(member)` tells them which, from what to what. `/household` sends that as `deleting`, null for everyone but an owner who is alone. It has nothing about accounts of former members.
+- **What goes**: `scheduled_items` (with payments), `transactions` (with files' rows and limit checks) and `loans` are deleted in this order, because the database refuses to lose what they refer to. Everything else goes with the row of the household, by foreign keys that cascade. **A new table with household data needs such a key**, or to be deleted in `eraseHousehold`. `tests/unit/deleting_household.spec.ts` fails for a table that it does not know.
+- It locks the household, then in the order of a write: entries, scheduled costs, loans, accounts, categories, the owner (`for no key update`), and their membership last. Whatever else locks rows of a household and also adds rows that refer to it has to lock the household first, `for share`, as the reminders do.
+- Some single statements lock many rows in no order (marking all notifications as read, sweeps of the worker). `retryDeadlocks` starts again if it meets one.
+- A request that was running meanwhile finds nothing, or is refused by a foreign key. `handler.ts` turns the latter into words when the household is gone. The worker does nothing for a job whose rows are gone.
+- Tests: `leftFamily()` (`tests/helpers/household_to_delete.ts`) is a household with every kind of money, whose two former members use the same accounts elsewhere.
 
 ## Invitations
 

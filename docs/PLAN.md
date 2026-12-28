@@ -176,13 +176,13 @@ Someone who left is a **former member**. Their row in `household_members` stays,
 
 **Who may do what**
 
-| Action                 | Who                                                                           |
-| ---------------------- | ----------------------------------------------------------------------------- |
-| Leave                  | Any member but the owner, who has to pass on the household first              |
-| Remove a member        | The owner                                                                     |
-| Pass on the household  | The owner, to a current member. Open invitations then belong to the new owner |
-| Delete the household   | The owner, once no other current member is left, by typing its name           |
-| Delete one's own login | Anyone, with their password, unless they own a household with other members   |
+| Action                 | Who                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------ |
+| Leave                  | Any member but the owner, who has to pass on the household first, or delete it if they are alone |
+| Remove a member        | The owner                                                                                        |
+| Pass on the household  | The owner, to a current member. Open invitations then belong to the new owner                    |
+| Delete the household   | The owner, once no other current member is left, by typing its name                              |
+| Delete one's own login | Anyone, with their password, unless they own a household with other members                      |
 
 So every household always has an owner who is a current member.
 
@@ -199,6 +199,11 @@ So every household always has an owner who is a current member.
 - Nobody may be recorded in a household as the one who entered, paid, received or benefits once they have left it, also when the entry was being saved as they left. PostgreSQL refuses it. Old entries keep whom they have.
 
 **When a household is deleted**, everything in it goes, files too. The owner's own balances change by that, and the page says so first. The balances of former members do not: for each of their accounts, the sum of the deleted entries is added to its opening balance.
+
+- The name is right if it reads the same: capitals and extra spaces do not matter.
+- An open invitation is gone, as if it never was. Another household of the owner opens, or none, and they can create one more.
+- Former members get no message. They can notice it on their own accounts: those entries are no longer in the list as "Other household", and the opening balance is another one. Their income and spending of a month, which their savings are counted from, lose those entries too.
+- As the opening balance has no date, a card bill that is open then can include what was bought in that household after its statement date. The next bill is right again.
 
 **When someone deletes their login**
 

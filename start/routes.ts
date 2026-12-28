@@ -95,6 +95,7 @@ router
     router.get('reports', [controllers.Reports, 'index'])
 
     router.get('household', [controllers.Households, 'show'])
+    router.post('household/delete', [controllers.Households, 'destroy'])
     router.post('household/leave', [controllers.HouseholdMembers, 'leave'])
     router
       .post('household/members/:id/remove', [controllers.HouseholdMembers, 'remove'])

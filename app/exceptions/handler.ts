@@ -1,3 +1,4 @@
+import Household from '#models/household'
 import app from '@adonisjs/core/services/app'
 import { errors } from '@adonisjs/shield'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
@@ -51,6 +52,10 @@ export default class HttpExceptionHandler extends ExceptionHandler {
         'Someone has just left this household, so nothing was saved. Reload the page and try again.'
       return this.refuse(ctx, 'household', message)
     }
+    if (await this.isHouseholdGone(error, ctx)) {
+      const message = 'This household has just been deleted, so nothing was saved.'
+      return this.refuse(ctx, 'household', message)
+    }
     if (error instanceof StoreUnavailableException) return this.fileUnavailable(error, ctx)
 
     return super.handle(error, ctx)
@@ -65,6 +70,15 @@ export default class HttpExceptionHandler extends ExceptionHandler {
 
     ctx.session.flashValidationErrors(error, false)
     ctx.response.redirect('back', true)
+  }
+
+  /**
+   * Whether PostgreSQL refused a row because its household was deleted while the
+   * request was running. For any other missing row, that is a mistake of the app.
+   */
+  private async isHouseholdGone(error: unknown, { member }: HttpContext) {
+    if ((error as { code?: string } | null)?.code !== '23503' || !member) return false
+    return (await Household.find(member.householdId)) === null
   }
 
   /** In development too, where any other error shows its details */

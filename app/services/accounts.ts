@@ -59,12 +59,20 @@ export type AccountInput = {
    * overpaid then.
    */
   amountOwed?: number
+  /**
+   * For a change: the opening balance as it was stored when the form was opened,
+   * negative on a card with debt. It can have changed by itself since, when a
+   * household that its owner has left was deleted ("balances.ts").
+   */
+  openingWas?: number
   creditLimit?: number
   statementDay?: number
   dueDay?: number
 }
 
 const MAX_ID = 2_147_483_647
+const OPENING_CHANGED =
+  'The opening balance has changed since you opened this, so nothing was saved. Reload the page and try again'
 const NAME_TAKEN = 'accounts_active_name_unique'
 
 /**
@@ -227,7 +235,7 @@ export async function createAccount(
  * the balance away: the opening balance and a card's credit limit. Those are left
  * as they are, whatever is sent, and the outcome is the same for every value, so
  * that nobody can find the balance by guessing. For everyone, a figure that is
- * missing stays as it is.
+ * missing stays as it is, and so does an opening balance that they did not change.
  */
 export async function updateAccount(
   id: number,
@@ -242,7 +250,16 @@ export async function updateAccount(
         throw new AccountError('account', 'Restore this account before changing it')
       }
 
-      return account.merge(toChanges(account.type, input, access.view)).save()
+      const changes = toChanges(account.type, input, access.view)
+      // Nothing is said about it to someone who may not see it, as it is not in there
+      if (changes.openingBalance !== undefined && input.openingWas !== undefined) {
+        if (changes.openingBalance === input.openingWas) delete changes.openingBalance
+        else if (account.openingBalance !== input.openingWas) {
+          throw new AccountError('account', OPENING_CHANGED)
+        }
+      }
+
+      return account.merge(changes).save()
     })
   )
 }

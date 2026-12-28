@@ -26,7 +26,8 @@ export type HouseholdRef = Pick<Member, 'householdId'>
 /** For what belongs to the person, whichever household is open */
 export type PersonRef = Pick<Member, 'id'>
 
-export type HouseholdField = 'household'
+/** "name" is the one typed to delete it. "household" means the household itself. */
+export type HouseholdField = 'household' | 'name'
 
 /** Thrown for input that breaks a business rule. The message can be shown to people. */
 export class HouseholdError extends Error {
@@ -121,7 +122,7 @@ export async function switchHousehold(householdId: number, user: UserRef): Promi
 }
 
 /**
- * Locks a household for whatever ends a membership or changes its owner, before any
+ * Locks a household for whatever ends a membership, changes its owner or deletes it, before any
  * other lock. "for no key update", as every write refers to the household, and none of
  * them has to wait for this. Those who need its owner to stay the same lock it "for
  * share" (invitations.ts), which does wait.

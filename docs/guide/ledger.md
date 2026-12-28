@@ -6,7 +6,7 @@
 
 **Dates** without a time are `YYYY-MM-DD` strings in models and queries, not `DateTime`, and months are `YYYY-MM`. Get "today" and "this month" (Asia/Dhaka) and month ranges from `app/services/dates.ts`, never from `DateTime.now()`.
 
-**An entry stays in the household it was made in.** Its row has `household_id`, and `from_owner_id` and `to_owner_id`, the owners of its accounts. With those, PostgreSQL refuses a category of another household, and an account owner or creator who is not a member, or is no longer one. `checkAccounts` returns the owners: save them whenever you save the accounts. A balance counts the entries of **all** households, while lists, totals and reports count one.
+**An entry stays in the household it was made in.** Its row has `household_id`, and `from_owner_id` and `to_owner_id`, the owners of its accounts. With those, PostgreSQL refuses a category of another household, and an account owner or creator who is not a member, or is no longer one. `checkAccounts` returns the owners: save them whenever you save the accounts. A balance counts the entries of **all** households, while lists, totals and reports count one. Deleting a household adds what its entries did to accounts of former members to `opening_balance` (`keepBalancesOfFormer`), so that can be over `MAX_AMOUNT`, and changes without its owner doing anything.
 
 **Ledger**: a `transactions` row has a positive `amount` that leaves `from_account_id` and arrives in `to_account_id`, so a balance is `opening_balance + sum(to) - sum(from)`. Database checks enforce the shapes:
 

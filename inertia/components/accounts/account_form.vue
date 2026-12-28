@@ -66,6 +66,14 @@ const item = 'min-h-11 md:min-h-8'
       {{ allErrors(errors).account }}
     </p>
 
+    <!-- So that the server can tell what was changed here from what changed since -->
+    <input
+      v-if="account && seesBalance"
+      type="hidden"
+      name="openingWas"
+      :value="account.openingBalance"
+    />
+
     <FormField
       v-if="!account"
       id="type"

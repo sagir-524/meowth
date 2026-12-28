@@ -96,6 +96,13 @@ async function unfinishedSeries(day: string): Promise<Series[]> {
  */
 async function runSeries(series: Series, day: string, now: Date): Promise<Notification[]> {
   return db.transaction(async (client) => {
+    if (series !== null) {
+      // Before its costs, like whoever deletes it (deleting_household.ts). It may be gone
+      const { rows } = await client.rawQuery('select id from households where id = ? for share', [
+        series,
+      ])
+      if (rows.length === 0) return []
+    }
     const added = await client
       .table('reminder_days')
       .insert({ household_id: series, day, created_at: now })

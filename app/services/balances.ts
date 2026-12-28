@@ -1,7 +1,7 @@
 import Account from '#models/account'
 import { memberIds } from '#services/household_members'
-import type { HouseholdRef, PersonRef } from '#services/households'
-import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import type { HouseholdRef, Member, PersonRef } from '#services/households'
+import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * An account has one real balance. Its owner can use it in several households,
@@ -88,17 +88,70 @@ export function cardStatus(balance: number, creditLimit: number): CardStatus {
   }
 }
 
+export type BalanceWithout = {
+  account: Account
+  balance: number
+  /** What it would be without the entries of the household */
+  without: number
+}
+
+/**
+ * The accounts of a person, archived ones too, whose balance would be another one
+ * without the entries of a household. For whoever is about to delete it.
+ */
+export async function ownBalancesWithout({ id, householdId }: Member): Promise<BalanceWithout[]> {
+  const query = withBalance()
+  const accounts = await query
+    .select(query.client.raw(`${moved(IN_HOUSEHOLD)} as moved`, inHousehold(householdId)))
+    .where('user_id', id)
+    .orderByRaw('lower(name), id')
+
+  return accounts
+    .map((account) => {
+      const { balance } = toBalance(account)
+      const change: number = account.$extras.moved
+      return { account, balance, without: balance - change }
+    })
+    .filter(({ balance, without }) => balance !== without)
+}
+
+/**
+ * Adds what the entries of a household did to each account of its former members to
+ * the opening balance of that account. Call it in the transaction that deletes those
+ * entries, with them and the accounts locked: the balances are then the same as before.
+ */
+export async function keepBalancesOfFormer(
+  { householdId }: HouseholdRef,
+  client: TransactionClientContract
+): Promise<void> {
+  await client.rawQuery(
+    `update accounts set opening_balance = opening_balance + ${moved(IN_HOUSEHOLD)}, updated_at = now()
+      where user_id in (
+        select user_id from household_members where household_id = ? and left_at is not null
+      ) and id in (
+        select from_account_id from transactions where household_id = ?
+        union select to_account_id from transactions where household_id = ?
+      )`,
+    [...inHousehold(householdId), householdId, householdId, householdId]
+  )
+}
+
+/**
+ * What entries did to an account: all of them, or those that a condition keeps. The
+ * only place with this sum, so that what is moved is what was counted.
+ */
+const moved = (condition = '') =>
+  `(coalesce((select sum(amount) from transactions where to_account_id = accounts.id ${condition}), 0)
+    - coalesce((select sum(amount) from transactions where from_account_id = accounts.id ${condition}), 0))`
+
+const IN_HOUSEHOLD = 'and transactions.household_id = ?'
+/** For both of its sides */
+const inHousehold = (householdId: number) => [householdId, householdId]
+
 function withBalance(client?: QueryClientContract) {
   const query = Account.query({ client })
 
-  return query.select('*').select(
-    query.client.raw(
-      `opening_balance
-        + coalesce((select sum(amount) from transactions where to_account_id = accounts.id), 0)
-        - coalesce((select sum(amount) from transactions where from_account_id = accounts.id), 0)
-        as balance`
-    )
-  )
+  return query.select('*').select(query.client.raw(`opening_balance + ${moved()} as balance`))
 }
 
 function toBalance(account: Account): AccountBalance {
