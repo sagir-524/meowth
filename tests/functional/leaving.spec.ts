@@ -136,7 +136,10 @@ test.group('Leaving, removing and passing on', (group) => {
     const form = { type: 'bank', name: 'City', openingBalance: '0' }
     assert.equal(locationOf(await visit('/accounts', form)), '/accounts')
     const { flash, props } = await inertiaPage(visit, '/accounts')
-    assert.match(flash!.error, /^Another household was opened since this page was loaded/)
+    assert.match(
+      flash!.error,
+      /^Another household was opened since this page was loaded, or you are no longer in/
+    )
     assert.property(props.errors, 'household')
     assert.equal(props.householdId, office.id)
 
@@ -144,6 +147,89 @@ test.group('Leaving, removing and passing on', (group) => {
     visit.page.householdId = household.id
     await post(visit, LEAVE)
     assert.isTrue(await isCurrent(ben, office))
+  })
+
+  test('an open tab of someone without another household says it too', async ({ assert }) => {
+    const { ann, ben } = home
+    const visit = await login(ben)
+    await inertiaPage(visit, PAGE)
+    const owner = await login(ann)
+    await inertiaPage(owner, PAGE)
+    await press(owner, remove(ben))
+
+    const form = { type: 'bank', name: 'City', openingBalance: '0' }
+    assert.equal(locationOf(await visit('/accounts', form)), SETUP)
+    const { flash } = await inertiaPage(visit, SETUP)
+    assert.match(flash!.error, /^You are not in a household any more, so nothing was saved/)
+  })
+
+  /** What an open "/household" page gets when it asks for its props again */
+  async function reload(visit: Browser) {
+    const { version } = await inertiaPage(visit, PAGE)
+    return async () => {
+      const response = await visit(PAGE, undefined, 'GET', PAGE, {
+        'x-inertia': 'true',
+        'x-inertia-version': version,
+        'x-inertia-partial-component': 'households/show',
+        'x-inertia-partial-data': 'householdId,members,ownerId,leaving,deleting,invitations',
+      })
+      const { props } = (await response.json()) as { props: Record<string, unknown> }
+      return props
+    }
+  }
+
+  test('an open page learns of another owner and of other members', async ({ assert }) => {
+    const { ann, ben, cat, household } = home
+    const [owner, his] = [await login(ann), await login(ben)]
+    const theirs = await reload(his)
+    const before = await theirs()
+    assert.deepInclude(before, { ownerId: ann.id, deleting: null, invitations: null })
+
+    await inertiaPage(owner, PAGE)
+    await press(owner, passOn(ben))
+    await post(owner, LEAVE)
+    const after = await theirs()
+    assert.deepInclude(after, { ownerId: ben.id, leaving: null, deleting: null })
+    assert.lengthOf(after.members as object[], 2)
+
+    await inertiaPage(his, PAGE)
+    await press(his, remove(cat))
+    const alone = await theirs()
+    assert.isNotNull(alone.deleting)
+    assert.equal(alone.householdId, household.id)
+  })
+
+  test('an open page of someone who was removed goes to their other household', async ({
+    assert,
+  }) => {
+    const { ann, ben, household } = home
+    const { household: office } = await createOtherHousehold('Office')
+    await enter(ben, office)
+    await ben.merge({ currentHouseholdId: household.id }).save()
+    const visit = await login(ben)
+    const again = await reload(visit)
+    const owner = await login(ann)
+    await inertiaPage(owner, PAGE)
+    await press(owner, remove(ben))
+
+    // With the household of what it now shows, never that under the name of the old one
+    const props = await again()
+    assert.equal(props.householdId, office.id)
+    assert.notInclude(JSON.stringify(props), ann.email)
+  })
+
+  test('someone who is alone is not told to pass it on to remove themselves', async ({
+    assert,
+  }) => {
+    const { ann, ben, cat } = home
+    const owner = await login(ann)
+    await inertiaPage(owner, PAGE)
+
+    const before = await press(owner, remove(ann))
+    assert.match(before.flash!.error, /Pass the household on first/)
+    for (const person of [ben, cat]) await press(owner, remove(person))
+    const after = await press(owner, remove(ann))
+    assert.match(after.flash!.error, /only member of this household, so you can delete it instead$/)
   })
 
   test('the owner is told to pass it on first', async ({ assert }) => {

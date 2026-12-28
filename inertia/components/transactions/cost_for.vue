@@ -7,6 +7,7 @@
 import { computed } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
+import { formerLabel } from '~/lib/entries'
 import FormField from '~/components/form_field.vue'
 import Segmented from '~/components/segmented.vue'
 import {
@@ -22,6 +23,8 @@ const props = defineProps<{
   people: NonNullable<Data.SharedProps['entryForm']>['people']
   /** The one the saved cost is for, to keep the choice for it in a household of one */
   saved?: number | null
+  /** Whom the saved cost is for, if they have left: they can stay, but not be chosen anew */
+  former?: { id: number; name: string } | null
   error?: string
 }>()
 const model = defineModel<string | null>({ required: true })
@@ -40,9 +43,14 @@ const choice = computed({
     model.value = value === 'household' ? null : String(props.people[0]?.id ?? '')
   },
 })
-/** Someone who is no longer in the household cannot stay chosen */
+const choosable = computed(() =>
+  props.former
+    ? [...props.people, { id: props.former.id, name: formerLabel(props.former.name, true) }]
+    : props.people
+)
+/** Anyone else who is no longer in the household cannot stay chosen */
 const chosen = computed(() =>
-  props.people.some((person) => String(person.id) === model.value) ? model.value! : ''
+  choosable.value.some((person) => String(person.id) === model.value) ? model.value! : ''
 )
 const shown = computed(() => props.people.length > 1 || !!props.saved || model.value !== null)
 </script>
@@ -73,7 +81,7 @@ const shown = computed(() => props.people.length > 1 || !!props.saved || model.v
         </SelectTrigger>
         <SelectContent class="max-w-[calc(100vw-2rem)]">
           <SelectItem
-            v-for="person in people"
+            v-for="person in choosable"
             :key="person.id"
             :value="String(person.id)"
             class="min-h-11 wrap-anywhere md:min-h-8"

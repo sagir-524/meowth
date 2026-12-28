@@ -37,13 +37,14 @@ Nothing here is built yet. "Checked" means read in the code or tested, "Docs" me
 
 Most important first.
 
-| Limit                                    | What is there now                                                                                                                                                                    | To plan                                       |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
-| **Leaving and deleting have no screens** | Leaving, removing a member, passing a household on and deleting it work as services and routes, without buttons. Deleting a login has a plain page, `/account`, without a link to it | The rest of phase 5 in LAUNCH_PLAN.md         |
-| **Reset mails can be used up**           | Someone can ask for 10 a day for another person's address, which blocks that person's own requests for up to a day                                                                   | Accept, or limit differently for each network |
-| Small leaks between members              | "Manage" without "See balance" tells whether an account is at zero, as only an empty one can be archived. Deleting a category tells that it has entries, even hidden ones            | Accept, or change the messages                |
-| Left out on purpose                      | No captcha on registration. An account's name cannot be hidden from one household. An entry cannot be moved to another household                                                     | Only if they turn out to be needed            |
-| Smaller                                  | Logout leaves Inertia's history in the browser. Tests can fail when they run across midnight in Dhaka. No test covers the invitation sweep in `commands/worker.ts`                   |                                               |
+| Limit                                    | What is there now                                                                                                                                                         | To plan                                       |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| **Deleting a login has a plain page**    | `/account` works, without a link to it                                                                                                                                    | The rest of phase 5 in LAUNCH_PLAN.md         |
+| Saved alerts name a former member as any | The words of a limit alert are kept as they were, without "former member"                                                                                                 | Accept, or mark them when they are shown      |
+| **Reset mails can be used up**           | Someone can ask for 10 a day for another person's address, which blocks that person's own requests for up to a day                                                        | Accept, or limit differently for each network |
+| Small leaks between members              | "Manage" without "See balance" tells whether an account is at zero, as only an empty one can be archived. Deleting a category tells that it has entries, even hidden ones | Accept, or change the messages                |
+| Left out on purpose                      | No captcha on registration. An account's name cannot be hidden from one household. An entry cannot be moved to another household                                          | Only if they turn out to be needed            |
+| Smaller                                  | Logout leaves Inertia's history in the browser. Tests can fail when they run across midnight in Dhaka. No test covers the invitation sweep in `commands/worker.ts`        |                                               |
 
 ## Plan input: OneSignal
 

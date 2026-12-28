@@ -50,6 +50,11 @@ export default class HouseholdMiddleware {
 
     if (!member) {
       ctx.session.reflash()
+      // Their last household is gone while a tab of it was open. Without words, what
+      // they pressed there would seem to have done nothing
+      if (!isRead && pageHousehold(ctx)) {
+        ctx.session.flash('error', 'You are not in a household any more, so nothing was saved.')
+      }
       return ctx.response.redirect().toRoute('households.create')
     }
     if (!isRead) refuseStale(pageHousehold(ctx), member)
@@ -68,7 +73,9 @@ function refuseStale(from: number | undefined, { householdId }: Member) {
 
   throw new StaleHouseholdException(
     from
-      ? 'Another household was opened since this page was loaded, so nothing was saved. Reload the page to continue.'
+      ? // Also for someone who has left that household. The words must not tell the two
+        // apart, as a household one has left is answered like one that does not exist
+        'Another household was opened since this page was loaded, or you are no longer in the one it shows, so nothing was saved. Reload the page to continue.'
       : 'This page is out of date, so nothing was saved. Reload the page and try again.'
   )
 }

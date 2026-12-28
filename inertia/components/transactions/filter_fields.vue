@@ -2,7 +2,7 @@
 /** The list's filters other than the month. Empty text means no filter. */
 import { computed } from 'vue'
 import type { Data } from '@generated/data'
-import { archivedLabel, categoryLabel, categoryTree } from '~/lib/entries'
+import { archivedLabel, categoryLabel, categoryTree, formerLabel } from '~/lib/entries'
 import { personName, useAccountNames } from '~/lib/accounts'
 import FormField from '~/components/form_field.vue'
 import { Input } from '~/components/ui/input'
@@ -28,6 +28,10 @@ const props = defineProps<{
   accounts: Data.AccountOption[]
   categories: Data.CategoryOption[]
   people: Data.User[]
+  formerChosen: {
+    person: { id: number; name: string } | null
+    for: { id: number; name: string } | null
+  }
 }>()
 const model = defineModel<Filters>({ required: true })
 /** A choice was made, or a search was entered */
@@ -39,6 +43,12 @@ const { ownerOf } = useAccountNames()
 const ALL = 'all'
 
 type Option = { value: string; label: string; owner?: string }
+
+/** The members, and whoever has left that the list is filtered by */
+const peopleOptions = (former: { id: number; name: string } | null): Option[] => [
+  ...props.people.map((item) => ({ value: String(item.id), label: personName(item) })),
+  ...(former ? [{ value: String(former.id), label: formerLabel(former.name, true) }] : []),
+]
 
 const selects = computed<
   {
@@ -81,7 +91,7 @@ const selects = computed<
     key: 'person',
     label: 'Entered by',
     all: 'Anyone',
-    options: props.people.map((item) => ({ value: String(item.id), label: personName(item) })),
+    options: peopleOptions(props.formerChosen.person),
   },
   {
     key: 'for',
@@ -90,7 +100,7 @@ const selects = computed<
     options: [
       { value: 'household', label: 'Household' },
       { value: 'personal', label: 'Personal' },
-      ...props.people.map((item) => ({ value: String(item.id), label: personName(item) })),
+      ...peopleOptions(props.formerChosen.for),
     ],
   },
 ])

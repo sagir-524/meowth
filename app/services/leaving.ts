@@ -41,6 +41,8 @@ const ONLY_MEMBER =
   'You are the only member of this household, so you cannot leave it. You can delete it instead'
 const NOT_OWNER = 'Only the owner of this household can remove others'
 const NOT_ONESELF = 'You cannot remove yourself. Pass the household on first, and then leave it'
+const NOT_ONESELF_ALONE =
+  'You cannot remove yourself. You are the only member of this household, so you can delete it instead'
 const NO_MEMBER = 'This person is not in this household'
 
 /**
@@ -76,7 +78,10 @@ export async function removeMember(
   return db.transaction(async (client) => {
     const household = await lockHousehold(member, client)
     if (household.ownerId !== member.id) throw new HouseholdError('household', NOT_OWNER)
-    if (userId === member.id) throw new HouseholdError('household', NOT_ONESELF)
+    if (userId === member.id) {
+      const members = await findMemberIds(member, client)
+      throw new HouseholdError('household', members.length > 1 ? NOT_ONESELF : NOT_ONESELF_ALONE)
+    }
 
     // Looked up first, or this would lock the accounts of any stranger
     const person = await findMemberById(member, safeId(userId), client)

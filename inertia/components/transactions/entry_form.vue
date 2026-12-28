@@ -287,6 +287,7 @@ function remove() {
           id-prefix="entry"
           :people="options.people"
           :saved="entry?.personalFor?.id"
+          :former="entry?.personalFor?.former ? entry.personalFor : null"
           :error="errors.personalForId"
         />
       </template>

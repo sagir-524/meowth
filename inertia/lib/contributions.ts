@@ -1,5 +1,6 @@
 /** Who paid what in a month, as the reports service gives it. Figures are only shown, never added up here. */
 import { usePage } from '@inertiajs/vue3'
+import { formerLabel } from '~/lib/entries'
 
 export type Contribution = {
   /** "former" is someone who has left the household */
@@ -20,6 +21,6 @@ export type Contributions = {
 export function useMemberName() {
   const page = usePage()
 
-  return (person: { id: number; name: string }) =>
-    person.id === page.props.user?.id ? 'You' : person.name
+  return (person: { id: number; name: string; former: boolean }) =>
+    person.id === page.props.user?.id ? 'You' : formerLabel(person.name, person.former)
 }

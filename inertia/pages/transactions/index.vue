@@ -41,6 +41,11 @@ const props = defineProps<{
   accounts: Data.AccountOption[]
   categories: Data.CategoryOption[]
   people: Data.User[]
+  /** Whom the list is filtered by who has left, as "people" has only members */
+  formerChosen: {
+    person: { id: number; name: string } | null
+    for: { id: number; name: string } | null
+  }
 }>()
 
 const applied = computed<Filters>(() => ({
@@ -136,6 +141,7 @@ const pageLink = 'h-11 md:h-9'
         :accounts="accounts"
         :categories="categories"
         :people="people"
+        :former-chosen="formerChosen"
         @change="apply(draft)"
       />
     </div>
@@ -234,6 +240,7 @@ const pageLink = 'h-11 md:h-9'
           :accounts="accounts"
           :categories="categories"
           :people="people"
+          :former-chosen="formerChosen"
         />
         <div class="grid grid-cols-2 gap-2">
           <Button variant="outline" class="h-11" @click="draft = { ...none }">Reset</Button>

@@ -1,4 +1,5 @@
 import Account from '#models/account'
+import User from '#models/user'
 import Category from '#models/category'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
@@ -269,6 +270,36 @@ export async function findEntryOrFail(member: Member, id: number) {
   const safeId = Number.isInteger(id) && id > 0 && id <= MAX_ID ? id : 0
 
   return onlyVisibleEntries(Transaction.query(), member).where('id', safeId).firstOrFail()
+}
+
+/**
+ * Whom the list is filtered by although they have left, so that the filter can name
+ * them: they are not among the choices. Only for someone that an entry of the list
+ * can name anyway, so that an id in the address tells nothing more.
+ */
+export async function formerChosen(member: Member, { personId, forWhom }: EntryFilters) {
+  const find = async (column: 'created_by' | 'personal_for_id', id: number | null) => {
+    if (!id) return null
+    const person = await User.query()
+      .where('id', id)
+      .whereIn(
+        'id',
+        db
+          .from('household_members')
+          .select('user_id')
+          .where('household_id', member.householdId)
+          .whereNotNull('left_at')
+      )
+      .whereIn('id', onlyVisibleEntries(db.from('transactions'), member).select(column))
+      .first()
+
+    return person && { id: person.id, name: person.displayName }
+  }
+
+  return {
+    person: await find('created_by', personId),
+    for: await find('personal_for_id', typeof forWhom === 'number' ? forWhom : null),
+  }
 }
 
 /** Everything the list can be filtered by, archived accounts and categories too */

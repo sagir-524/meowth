@@ -9,7 +9,7 @@ import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { useAccountNames, usePersonalLabel } from '~/lib/accounts'
-import { archivedLabel, categoryLabel } from '~/lib/entries'
+import { archivedLabel, categoryLabel, formerLabel } from '~/lib/entries'
 import { loanEntryTitle } from '~/lib/loans'
 import { taka } from '~/lib/money'
 
@@ -56,9 +56,9 @@ const title = computed(() => {
 })
 
 const details = computed(() => {
-  const { type, fromAccount, toAccount, createdBy } = props.entry
+  const { type, fromAccount, toAccount, createdBy, createdByFormer } = props.entry
   const account = type === 'transfer' ? 'Transfer' : name(fromAccount ?? toAccount)
-  return `${account} · ${createdBy}`
+  return `${account} · ${formerLabel(createdBy, createdByFormer)}`
 })
 </script>
 

@@ -135,6 +135,9 @@ test.group('Leaving and removing', (group) => {
 
     const { person } = await removeMember(cat.id, asAnn)
     assert.equal(person.id, cat.id)
+
+    await removeMember(asBen.id, asAnn)
+    assert.match(await refusal(() => removeMember(ann.id, asAnn)), /you can delete it instead$/)
     assert.isFalse(await isCurrent(asCat))
   })
 
