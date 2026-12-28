@@ -331,7 +331,10 @@ async function erasePrivate(
   staying: number[],
   client: TransactionClientContract
 ): Promise<string[]> {
-  const idsOf = async (query: Promise<{ id: number }[]>) => (await query).map((row) => row.id)
+  const idsOf = async (query: PromiseLike<{ id: number }[]>) => {
+    const rows = await query
+    return rows.map((row) => row.id)
+  }
   // Both before anything is deleted, as each of the two is known by the other
   const entries = await idsOf(
     onlyEntriesGoingWith(client.from('transactions'), { id }, staying).select('transactions.id')
