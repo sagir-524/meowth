@@ -24,9 +24,10 @@ export async function saveAlert(
   const alert = await Notification.create(columns, { client })
   // Columns that were left out are undefined until it is read back
   await alert.refresh()
+  // Locked, so that nobody who is deleting their login right now is among them
   await client.rawQuery(
     `insert into notification_recipients (notification_id, user_id)
-     select ?, id from users where id = any(?)`,
+     select ?, id from users where id = any(?) and deleted_at is null order by id for share`,
     [alert.id, recipients]
   )
   await queuePushes(alert, expiresAt, client)

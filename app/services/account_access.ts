@@ -259,6 +259,71 @@ export function onlyLoansLostWith<Query extends Conditions>(query: Query, member
   return query
 }
 
+/** ":person" is who goes. A current member other than them recorded the row */
+const RECORDED_BY_OTHERS = (table: 'transactions' | 'loans') => `exists (
+  select 1 from household_members as staying
+  where staying.household_id = ${table}.household_id and staying.user_id = ${table}.created_by
+    and staying.left_at is null and staying.user_id <> :person
+)`
+
+/** No account of anybody else, a former member included, is on either side */
+const ONLY_ON_THEIRS = (table: string) =>
+  `(coalesce(${table}.from_owner_id, :person) = :person
+    and coalesce(${table}.to_owner_id, :person) = :person)`
+
+/**
+ * A loan goes or stays with all its entries, or what is still owed would change for
+ * whoever keeps it. One from before the app has no entry that says whose it is, so it
+ * only goes with whoever added it.
+ */
+const LOAN_GOES = `(
+  not ${RECORDED_BY_OTHERS('loans')}
+  and (loans.created_by = :person or not loans.predates_app)
+  and not exists (
+    select 1 from transactions as used
+    where used.loan_id = loans.id and not ${ONLY_ON_THEIRS('used')}
+  )
+)`
+
+/**
+ * Keeps the entries that are only the business of a person who deletes their login, in
+ * households where others stay: no other current member can see them, and they touch no
+ * account but this person's. The rules are those above, as if they had left already: an
+ * expense is seen by everyone, the rest by whoever recorded it, and nobody can view an
+ * account of somebody who has left. So it is the same before and after they leave.
+ */
+export function onlyEntriesGoingWith<Query extends Conditions>(
+  query: Query,
+  { id: person }: Pick<Member, 'id'>,
+  householdIds: number[]
+): Query {
+  const builder = query as DatabaseQueryBuilderContract
+  builder.whereIn('transactions.household_id', householdIds).whereRaw(
+    `${ONLY_ON_THEIRS('transactions')} and case transactions.type
+        when 'expense' then false
+        when 'loan' then exists (
+          select 1 from loans where loans.id = transactions.loan_id and ${LOAN_GOES}
+        )
+        else not ${RECORDED_BY_OTHERS('transactions')}
+      end`,
+    { person }
+  )
+
+  return query
+}
+
+/** The same for loans, also those without any entry */
+export function onlyLoansGoingWith<Query extends Conditions>(
+  query: Query,
+  { id: person }: Pick<Member, 'id'>,
+  householdIds: number[]
+): Query {
+  const builder = query as DatabaseQueryBuilderContract
+  builder.whereIn('loans.household_id', householdIds).whereRaw(LOAN_GOES, { person })
+
+  return query
+}
+
 /** A query of either kind, or the one a relation is loaded or searched with */
 type Conditions = DatabaseQueryBuilderContract | ModelQueryBuilderContract<any>
 

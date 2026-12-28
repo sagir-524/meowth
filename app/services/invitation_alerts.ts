@@ -7,7 +7,6 @@ import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import { deliverAlerts, saveAlert } from '#services/alert_delivery'
-import { lockPerson } from '#services/email_tokens'
 import { statusOf } from '#services/invitation_status'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
@@ -49,8 +48,13 @@ export async function notifyInvited(id: number): Promise<void> {
         .first())
     if (!account) return null
 
-    // The person before the invitation, as answering locks them
-    await lockPerson(account.id, client)
+    // The person before the invitation, as answering locks them. They may have deleted
+    // their login while this waited
+    const person = await User.query({ client })
+      .where({ id: account.id, email: found.email })
+      .forUpdate()
+      .first()
+    if (!person) return null
     const invitation = await Invitation.query({ client }).where('id', id).forUpdate().firstOrFail()
     if (statusOf(invitation) !== 'open') return null
     const told = await Notification.query({ client })

@@ -8,24 +8,6 @@ export type { Route, Path } from './schema.d.ts'
 const placeholder: any = {}
 
 const routes = {
-  'event_stream': {
-    methods: ["GET","HEAD"],
-    pattern: '/__transmit/events',
-    tokens: [[0,"__transmit"],[0,"events"]],
-    types: placeholder as Registry['event_stream']['types'],
-  },
-  'subscribe': {
-    methods: ["POST"],
-    pattern: '/__transmit/subscribe',
-    tokens: [[0,"__transmit"],[0,"subscribe"]],
-    types: placeholder as Registry['subscribe']['types'],
-  },
-  'unsubscribe': {
-    methods: ["POST"],
-    pattern: '/__transmit/unsubscribe',
-    tokens: [[0,"__transmit"],[0,"unsubscribe"]],
-    types: placeholder as Registry['unsubscribe']['types'],
-  },
   'home': {
     methods: ["GET","HEAD"],
     pattern: '/',
@@ -116,6 +98,12 @@ const routes = {
     tokens: [[0,"privacy"]],
     types: placeholder as Registry['legal.privacy']['types'],
   },
+  'own_login.deleted': {
+    methods: ["GET","HEAD"],
+    pattern: '/account/deleted',
+    tokens: [[0,"account"],[0,"deleted"]],
+    types: placeholder as Registry['own_login.deleted']['types'],
+  },
   'invitation_answers.link': {
     methods: ["GET","HEAD"],
     pattern: '/invitation/link',
@@ -151,6 +139,18 @@ const routes = {
     pattern: '/logout',
     tokens: [[0,"logout"]],
     types: placeholder as Registry['session.destroy']['types'],
+  },
+  'own_login.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/account',
+    tokens: [[0,"account"]],
+    types: placeholder as Registry['own_login.show']['types'],
+  },
+  'own_login.destroy': {
+    methods: ["POST"],
+    pattern: '/account/delete',
+    tokens: [[0,"account"],[0,"delete"]],
+    types: placeholder as Registry['own_login.destroy']['types'],
   },
   'households.create': {
     methods: ["GET","HEAD"],
@@ -247,6 +247,30 @@ const routes = {
     pattern: '/household',
     tokens: [[0,"household"]],
     types: placeholder as Registry['households.show']['types'],
+  },
+  'households.destroy': {
+    methods: ["POST"],
+    pattern: '/household/delete',
+    tokens: [[0,"household"],[0,"delete"]],
+    types: placeholder as Registry['households.destroy']['types'],
+  },
+  'household_members.leave': {
+    methods: ["POST"],
+    pattern: '/household/leave',
+    tokens: [[0,"household"],[0,"leave"]],
+    types: placeholder as Registry['household_members.leave']['types'],
+  },
+  'household_members.remove': {
+    methods: ["POST"],
+    pattern: '/household/members/:id/remove',
+    tokens: [[0,"household"],[0,"members"],[1,"id"],[0,"remove"]],
+    types: placeholder as Registry['household_members.remove']['types'],
+  },
+  'household_members.pass_on': {
+    methods: ["POST"],
+    pattern: '/household/members/:id/pass-on',
+    tokens: [[0,"household"],[0,"members"],[1,"id"],[0,"pass-on"]],
+    types: placeholder as Registry['household_members.pass_on']['types'],
   },
   'invitations.store': {
     methods: ["POST"],
@@ -505,6 +529,24 @@ const routes = {
     pattern: '/categories/:id/restore',
     tokens: [[0,"categories"],[1,"id"],[0,"restore"]],
     types: placeholder as Registry['categories.restore']['types'],
+  },
+  'event_stream': {
+    methods: ["GET","HEAD"],
+    pattern: '/__transmit/events',
+    tokens: [[0,"__transmit"],[0,"events"]],
+    types: placeholder as Registry['event_stream']['types'],
+  },
+  'subscribe': {
+    methods: ["POST"],
+    pattern: '/__transmit/subscribe',
+    tokens: [[0,"__transmit"],[0,"subscribe"]],
+    types: placeholder as Registry['subscribe']['types'],
+  },
+  'unsubscribe': {
+    methods: ["POST"],
+    pattern: '/__transmit/unsubscribe',
+    tokens: [[0,"__transmit"],[0,"unsubscribe"]],
+    types: placeholder as Registry['unsubscribe']['types'],
   },
 } as const satisfies Record<string, AdonisEndpoint>
 

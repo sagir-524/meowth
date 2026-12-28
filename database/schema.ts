@@ -331,6 +331,23 @@ export class NotificationSchema extends BaseModel {
   declare transactionId: number | null
 }
 
+export class OnesignalRemovalSchema extends BaseModel {
+  static $columns = ['address', 'attempts', 'createdAt', 'externalId', 'id', 'nextAttemptAt'] as const
+  $columns = OnesignalRemovalSchema.$columns
+  @column()
+  declare address: string
+  @column()
+  declare attempts: number
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare externalId: string
+  @column({ isPrimary: true })
+  declare id: number
+  @column.dateTime()
+  declare nextAttemptAt: DateTime
+}
+
 export class PushDeliverySchema extends BaseModel {
   static $columns = ['attempts', 'expiresAt', 'id', 'nextAttemptAt', 'notificationId', 'pushSubscriptionId'] as const
   $columns = PushDeliverySchema.$columns
@@ -510,14 +527,16 @@ export class TransactionSchema extends BaseModel {
 }
 
 export class UserSchema extends BaseModel {
-  static $columns = ['createdAt', 'currentHouseholdId', 'email', 'emailVerifiedAt', 'fullName', 'id', 'password', 'updatedAt'] as const
+  static $columns = ['createdAt', 'currentHouseholdId', 'deletedAt', 'email', 'emailVerifiedAt', 'fullName', 'id', 'password', 'updatedAt'] as const
   $columns = UserSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column()
   declare currentHouseholdId: number | null
+  @column.dateTime()
+  declare deletedAt: DateTime | null
   @column()
-  declare email: string
+  declare email: string | null
   @column.dateTime()
   declare emailVerifiedAt: DateTime | null
   @column()

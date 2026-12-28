@@ -37,6 +37,7 @@ export default class Worker extends QueueWork {
     const { runReminders } = await import('#services/reminders')
     const { sweepInvitations } = await import('#services/invitation_alerts')
     const { sweepPushes } = await import('#services/push_delivery')
+    const { sweepRemovals } = await import('#services/onesignal_removals')
     const { pushKeys } = await import('#services/push_keys')
     const logger = await this.app.container.make('logger')
 
@@ -62,6 +63,11 @@ export default class Worker extends QueueWork {
         await sweepPushes()
       } catch (error) {
         logger.error({ err: error }, 'Could not look for unsent pushes')
+      }
+      try {
+        await sweepRemovals(signal)
+      } catch (error) {
+        logger.error({ err: error }, 'Could not look for addresses that OneSignal has to forget')
       }
       await setTimeout(SWEEP_INTERVAL, undefined, { signal }).catch(() => {})
     }

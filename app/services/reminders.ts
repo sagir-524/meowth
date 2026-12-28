@@ -148,6 +148,12 @@ async function remindOfCards(day: string, wanted: Periods, client: TransactionCl
   for (const { account, dueOn, unpaid } of bills) {
     if (unpaid === 0 || !isWanted(dueOn, wanted)) continue
     const { id, name } = account
+    // It is archived without its name once its owner has deleted their login
+    const { rows } = await client.rawQuery(
+      'select id from accounts where id = ? and archived_at is null for share',
+      [id]
+    )
+    if (rows.length === 0) continue
     const columns = { kind: 'card_due', accountId: id, name, amount: unpaid } as const
     const recipients = await viewersOf(account, client)
     reminders.push(await save({ ...columns, dueOn, madeOn: day }, recipients, client))

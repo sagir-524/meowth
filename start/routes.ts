@@ -44,12 +44,15 @@ router.post('reset-password', [controllers.PasswordReset, 'update'])
 router.get('terms', [controllers.Legal, 'terms'])
 router.get('privacy', [controllers.Legal, 'privacy'])
 
+// Says that a login was deleted, to whoever has just done that
+router.get('account/deleted', [controllers.OwnLogin, 'deleted'])
+
 // The link of an invitation, and the page it leads to, for anyone who has it
 router.get('invitation/link', [controllers.InvitationAnswers, 'link'])
 router.get('invitation', [controllers.InvitationAnswers, 'show'])
 
 // Someone who has not confirmed their address can use these, those above, the
-// answers to an invitation and logout, and no other route of the app (verified_email_middleware.ts)
+// answers to an invitation, logout and deleting their login, and no other route of the app (verified_email_middleware.ts)
 router
   .group(() => {
     router.get('verify-email', [controllers.EmailVerification, 'show'])
@@ -62,6 +65,8 @@ router
 router
   .group(() => {
     router.post('logout', [controllers.Session, 'destroy'])
+    router.get('account', [controllers.OwnLogin, 'show'])
+    router.post('account/delete', [controllers.OwnLogin, 'destroy'])
 
     router.get('households/create', [controllers.Households, 'create'])
     router.post('households', [controllers.Households, 'store'])

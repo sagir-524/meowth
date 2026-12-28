@@ -33,15 +33,15 @@ const reminder: ReminderAlert = {
   madeOn: '2026-12-28',
 }
 
-const invitation: InvitationAlert = {
-  kind: 'invited',
+const invitation = {
+  kind: 'invited' as const,
   id: 3,
   householdName: null,
   invitationId: 1,
   household: 'Home',
   person: 'Olive Owner',
   personEmail: 'olive@example.com',
-}
+} satisfies InvitationAlert
 
 test.group('Alert text of an invitation', () => {
   test('says who invites, with the address, or who answered', ({ assert }) => {

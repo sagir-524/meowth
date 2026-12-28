@@ -17,6 +17,7 @@ export const controllers = {
   Legal: () => import('#controllers/legal_controller'),
   Loans: () => import('#controllers/loans_controller'),
   Notifications: () => import('#controllers/notifications_controller'),
+  OwnLogin: () => import('#controllers/own_login_controller'),
   PasswordReset: () => import('#controllers/password_reset_controller'),
   Push: () => import('#controllers/push_controller'),
   Registration: () => import('#controllers/registration_controller'),
