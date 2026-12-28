@@ -130,6 +130,43 @@ export async function changeableEntries(
 }
 
 /**
+ * Keeps the loans that nobody can ever see again. One from before the app is only for
+ * whoever added it, whose login is gone. Any other is still seen by the owner of an
+ * account that it used, if that is a current member.
+ */
+export function onlyLostLoans<Query extends Conditions>(query: Query): Query {
+  const builder = query as DatabaseQueryBuilderContract
+  builder
+    .where('loans.predates_app', true)
+    .whereIn('loans.created_by', db.from('users').select('id').whereNotNull('deleted_at'))
+
+  return query
+}
+
+/**
+ * Which of these entries are repayments of such a loan that the member can delete
+ * ("deleteLostRepayment"), as there is no loan to change them from. "changeable" is
+ * from "changeableEntries".
+ */
+export async function lostRepayments(
+  member: Member,
+  entries: Pick<Transaction, 'id' | 'loanId' | 'loanPart'>[],
+  changeable: Set<number>
+): Promise<Set<number>> {
+  const repayments = entries.filter(
+    ({ id, loanPart }) => loanPart === 'repayment' && changeable.has(id)
+  )
+  if (repayments.length === 0) return new Set()
+
+  const lost: { id: number }[] = await onlyLostLoans(db.from('loans'))
+    .where('household_id', member.householdId)
+    .whereIn('id', [...new Set(repayments.map(({ loanId }) => loanId!))])
+    .select('id')
+  const loans = new Set(lost.map(({ id }) => id))
+  return new Set(repayments.filter(({ loanId }) => loans.has(loanId!)).map(({ id }) => id))
+}
+
+/**
  * The ids of the accounts whose balance the member may see, archived ones too,
  * for "whereIn" in the query of a list
  */

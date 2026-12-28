@@ -6,6 +6,7 @@ import {
   canSeeLoan,
   hasFormerAccount,
   onlyLoansLostWith,
+  onlyLostLoans,
   onlyVisibleLoans,
 } from '#services/account_access'
 import { addDays, dateText, isDate, today } from '#services/dates'
@@ -13,6 +14,7 @@ import {
   checkAccounts,
   checkAmountAndDate,
   checkCanChange,
+  checkIsThere as checkEntryIsThere,
   isId,
   LedgerError,
   lockAccounts,
@@ -45,6 +47,7 @@ import type { QueryClientContract, TransactionClientContract } from '@adonisjs/l
  * the money goes, and deleting a loan needs it on the accounts of all its entries.
  * A loan with an entry on an account of someone who has left the household can no
  * longer be changed or deleted, and neither can that entry. It can still be repaid.
+ * "deleteLostRepayment" is for a loan that nobody will ever see again.
  *
  * Who sees it: whoever added it and, unless it predates the app, those who can view
  * an account that one of its entries is on. They see all of it. For anyone else it
@@ -365,6 +368,39 @@ export async function deleteRepayment(
 
     return entry
   })
+}
+
+/**
+ * Deletes a repayment that the member sees, for whoever may change entries on its
+ * account, although they never saw its loan: nobody can see that again, so there is no
+ * other place to correct a balance that it changed ("onlyLostLoans"). For any other loan
+ * it refuses like "deleteEntry". The loan goes with its last repayment.
+ *
+ * Throws a "LedgerError", as this is about an entry of the list. The result is that of
+ * "deleteRepayment".
+ */
+export async function deleteLostRepayment(entryId: number, member: Member): Promise<Transaction> {
+  return db
+    .transaction(async (client) => {
+      const entry = await lockRepayment(entryId, member, client)
+      const loan = await lockLoan(entry.loanId!, member, client)
+      const accounts = await lockAccounts(member, [entry.fromAccountId, entry.toAccountId], client)
+      const lost = await onlyLostLoans(Loan.query({ client })).where('id', loan.id).first()
+      await checkEntryIsThere(member, entry, client, { withoutLoan: lost !== null })
+      await checkCanChange(member, entry, accounts, client)
+
+      await entry.load('attachments')
+      await entry.delete()
+      const next = await Transaction.query({ client }).where('loanId', loan.id).first()
+      if (!next) await loan.delete()
+
+      return entry
+    })
+    .catch((error) => {
+      if (!(error instanceof LoanError)) throw error
+      // Deleted while this waited
+      throw new LedgerError('entry', 'This entry no longer exists')
+    })
 }
 
 /**
