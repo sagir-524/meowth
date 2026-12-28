@@ -45,7 +45,7 @@ export async function benEverywhere() {
   const eaten = await createEntry(spend(benBank, pastFood, 11), asPast)
   const before = await createEntry(move(benBank, benCash, 21), asPast)
   const toCatBefore = await createEntry(move(benCash, catWallet, 2), asPast)
-  await giveFile(before.id, ben, 'before-leaving')
+  await giveFile(before.id, ben, `before-leaving-${before.id}`)
   const { loan: oldFriend } = await createLoan(lending(benCash, 'Jamal'), asPast)
   await leave(asPast)
   await ben.merge({ currentHouseholdId: home.household.id }).save()
