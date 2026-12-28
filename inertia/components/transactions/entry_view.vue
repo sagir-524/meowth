@@ -66,6 +66,13 @@ function remove() {
     onStart: () => (deleting.value = true),
     // A refusal comes back as a toast
     onSuccess: () => emit('done'),
+    // Deleted by somebody else meanwhile, so the list is out of date
+    onHttpException: (response) => {
+      if (response.status !== 404) return
+      emit('done')
+      router.reload()
+      return false
+    },
     onFinish: () => {
       deleting.value = false
       confirmOpen.value = false

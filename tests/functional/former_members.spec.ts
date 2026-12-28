@@ -126,16 +126,16 @@ test.group('Former members', (group) => {
     const remove = async (by: Browser, { id }: { id: number }) => {
       await by(`/transactions/${id}`, {}, 'DELETE', '/transactions')
       const { flash } = await inertiaPage(by, '/transactions')
-      return flash
+      return String(flash?.error ?? flash?.success)
     }
     const OF_A_LOAN = 'This entry belongs to a loan. Change it from the loan instead'
 
     // While Ben is there, and after he has only left, he can still do that himself
     assert.include(await shown(visit, wrong), { canChange: true, canOnlyDelete: false, loan: null })
-    assert.equal((await remove(visit, wrong))?.error, OF_A_LOAN)
+    assert.equal(await remove(visit, wrong), OF_A_LOAN)
     await leave(ben)
     assert.include(await shown(visit, wrong), { canChange: true, canOnlyDelete: false })
-    assert.equal((await remove(visit, wrong))?.error, OF_A_LOAN)
+    assert.equal(await remove(visit, wrong), OF_A_LOAN)
 
     await deleteLogin(ben, 'password', '203.0.113.78')
 
@@ -146,13 +146,13 @@ test.group('Former members', (group) => {
     }
     // Cat sees it too, but may not change anything on the account
     assert.include(await shown(catVisit, wrong), { canChange: false, canOnlyDelete: false })
-    assert.match((await remove(catVisit, wrong))!.error!, /cannot add expenses to "Ann bank"/)
+    assert.match(await remove(catVisit, wrong), /cannot add expenses to "Ann bank"/)
     // Loans that somebody can open are not concerned
     assert.include(await shown(visit, home.repaidToAnn), { canOnlyDelete: false })
-    assert.equal((await remove(visit, home.repaidToAnn))?.error, OF_A_LOAN)
+    assert.equal(await remove(visit, home.repaidToAnn), OF_A_LOAN)
 
     const before = await balancesOf([annBank])
-    assert.match((await remove(visit, wrong))!.success!, /^Deleted repayment of ৳0.25$/)
+    assert.match(await remove(visit, wrong), /^Deleted repayment of ৳0.25$/)
     const after = await balancesOf([annBank])
     assert.equal(after['Ann bank'] - before['Ann bank'], -25)
     assert.exists(await Loan.find(oldLoan.id))
