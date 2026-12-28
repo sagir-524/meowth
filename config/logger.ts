@@ -2,6 +2,7 @@ import env from '#start/env'
 import app from '@adonisjs/core/services/app'
 import { HttpContext } from '@adonisjs/core/http'
 import { defineConfig, targets } from '@adonisjs/core/logger'
+import { visibleError } from '#services/query_log'
 
 const loggerConfig = defineConfig({
   /**
@@ -34,6 +35,9 @@ const loggerConfig = defineConfig({
         const requestId = HttpContext.get()?.request.id()
         return requestId && !logger.bindings().request_id ? { request_id: requestId } : {}
       },
+
+      /** PostgreSQL repeats values, such as an address, in what it says of an error */
+      serializers: { err: visibleError },
 
       /**
        * Configure where logs are written.

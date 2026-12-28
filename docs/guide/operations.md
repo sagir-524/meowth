@@ -50,5 +50,6 @@ On SIGTERM, on SIGINT from PM2, and for the worker on both, a process finishes w
 ## Logs
 
 - Logs are structured (pino): JSON lines on stdout in production, the same fields printed for people elsewhere. Pass details as an object, not inside the message: `logger.error({ err, limitCheckId }, 'Could not check limits')`.
+- Log an error as `err`, never under another name: `visibleError` (`app/services/query_log.ts`) then takes out the values that PostgreSQL repeats, such as an address that exists already or a whole refused row.
 - Every line logged while a request is handled has its `request_id`, from `ctx.logger` and from the shared `logger` service alike (`mixin` in `config/logger.ts`, which needs `useAsyncLocalStorage`). The response carries it as `X-Request-Id`. An id that arrives in that header is kept.
 - `start/logging.ts` logs finished requests (`info`), and in development also queries (`debug`), for the web server and the worker. Outside development the URL is logged without its query string, which can hold search text. A new column or table with secrets must be added to `SECRET` in `app/services/query_log.ts`.
