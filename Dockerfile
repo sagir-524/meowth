@@ -1,4 +1,4 @@
-# An alternative to PM2, not used in production (docs/guide/operations.md).
+# The production image (docs/guide/operations.md).
 # One image for the web server (the default command) and the worker
 # ("node ace.js worker"). See README.md.
 

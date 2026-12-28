@@ -47,12 +47,13 @@ node ace user:create
 
 ## Running in production
 
-**PM2** on the server is the supported way. `ecosystem.config.cjs` runs the **web
-server**, which serves the screens, in two processes, and one **worker**, which
-sends alerts, reminders and the notices of invitations. PostgreSQL, Redis and, if
+**Docker** is the supported way. `deploy/compose.yaml` runs the **web server**, which
+serves the screens, and one **worker**, which sends alerts, reminders and the notices
+of invitations, from one image that is built on the server, see
+[docs/guide/operations.md](docs/guide/operations.md). PostgreSQL, Redis and, if
 used, the S3 store are set up outside this repository.
 
-### Release
+### Release with PM2, not used in production
 
 The folders, the first start, going back and migrations that need a stop are in
 [docs/guide/operations.md](docs/guide/operations.md). In short, in a new folder
@@ -247,9 +248,9 @@ Docker network's gateway) to `TRUST_PROXY`, such as
 by commas. Trust only that address, or visitors can fake theirs. The app refuses
 to start with `true`, a number of hops or anything it cannot read.
 
-### Docker, not used in production
+### Docker without the compose file
 
-The Dockerfile builds one image for both, as an alternative to PM2. The settings
+To run the image by hand, somewhere other than the server. The settings
 are the same, in a file such as `~/meowth.env` passed with `--env-file`. Docker
 takes each line as it is: no quotes, and `${HOST}` is not expanded. Inside a
 container `127.0.0.1` is the container itself, so if PostgreSQL and Redis run in

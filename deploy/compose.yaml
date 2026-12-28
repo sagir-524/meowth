@@ -1,0 +1,59 @@
+# Production, on the VPS. PostgreSQL, Redis, SeaweedFS and Caddy belong to the infra
+# repository, which also has the script that deploys. See docs/guide/operations.md.
+#
+# Not "meowth", which is the project of the local compose.yaml: Docker would take
+# the containers of one for those of the other
+name: meowth-production
+
+# The image is built on the server by a deploy, which writes the tag to .env
+x-app: &app
+  image: meowth:${IMAGE_TAG:?}
+  pull_policy: never
+  env_file:
+    # The settings, as they are: "$" and quotes mean nothing
+    - path: app.env
+      format: raw
+  restart: unless-stopped
+  # Longer than a stop may take (app/services/stopping.ts)
+  stop_grace_period: 25s
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '5'
+
+services:
+  web:
+    <<: *app
+    networks:
+      # Where Caddy finds it
+      edge:
+        aliases: [meowth-web]
+      data:
+    mem_limit: 700m
+
+  worker:
+    <<: *app
+    command: ['node', 'ace.js', 'worker']
+    # Never more than one: each would repeat the sweeps of the others
+    networks: [data]
+    # The image's check needs an HTTP server
+    healthcheck:
+      disable: true
+    mem_limit: 500m
+
+  # Only run by a deploy, before the containers are replaced
+  migrate:
+    <<: *app
+    command: ['node', 'ace.js', 'migration:run', '--force']
+    profiles: [tools]
+    restart: 'no'
+    networks: [data]
+    healthcheck:
+      disable: true
+
+networks:
+  edge:
+    external: true
+  data:
+    external: true

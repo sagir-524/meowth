@@ -22,7 +22,7 @@ PostgreSQL, Redis, Mailpit and SeaweedFS run in Docker (`compose.yaml`) on `127.
 
 - `npm run services:up` / `npm run services:down` — start (and wait for health) or stop PostgreSQL, Redis, Mailpit and SeaweedFS; data volumes are kept
 - `npm run dev` — dev server with HMR (`node ace serve --hmr`); hot-hook reloads controllers and middleware without a restart
-- `npm run worker` — background jobs such as limit alerts and reminders; run it beside the dev server. It restarts when a file it uses changes. In production, PM2 runs it and the web server (`ecosystem.config.cjs`, see the operations guide)
+- `npm run worker` — background jobs such as limit alerts and reminders; run it beside the dev server. It restarts when a file it uses changes. In production, Docker runs it and the web server (`deploy/compose.yaml`, see the operations guide)
 - `npm run build` / `npm start` — production build into `build/`, then run `bin/server.js`
 - `npm run lint` / `npm run format`
 - `npm run typecheck` — runs `tsc` for the server **and** `vue-tsc` for `inertia/`; both must pass
@@ -52,7 +52,7 @@ The details are in `docs/guide/`, one file for each area. **Read the guide of an
 | [notifications.md](docs/guide/notifications.md)             | Saved alerts and their words, live messages (Transmit), web push                                                               |
 | [scheduled-and-loans.md](docs/guide/scheduled-and-loans.md) | Scheduled costs, reminders, card bills, Safe to spend, loans                                                                   |
 | [ui.md](docs/guide/ui.md)                                   | Tailwind, shadcn-vue, theme, dashboard, reports and charts                                                                     |
-| [operations.md](docs/guide/operations.md)                   | Docker image, S3, stopping, logs                                                                                               |
+| [operations.md](docs/guide/operations.md)                   | Deploying, Docker, S3, stopping, logs                                                                                          |
 
 When a change makes a guide wrong, correct it in the same change. Put new details in the guide, and only what every task needs in this file.
 

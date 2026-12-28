@@ -1,8 +1,20 @@
 # Running in production
 
-PM2 on the server is the supported way, with `ecosystem.config.cjs`. PostgreSQL, Redis, the S3 store, the reverse proxy and backups are set up outside this repository. The Dockerfile is an alternative that is not used in production.
+Docker is the supported way, with the image of `Dockerfile` and `deploy/compose.yaml`. PostgreSQL, Redis, SeaweedFS, Caddy and the deploy script belong to the infra repository, whose README has the first setup. PM2 is an alternative that is not used.
 
-## PM2
+## Deploying
+
+Push to `main`, then run the infra repository's `deploy.sh meowth` on the server. Nothing checks the code on the way, so run lint, types and tests before pushing.
+
+`deploy.sh` gets the newest commit and builds the image, tagged with the commit id. It runs the migrations while the old version still works, starts the new image beside it, and replaces the containers only once that is healthy. Caddy holds requests for the few seconds without a web server. Live streams end, and the screens connect again.
+
+- On the server, `/srv/apps/meowth` has the code in `src`, `app.env` with the settings, `.env` with the image's tag, and `compose.yaml`, which each deploy copies from `deploy/compose.yaml`.
+- The project is named `meowth-production`. It must differ from that of the local `compose.yaml`, or Docker takes the containers of one for those of the other.
+- **Commands** run in that folder: `docker compose exec web node ace.js user:create`.
+- **Going back**: `deploy.sh meowth <older commit>`. That does not undo migrations. If the old code cannot work with the new tables, first run `docker compose run --rm migrate node ace.js migration:rollback --force` with the new image, which drops what the new columns and tables hold.
+- **A migration that breaks the running version** needs `docker compose stop web worker` before the deploy.
+
+## PM2, not used in production
 
 | Process         | Mode    | Count                 | `max_memory_restart` |
 | --------------- | ------- | --------------------- | -------------------- |
@@ -114,7 +126,7 @@ A save that was cut off or a removal that failed can leave a file that nothing r
 
 ## Docker image
 
-`Dockerfile` builds one image for the web server and the worker; `README.md` has the commands. It is not used in production. `compose.yaml` is for local services only.
+`Dockerfile` builds one image for the web server and the worker; `README.md` has the commands to run it without `deploy/compose.yaml`. The `compose.yaml` at the top is for local services only.
 
 - `.dockerignore` is an allow-list, so add any new top-level file or folder that the build needs. `tests/` and `bin/test.ts` stay out.
 - In production the mail variables are required (`start/env.ts`, see [accounts-and-email.md](accounts-and-email.md)): the app refuses to start without them. The worker runs with `--no-healthcheck`, since the image's health check needs an HTTP server.

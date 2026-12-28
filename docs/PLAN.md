@@ -124,7 +124,7 @@ Members of a household share its records, within the rules under Households and 
 ## Development and Docker
 
 - Locally, Docker Compose runs PostgreSQL, Redis, SeaweedFS (S3) and Mailpit, which catches all mail. The web app and worker run on the host with hot reload.
-- In production, PM2 runs the web app and the worker on the server. A Dockerfile builds an image for both, as an alternative that is not used.
+- In production, Docker runs the web app and the worker from one image, which is built on the server. PM2 is an alternative that is not used.
 - Passwords and keys, including the web push (VAPID) keys, stay in environment variables outside the code.
 - `docs/guide/operations.md` has the steps of a release. The first one is still to come, see `docs/HANDOFF.md`. Web push needs HTTPS outside localhost, and a reverse proxy must not compress the live event stream.
 

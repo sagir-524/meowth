@@ -6,15 +6,15 @@ The app is built, but has never run on a server. This lists only what is still o
 
 ## Before the first release
 
-1. **Choose the address.** The plan is a subdomain at first. Moving to another domain later signs everyone out, and everyone has to turn notifications on again. If a domain of its own is likely, choose it before launch.
-2. **Infrastructure**, a project of its own. What the app needs from it is below.
-3. **Mail through OneSignal**, see below. Without working mail nobody new gets in.
+1. **Be sure of the address.** It is set up as `meowth.fatnerd.dev`. Moving to another domain later signs everyone out, and everyone has to turn notifications on again. If a domain of its own is likely, choose it before launch.
+2. **Infrastructure**, a project of its own. It is written, but has not run on the server yet, and has no backups. What the app needs from it is below.
+3. **Mail.** It starts with Gmail's SMTP server, which takes about 500 mails a day; OneSignal is described below. Without working mail nobody new gets in.
 4. **Fill in the terms and the privacy page.** `node ace legal:gaps` lists what only the operator knows; fill it in `app/services/legal.ts`. Then have both texts (`inertia/pages/legal/`) checked by someone with legal knowledge. They are a draft, not legal advice.
 5. **Make the texts true of what is launched.** The privacy page says that mails go through OneSignal and that it is asked to forget the address of a deleted login (`MAIL_DRIVER=onesignal`; change both for SMTP). Set the web server's logging as the filled-in text says.
 
 ## What the infrastructure has to provide
 
-One VPS (4 cores, 8 GB of memory, 75 GB of disk), shared with other apps later. The services run there in Docker, and the app on the host under PM2.
+One VPS (4 cores, 8 GB of memory, 75 GB of disk), shared with other apps later. The services and the app run there in Docker.
 
 | Part          | Needed                                                                                                                                                                                                                        |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -24,9 +24,9 @@ One VPS (4 cores, 8 GB of memory, 75 GB of disk), shared with other apps later. 
 | SeaweedFS     | A private bucket for each app, with a key that works only there and may list it. The admin page and WebDAV closed, as they have no password by default                                                                        |
 | Reverse proxy | HTTPS, `X-Forwarded-For`, and the rest of what the README asks for under "HTTPS and reverse proxy", above all **no query strings in its log**                                                                                 |
 | Backups       | Database first, then bucket, daily, **copied off the VPS** and encrypted. A copy on the same disk does not survive losing it. An alert when one fails                                                                         |
-| Host          | Node 24, PM2 with `pm2 startup` and `pm2 save`, log rotation, outgoing HTTPS for OneSignal and push, and room in `/tmp` for uploads                                                                                           |
+| Host          | Docker, log rotation, outgoing SMTP for mail and HTTPS for push, and room on the disk for uploads                                                                                                                             |
 
-A proxy on the host itself is simplest. One in Docker needs `HOST` set to an address that it can reach, and its network in `TRUST_PROXY`.
+Caddy runs in Docker with a fixed address, which is in `TRUST_PROXY`.
 
 ## OneSignal
 
