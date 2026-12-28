@@ -16,9 +16,12 @@
 
 ## Attachments
 
-Files of an entry (any `transactions` row, loan repayments included) are handled only by `app/services/attachments.ts`. They are stored under a random name in `ATTACHMENTS_PATH` (default `storage/attachments` under the app root, ignored by git; set an absolute path on a persistent volume in production), with details in `attachments`.
+Files of an entry (any `transactions` row, loan repayments included) are handled only by `app/services/attachments.ts`. They are stored under a random name, a UUID, with details in `attachments`. `DRIVE_DISK` says where:
 
-- To save: `saveWithAttachments((client) => ledgerWrite(..., { client }), { add, removeIds }, member)`. The write must leave the entry's row and accounts locked, which enforces the limit of 10 and the rights. Files are written before the commit and removed if anything fails; removed ones are unlinked after it. It throws `AttachmentError` for the `attachments` field.
+- `fs` (the default): in the folder `ATTACHMENTS_PATH` (default `storage/attachments` under the app root, ignored by git; set an absolute path on a persistent volume in production). Only the app's own user can read it.
+- `s3`: in the bucket `S3_BUCKET`, at its top level. The names are the same, so rows need no change when files are copied from one to the other. **Everything in the bucket belongs to this installation**, so no two may share one.
+
+- To save: `saveWithAttachments((client) => ledgerWrite(..., { client }), { add, removeIds }, member)`. The write must leave the entry's row and accounts locked, which enforces the limit of 10 and the rights. Files are stored before the transaction begins and removed again if anything fails; removed ones go after the commit. It throws `AttachmentError` for the `attachments` field.
 - **Storage limits**: 500 MB for each household (`MAX_HOUSEHOLD_STORAGE`), and `ATTACHMENTS_TOTAL_LIMIT` for the whole app (`mb` or `gb`, 20 GB by default). `saveWithAttachments` checks both after the new rows are written and the removed ones are gone, so replacing a file works at the limit. It takes an advisory lock for the household, adds up `attachments.size`, and then does the same for the app. These locks come last in the lock order, and only adding files takes them. They are advisory locks: one on the household's row could hold up every insert that refers to it.
 - **No message or screen may say how much is used**, as that counts files on entries that a person may not see. `/household` shows it to the owner only, rounded to tens of a percent by `storageShare`. An exact figure would tell even the owner when a private entry gets a file, and how large it is. Other members do not get the prop at all.
 - Each person can send 60 requests with files an hour and 300 a day (`entry_uploads_middleware.ts`), counted before the body is read. Every multipart body counts, so forms send one only when they have files; without files nothing is counted or refused.
@@ -26,4 +29,16 @@ Files of an entry (any `transactions` row, loan repayments included) are handled
 - The type comes from the content (`app/services/file_type.ts`), never the name or the browser. Limits and messages are shared with the browser in `app/services/attachment_rules.ts`, so keep it free of server imports.
 - `GET /attachments/:id` needs sign-in, opens only files of the open household whose entry or loan the person can see, and sends a sandbox CSP and `no-store`; images and PDFs open inline, the rest download.
 - The form field is `inertia/components/transactions/attachment_field.vue`; loan screens can reuse it.
-- Tests get their own temporary folder (`tests/suite_env.ts`).
+- Tests get their own temporary folder (`tests/suite_env.ts`). Those of the S3 store use `useBucket` (`tests/helpers/s3_store.ts`): a bucket for each suite and slot in the local SeaweedFS, `meowth-test-<suite>-<slot>`, made at the start and removed at the end. Development has the bucket `meowth`.
+
+### The store
+
+`app/services/attachment_store.ts` is the only user of the disk in `config/drive.ts`, and only `attachments.ts` uses it, because it does not ask for rights. The drivers are `attachment_disks.ts` (folder) and `s3_driver.ts` (bucket, imported only with `s3`).
+
+- **No links and no route of Drive.** The config has no `serveFiles`, `routeBasePath` or `urlBuilder`, and nothing calls `getUrl` or `getSignedUrl`: such a link works for anyone who has it.
+- **Never wait for the store inside a transaction**, which would keep rows and accounts locked for as long as it hangs.
+- **Missing is not the same as not available.** Only `ENOENT`, `NoSuchKey` and `NotFound` mean a missing file (404, with a warning in the log). A bucket that does not exist also answers `NotFound` to a question about a file, so `openFile` reads to be sure. Everything else is a `StoreUnavailableException`: a 503 with a page of its own when opening, after the rights are checked, and `AttachmentError` on the field when saving. Entries without new files never need the store, and removing files never fails, but logs what is left behind.
+- **Time limits** are in `STORE_LIMITS`. Before the first upload it asks a small question, so a store that hangs is found in 6 seconds and before anything is sent. An upload has 10 seconds and 2 more for each MB, and all of a request 45. With the removals after a failure that stays below the 60 seconds many proxies wait. 100 MB took 3 seconds locally. Three uploads run at once, each with its file in memory.
+- A download has no limit as a whole. It ends if the store sends nothing for 15 seconds, but not because its reader is slow. When the browser goes away, the connection to the store closes at once.
+- **What can stay behind** without a row: an upload that was given up but arrives after its removal, a removal that failed, and the files of a process that was killed. The first two are logged with their names.
+- **Never log an error of the S3 client itself.** Its message and response can hold the access key and a signature. `visible` picks what may be logged.

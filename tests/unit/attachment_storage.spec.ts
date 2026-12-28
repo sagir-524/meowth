@@ -79,9 +79,11 @@ async function fill({ member, input }: Awaited<ReturnType<typeof spender>>, size
 
 const stored = () => readdir(attachmentsPath()).catch(() => [] as string[])
 
+const inMegabytes = (bytes: number) => `${bytes / 1024 ** 2}mb`
+
 function limitApp(bytes: number) {
   const before = env.get('ATTACHMENTS_TOTAL_LIMIT')
-  env.set('ATTACHMENTS_TOTAL_LIMIT', bytes)
+  env.set('ATTACHMENTS_TOTAL_LIMIT', inMegabytes(bytes))
   return () => env.set('ATTACHMENTS_TOTAL_LIMIT', before)
 }
 
@@ -200,7 +202,7 @@ test.group('Attachment storage', (group) => {
     assert.isEmpty(await stored())
     assert.lengthOf(await Transaction.all(), 1)
 
-    env.set('ATTACHMENTS_TOTAL_LIMIT', 1000 + SIZE)
+    env.set('ATTACHMENTS_TOTAL_LIMIT', inMegabytes(1000 + SIZE))
     await add(me)
     assert.lengthOf(await stored(), 1)
   })

@@ -16,11 +16,11 @@ node ace migration:run
 npm run dev
 ```
 
-PostgreSQL, Redis and Mailpit run in Docker (`compose.yaml`) on `127.0.0.1:5433`, `127.0.0.1:6380` and `127.0.0.1:1026`; the app runs on the host. Mailpit keeps every mail the app sends, to read at http://127.0.0.1:8026. Register in the app, or make an account with `node ace user:create`. Ports 5432 and 6379 belong to other software on this machine, so don't use or touch them. The test databases are created by `docker/postgres/init.sql`, which only runs when the data volume is empty.
+PostgreSQL, Redis, Mailpit and SeaweedFS run in Docker (`compose.yaml`) on `127.0.0.1:5433`, `127.0.0.1:6380`, `127.0.0.1:1026` and `127.0.0.1:8333`; the app runs on the host. Mailpit keeps every mail the app sends, to read at http://127.0.0.1:8026. SeaweedFS is an S3 store for attached files. The app keeps them in a folder unless `DRIVE_DISK=s3`: the bucket is `meowth`, made on start, and the values are in `.env.example`. Register in the app, or make an account with `node ace user:create`. Ports 5432 and 6379 belong to other software on this machine, so don't use or touch them. The test databases are created by `docker/postgres/init.sql`, which only runs when the data volume is empty.
 
 ## Commands
 
-- `npm run services:up` / `npm run services:down` — start (and wait for health) or stop PostgreSQL, Redis and Mailpit; data volumes are kept
+- `npm run services:up` / `npm run services:down` — start (and wait for health) or stop PostgreSQL, Redis, Mailpit and SeaweedFS; data volumes are kept
 - `npm run dev` — dev server with HMR (`node ace serve --hmr`); hot-hook reloads controllers and middleware without a restart
 - `npm run worker` — background jobs such as limit alerts and reminders; run it beside the dev server. It restarts when a file it uses changes. In production, run `node ace.js worker` from `build/` with the server's environment
 - `npm run build` / `npm start` — production build into `build/`, then run `bin/server.js`
@@ -29,11 +29,11 @@ PostgreSQL, Redis and Mailpit run in Docker (`compose.yaml`) on `127.0.0.1:5433`
 - `npm test` — all suites, one after another
 - `npm run test:unit` / `test:functional` / `test:browser` — one suite; these can run at the same time as each other. They don't regenerate `.adonisjs/`, so run `node ace test <suite>` after adding a controller, page or route
 - Single test: `node ace test --files=tests/functional/foo.spec.ts` or `node ace test --tests="test title"`; add `--watch` to rerun on change
-- `TEST_SLOT=<1 to 99>` gives a test run a database, ports, Redis prefix and attachments folder of its own, so that several checkouts, or several parts of one suite, can test at the same time. Set it in the shell, one number for each run that goes on at once. The database (`meowth_test_<suite>_<slot>`) is created when it is missing, and kept. Part of a suite: `TEST_SLOT=7 npm run test:functional -- --files=/auth.spec.ts --files=/loans.spec.ts`. A `--files` value matches the end of a file name, so `accounts` also runs `user_accounts`; the leading `/` keeps to the one file
+- `TEST_SLOT=<1 to 99>` gives a test run a database, ports, Redis prefix, attachments folder and bucket of its own, so that several checkouts, or several parts of one suite, can test at the same time. Set it in the shell, one number for each run that goes on at once. The database (`meowth_test_<suite>_<slot>`) is created when it is missing, and kept. Part of a suite: `TEST_SLOT=7 npm run test:functional -- --files=/auth.spec.ts --files=/loans.spec.ts`. A `--files` value matches the end of a file name, so `accounts` also runs `user_accounts`; the leading `/` keeps to the one file
 - `node ace migration:run` — runs migrations **and regenerates `database/schema.ts`**
 - `node ace make:<controller|model|migration|validator|...>` for scaffolding
 
-Test suites (defined in `adonisrc.ts`): `tests/unit/`, `tests/functional/`, `tests/browser/` with `*.spec.ts` files. The runner migrates the DB in setup and starts the HTTP server for functional/browser suites. `.env.test` overrides env for tests, and `tests/suite_env.ts` gives each suite its own database (`meowth_test_<suite>`), ports, Redis key prefix, web push keys, mail settings and `APP_URL`. A run without exactly one suite name uses the functional suite's. Tests use the in-memory session store.
+Test suites (defined in `adonisrc.ts`): `tests/unit/`, `tests/functional/`, `tests/browser/` with `*.spec.ts` files. The runner migrates the DB in setup and starts the HTTP server for functional/browser suites. `.env.test` overrides env for tests, and `tests/suite_env.ts` gives each suite its own database (`meowth_test_<suite>`), ports, Redis key prefix, web push keys, mail settings, `APP_URL` and bucket. Tests of the S3 store need SeaweedFS to run. A run without exactly one suite name uses the functional suite's. Tests use the in-memory session store.
 
 ## Guides
 
@@ -51,7 +51,7 @@ The details are in `docs/guide/`, one file for each area. **Read the guide of an
 | [notifications.md](docs/guide/notifications.md)             | Saved alerts and their words, live messages (Transmit), web push                                                               |
 | [scheduled-and-loans.md](docs/guide/scheduled-and-loans.md) | Scheduled costs, reminders, card bills, Safe to spend, loans                                                                   |
 | [ui.md](docs/guide/ui.md)                                   | Tailwind, shadcn-vue, theme, dashboard, reports and charts                                                                     |
-| [operations.md](docs/guide/operations.md)                   | Docker image, logs                                                                                                             |
+| [operations.md](docs/guide/operations.md)                   | Docker image, S3, stopping, logs                                                                                               |
 
 When a change makes a guide wrong, correct it in the same change. Put new details in the guide, and only what every task needs in this file.
 

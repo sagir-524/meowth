@@ -45,6 +45,7 @@ export const attachmentMessages = {
   householdFull:
     'There is no room for this. The files of a household can take up to 500 MB together. Delete some, or save without new files',
   appFull: 'Files cannot be added at the moment. You can still save without new files',
+  unavailable: 'Files cannot be stored at the moment. Try again later, or save without new files',
   tooOften: (wait: string) =>
     `You sent files too many times, try again ${wait}. You can still save without new files`,
 }

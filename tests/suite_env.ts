@@ -4,7 +4,7 @@
 |--------------------------------------------------------------------------
 |
 | Imported by "bin/test.ts" before the app boots. It gives each suite its own
-| database, ports, Redis key prefix, attachments folder and web push keys so
+| database, ports, Redis key prefix, attachments folder, bucket and web push keys so
 | that suites can run at the same time.
 | TEST_SLOT (1 to 99, from the shell) gives a run a set of its own, so that the
 | same suite can run more than once, in one checkout or in several.
@@ -72,18 +72,33 @@ const { port, hmrPort } = slot
 
 process.env.DB_DATABASE = `meowth_test_${name}`
 process.env.REDIS_KEY_PREFIX = `meowth_test:${name}:`
+// The defaults, whatever ".env" says. An empty value would not win over it
+process.env.REDIS_DB = '0'
+process.env.DB_POOL_MAX = '5'
+process.env.TRUST_PROXY = 'loopback'
 process.env.HOST = 'localhost'
 process.env.PORT = String(port)
 process.env.VITE_HMR_PORT = String(hmrPort)
 // A folder of this run's own, removed when it ends (see "bootstrap.ts")
 process.env.ATTACHMENTS_PATH = join(tmpdir(), `meowth-test-attachments-${name}-${process.pid}`)
 process.env.ATTACHMENTS_TOTAL_LIMIT = '20gb'
+// In that folder, whatever ".env" says. Tests of the S3 store ask for it themselves
+// ("helpers/s3_store.ts"), and reach only the local SeaweedFS and a bucket of this
+// suite and slot, which they make and remove. The one of development is "meowth"
+process.env.DRIVE_DISK = 'fs'
+process.env.S3_ENDPOINT = 'http://127.0.0.1:8333'
+process.env.S3_REGION = 'us-east-1'
+process.env.S3_BUCKET = `meowth-test-${name.replace('_', '-')}`
+process.env.S3_ACCESS_KEY = 'meowth'
+process.env.S3_SECRET_KEY = 'meowth-secret'
 // Throwaway keys, so that tests are the same with and without web push set up
 const vapid = generateVAPIDKeys()
 process.env.VAPID_PUBLIC_KEY = vapid.publicKey
 process.env.VAPID_PRIVATE_KEY = vapid.privateKey
 process.env.VAPID_SUBJECT = 'mailto:push@example.com'
-// Mails are faked. Should one get past that, nothing listens here
+// Mails are faked. Should one get past that, nothing listens here. "smtp", so
+// that no ".env" can have a test send real mail through OneSignal
+process.env.MAIL_DRIVER = 'smtp'
 process.env.SMTP_HOST = '127.0.0.1'
 process.env.SMTP_PORT = '1'
 process.env.MAIL_FROM_ADDRESS = 'meowth@example.com'
