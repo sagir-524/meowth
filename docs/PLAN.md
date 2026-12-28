@@ -126,7 +126,7 @@ Members of a household share its records, within the rules under Households and 
 - Locally, Docker Compose runs PostgreSQL, Redis, SeaweedFS (S3) and Mailpit, which catches all mail. The web app and worker run on the host with hot reload.
 - One Dockerfile builds an image that can run as the web app or the worker.
 - Passwords and keys, including the web push (VAPID) keys, stay in environment variables outside the code.
-- Deployment is not set up yet; `docs/HANDOFF.md` has the input for it. Web push needs HTTPS outside localhost, and a reverse proxy must not compress the live event stream.
+- Deployment is not set up yet; `docs/LAUNCH_PLAN.md` (phase 8) has the steps. Web push needs HTTPS outside localhost, and a reverse proxy must not compress the live event stream.
 
 ## Interface
 

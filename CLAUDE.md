@@ -80,4 +80,4 @@ What the app does and its rules are in docs/PLAN.md. Read it before planning any
 - Anyone can register. People belong to one or more households, and what members may see and change is under "Households and permissions" in docs/PLAN.md.
 - Change the database only through new migrations, and keep `down()` working: the test run rolls back.
 - Ask before adding a dependency or departing from the plan.
-- What is left before going public, and the plans for OneSignal, object storage and PM2, are in docs/HANDOFF.md.
+- What is left before going public is in docs/HANDOFF.md, and the first release on the server in docs/LAUNCH_PLAN.md (phase 8).

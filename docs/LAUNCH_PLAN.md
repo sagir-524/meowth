@@ -1,6 +1,6 @@
 # Launch plan
 
-Made on 2026-12-28 from `docs/HANDOFF.md`, the code and the owner's answers. Where the two differ, this plan wins. Phases 1 to 3 are built.
+Made on 2026-12-28. **Phases 1 to 7 are built**, and phase 8 needs the server. The text below is the plan as it was made. Where it differs from [PLAN.md](PLAN.md) or `docs/guide/`, those are right. What is left is in [HANDOFF.md](HANDOFF.md).
 
 ## Decided
 
@@ -15,8 +15,6 @@ Made on 2026-12-28 from `docs/HANDOFF.md`, the code and the owner's answers. Whe
 | Storage limit     | 500 MB for each household                                                                                                  |
 | Leaving, deleting | Before launch, with terms and privacy pages                                                                                |
 | Existing data     | May be wiped. The development database has no users, entries or files now, so there is nothing to back up, copy or upgrade |
-
-So these parts of the handoff no longer apply: the backup before the upgrade, reloading open tabs, copying files to the bucket, and everything about web push through OneSignal.
 
 ## Order
 
@@ -97,7 +95,7 @@ The largest phase, because it touches the rules about who sees what. Its rules g
 
 ### Former members
 
-`household_members` gets `left_at`. The row stays, so entries, loans and scheduled costs keep pointing at a real member, and nothing about past months changes. Everything that asks "who is a member" must leave former ones out: `memberIds`, `isMember`, `findMemberIds`, `householdsOf`, alerts and rights.
+`household_members` gets `left_at`. The row stays, so entries, loans and scheduled costs keep pointing at a real member, and what was spent in past months does not change. Everything that asks "who is a member" must leave former ones out: `memberIds`, `isMember`, `findMemberIds`, `householdsOf`, alerts and rights.
 
 | When someone leaves or is removed | Proposed                                                                                                 |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------- |
@@ -121,7 +119,7 @@ Needs the password. Someone who owns a household with other members has to pass 
 
 1. Households where they are the only one left are deleted, with their files.
 2. They leave the others, by the rules above.
-3. Sessions, tokens, devices, savings target, their notifications and open invitations to their address are deleted.
+3. Sessions, tokens, devices, savings target and their notifications are deleted. Invitations that they did not answer stay, or whoever sent one would see that the address had an account.
 4. Entries that no remaining member can see are deleted with their files. Shared expenses, and transfers that touch someone else's account, stay.
 5. The `users` row stays without the person: "Deleted person", no real address, no usable password. Their accounts lose their names. The address can register again.
 6. After the commit: files are removed, live streams end, and OneSignal is asked to delete the address. If that last step fails, the worker tries again.
