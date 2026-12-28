@@ -179,6 +179,21 @@ test.group('Deleting the own login', (group) => {
     }
   })
 
+  test('tells the page whether it can show the menus of the app', async ({ assert }) => {
+    const { household } = await createOtherHousehold()
+    const member = await createPerson({ household })
+    const without = await createPerson({ household: null })
+    const unconfirmed = await createPerson({ household, emailVerifiedAt: null })
+
+    const householdIdFor = async ({ email }: User) =>
+      (await inertiaPage(await signIn(email), PAGE)).props.householdId
+
+    assert.equal(await householdIdFor(member), household.id)
+    assert.isNull(await householdIdFor(without))
+    // Not sent at all, so the page takes the plain layout
+    assert.isUndefined(await householdIdFor(unconfirmed))
+  })
+
   test('needs the password, and stops guesses with those at the sign-in page', async ({
     assert,
   }) => {

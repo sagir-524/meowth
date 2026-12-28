@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { watch } from 'vue'
 import { router } from '@inertiajs/vue3'
+import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { alertsReceived } from '~/lib/alerts'
+import { useHousehold } from '~/lib/household'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
 import HouseholdForm from '~/components/households/household_form.vue'
@@ -11,6 +13,8 @@ import { Card, CardContent } from '~/components/ui/card'
 
 defineOptions({ layout: AppLayout })
 defineProps<{ invitations: Data.ReceivedInvitation[] }>()
+
+const household = useHousehold()
 
 watch(alertsReceived, () => router.reload({ only: ['invitations', 'unreadNotifications'] }))
 </script>
@@ -24,5 +28,12 @@ watch(alertsReceived, () => router.reload({ only: ['invitations', 'unreadNotific
     <Card class="w-full max-w-md">
       <CardContent><HouseholdForm /></CardContent>
     </Card>
+    <Link
+      v-if="!household"
+      route="own_login.show"
+      class="inline-flex min-h-11 items-center self-start text-sm underline underline-offset-4 md:min-h-0"
+    >
+      Your login
+    </Link>
   </Page>
 </template>

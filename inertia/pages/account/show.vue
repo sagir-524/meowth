@@ -1,89 +1,65 @@
 <script setup lang="ts">
-/** One's own login. Only what is needed to delete it, for now. */
-import { ref } from 'vue'
-import { Head, usePage } from '@inertiajs/vue3'
-import { Form, Link } from '@adonisjs/inertia/vue'
+/** One's own login: who it is, the password, and deleting it */
+import { computed } from 'vue'
+import { usePage } from '@inertiajs/vue3'
+import { Link } from '@adonisjs/inertia/vue'
 import type { BeforeDeletingLogin } from '#services/deleting_login'
-import AuthLayout from '~/layouts/auth.vue'
-import FormAlert from '~/components/auth/form_alert.vue'
-import FormField from '~/components/form_field.vue'
+import OwnLoginLayout from '~/layouts/own_login.vue'
+import Page from '~/components/page.vue'
+import DeleteLogin from '~/components/account/delete_login.vue'
 import { Button } from '~/components/ui/button'
-import { Input } from '~/components/ui/input'
+import { Card, CardContent } from '~/components/ui/card'
 
-defineOptions({ layout: AuthLayout })
+defineOptions({ layout: OwnLoginLayout })
 defineProps<{ deleting: BeforeDeletingLogin }>()
 
 const page = usePage()
-
-/** Makes the password field anew, and so empty, after an error (see register.vue) */
-const attempt = ref(0)
+const user = computed(() => page.props.user!)
+/** In the app each section is a card. The unconfirmed are in one already */
+const inApp = computed(() => page.props.householdId !== undefined)
+/** Where "Back" leads for those who have no menu to go by */
+const back = computed(() => {
+  if (!inApp.value) return 'email_verification.show'
+  return page.props.householdId === null ? 'households.create' : null
+})
 </script>
 
 <template>
-  <Head title="Delete your login" />
-  <div class="mb-6 grid gap-3 text-sm">
-    <h1 class="text-center text-xl font-semibold tracking-tight">Delete your login</h1>
-    <p v-if="deleting.blockedBy.length" class="wrap-anywhere">
-      You own a household with other members. Pass it on to one of them or remove them first:
-      {{ deleting.blockedBy.map(({ name }) => `"${name}"`).join(', ') }}.
-    </p>
-    <template v-else>
-      <div v-if="deleting.deletes.length">
-        <p>These households are deleted, with everything in them:</p>
-        <ul class="list-disc pl-5">
-          <li v-for="{ id, name, entries, files } in deleting.deletes" :key="id">
-            <span class="wrap-anywhere">{{ name }}</span>: entries that you can see: {{ entries }},
-            files: {{ files }}
-          </li>
-        </ul>
-      </div>
-      <div v-if="deleting.leaves.length">
-        <p>You leave these households. What others can see stays there, without your name:</p>
-        <ul class="list-disc pl-5">
-          <li v-for="{ id, name, entries, hiddenLoans } in deleting.leaves" :key="id">
-            <span class="wrap-anywhere">{{ name }}</span>: entries that only you can see and that
-            are deleted: {{ entries }}, open loans that nobody will see any more: {{ hiddenLoans }}
-          </li>
-        </ul>
-      </div>
-      <p>
-        Entries that only you could see in households you have left are deleted too. This cannot be
-        undone.
-      </p>
-    </template>
-  </div>
-  <Form
-    v-if="!deleting.blockedBy.length"
-    v-slot="{ processing, errors }"
-    route="own_login.destroy"
-    @error="attempt++"
-  >
-    <div class="grid gap-4">
-      <FormAlert />
-      <p v-if="page.props.errors.household" role="alert" class="text-destructive text-sm">
-        {{ page.props.errors.household }}
-      </p>
-      <FormField
-        id="password"
-        :key="attempt"
-        v-slot="{ attrs }"
-        label="Your password"
-        :error="errors.password"
+  <Page title="Your login">
+    <div class="grid max-w-2xl gap-6">
+      <component :is="inApp ? Card : 'div'" :class="inApp && 'py-0'">
+        <component :is="inApp ? CardContent : 'div'" :class="['grid gap-2', inApp && 'px-4 py-3']">
+          <div class="min-w-0 text-sm">
+            <p v-if="user.fullName" class="font-medium wrap-anywhere">{{ user.fullName }}</p>
+            <p class="text-muted-foreground wrap-anywhere">{{ user.email }}</p>
+          </div>
+          <p class="text-muted-foreground text-sm">
+            For a new password, we send a link to your address.
+          </p>
+          <Button as-child variant="outline" class="h-11 justify-self-start md:h-9">
+            <Link route="password_reset.create">Change password</Link>
+          </Button>
+        </component>
+      </component>
+
+      <section aria-labelledby="delete-login">
+        <h2 id="delete-login" class="mb-2 font-semibold">Delete your login</h2>
+        <component :is="inApp ? Card : 'div'" :class="inApp && 'py-0'">
+          <component :is="inApp ? CardContent : 'div'" :class="inApp && 'px-4 py-3'">
+            <DeleteLogin :deleting="deleting" />
+          </component>
+        </component>
+      </section>
+
+      <Button
+        v-if="back"
+        as-child
+        variant="ghost"
+        class="h-11 md:h-9"
+        :class="inApp && 'justify-self-start'"
       >
-        <Input
-          v-bind="attrs"
-          name="password"
-          type="password"
-          autocomplete="current-password"
-          class="h-11 md:h-9"
-        />
-      </FormField>
-      <Button type="submit" variant="destructive" class="h-11 w-full md:h-9" :disabled="processing">
-        {{ processing ? 'One moment…' : 'Delete my login' }}
+        <Link :route="back">Back</Link>
       </Button>
     </div>
-  </Form>
-  <Button as-child variant="ghost" class="mt-3 h-11 w-full md:h-9">
-    <Link route="home">Back</Link>
-  </Button>
+  </Page>
 </template>

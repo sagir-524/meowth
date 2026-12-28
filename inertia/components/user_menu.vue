@@ -4,8 +4,9 @@
  * `expanded` shows the name beside the initials from 1024 px up.
  */
 import { computed } from 'vue'
-import { FileText, LogOut, ShieldCheck } from '@lucide/vue'
+import { FileText, LogOut, ShieldCheck, UserRound } from '@lucide/vue'
 import { router, usePage } from '@inertiajs/vue3'
+import { Link } from '@adonisjs/inertia/vue'
 import { urlFor } from '~/client'
 import { forgetPush } from '~/lib/push'
 import ThemeMenuItems from '~/components/theme_menu_items.vue'
@@ -52,6 +53,12 @@ function logOut() {
         <span v-if="user.fullName" class="block truncate font-medium">{{ user.fullName }}</span>
         <span class="text-muted-foreground block truncate text-xs">{{ user.email }}</span>
       </DropdownMenuLabel>
+      <DropdownMenuItem as-child class="min-h-11 md:min-h-0">
+        <Link route="own_login.show">
+          <UserRound />
+          Your login
+        </Link>
+      </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuLabel class="text-muted-foreground text-xs">Theme</DropdownMenuLabel>
       <ThemeMenuItems />
