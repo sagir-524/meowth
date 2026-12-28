@@ -20,6 +20,8 @@ export type ScannedRoutes = {
     'password_reset.link': { paramsTuple?: []; params?: {} }
     'password_reset.edit': { paramsTuple?: []; params?: {} }
     'password_reset.update': { paramsTuple?: []; params?: {} }
+    'legal.terms': { paramsTuple?: []; params?: {} }
+    'legal.privacy': { paramsTuple?: []; params?: {} }
     'invitation_answers.link': { paramsTuple?: []; params?: {} }
     'invitation_answers.show': { paramsTuple?: []; params?: {} }
     'email_verification.show': { paramsTuple?: []; params?: {} }
@@ -97,6 +99,8 @@ export type ScannedRoutes = {
     'password_reset.create': { paramsTuple?: []; params?: {} }
     'password_reset.link': { paramsTuple?: []; params?: {} }
     'password_reset.edit': { paramsTuple?: []; params?: {} }
+    'legal.terms': { paramsTuple?: []; params?: {} }
+    'legal.privacy': { paramsTuple?: []; params?: {} }
     'invitation_answers.link': { paramsTuple?: []; params?: {} }
     'invitation_answers.show': { paramsTuple?: []; params?: {} }
     'email_verification.show': { paramsTuple?: []; params?: {} }
@@ -126,6 +130,8 @@ export type ScannedRoutes = {
     'password_reset.create': { paramsTuple?: []; params?: {} }
     'password_reset.link': { paramsTuple?: []; params?: {} }
     'password_reset.edit': { paramsTuple?: []; params?: {} }
+    'legal.terms': { paramsTuple?: []; params?: {} }
+    'legal.privacy': { paramsTuple?: []; params?: {} }
     'invitation_answers.link': { paramsTuple?: []; params?: {} }
     'invitation_answers.show': { paramsTuple?: []; params?: {} }
     'email_verification.show': { paramsTuple?: []; params?: {} }

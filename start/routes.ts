@@ -40,6 +40,10 @@ router.get('reset-password/link', [controllers.PasswordReset, 'link'])
 router.get('reset-password', [controllers.PasswordReset, 'edit'])
 router.post('reset-password', [controllers.PasswordReset, 'update'])
 
+// The terms and the privacy page, for anyone: signed in or not, confirmed or not
+router.get('terms', [controllers.Legal, 'terms'])
+router.get('privacy', [controllers.Legal, 'privacy'])
+
 // The link of an invitation, and the page it leads to, for anyone who has it
 router.get('invitation/link', [controllers.InvitationAnswers, 'link'])
 router.get('invitation', [controllers.InvitationAnswers, 'show'])

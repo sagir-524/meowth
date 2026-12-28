@@ -25,6 +25,8 @@ declare module '@adonisjs/inertia/types' {
     'households/create': ExtractProps<(typeof import('../../inertia/pages/households/create.vue'))['default']>
     'households/show': ExtractProps<(typeof import('../../inertia/pages/households/show.vue'))['default']>
     'invitations/show': ExtractProps<(typeof import('../../inertia/pages/invitations/show.vue'))['default']>
+    'legal/privacy': ExtractProps<(typeof import('../../inertia/pages/legal/privacy.vue'))['default']>
+    'legal/terms': ExtractProps<(typeof import('../../inertia/pages/legal/terms.vue'))['default']>
     'loans/index': ExtractProps<(typeof import('../../inertia/pages/loans/index.vue'))['default']>
     'loans/show': ExtractProps<(typeof import('../../inertia/pages/loans/show.vue'))['default']>
     'notifications/index': ExtractProps<(typeof import('../../inertia/pages/notifications/index.vue'))['default']>

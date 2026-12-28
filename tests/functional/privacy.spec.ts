@@ -389,6 +389,17 @@ test.group('Private accounts', (group) => {
     })
   }
 
+  // Open to everyone, so not among the signed-in routes above
+  test('the terms and the privacy page show nothing of them', async ({ assert }) => {
+    const { visit } = await setup()
+
+    for (const path of ['/terms', '/privacy']) {
+      for (const content of await open(visit, path)) {
+        assert.deepEqual(privateIn(content), [], path)
+      }
+    }
+  })
+
   test('the same search finds each of them for people who may see it', async ({ assert }) => {
     const { visit, home } = await setup({ here: { ...NOTHING, view: true } })
     const seenBy = async (one: Browser) => {

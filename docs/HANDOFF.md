@@ -30,6 +30,8 @@ Nothing here is built yet. "Checked" means read in the code or tested, "Docs" me
 4. **`TRUST_PROXY`** (`http.trustProxy`) is `loopback` by default: only a proxy on the same machine is trusted. That is right for PM2 with nginx or Caddy on the same host. For any other layout, list the proxy there, or all visitors share the same rate limits.
 5. **The reverse proxy** must use HTTPS, not buffer or compress `/__transmit/events`, allow uploads of 101 MB, and **not write query strings to its access log**, because the links in mails carry tokens there.
 6. **Reload open tabs** after the upgrade. Older ones are refused when they save.
+7. **Fill in and check the terms and the privacy page.** `node ace legal:gaps` lists what only the operator knows; fill it in `app/services/legal.ts`. Then have both texts (`inertia/pages/legal/`) checked by someone with legal knowledge. They are a draft, not legal advice.
+8. **Make the texts true of what is launched.** The privacy page says that mails go through OneSignal (`MAIL_DRIVER=onesignal`; change it for SMTP) and describes leaving a household and deleting a login, which must be built by then. Set the web server's logging as the filled-in text says.
 
 ## Known limits
 
@@ -37,8 +39,8 @@ Most important first.
 
 | Limit                                    | What is there now                                                                                                                                                         | To plan                                       |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| **Leaving and deleting have no screens** | Leaving, removing a member and passing a household on work as services and routes, without buttons. Deleting a household is not built yet                                 | The rest of phase 5 in LAUNCH_PLAN.md         |
-| **Nobody can delete their account**      | Not built yet. May be a legal need, and there are no terms or privacy pages                                                                                               | Plan with the above                           |
+| **Leaving and deleting have no screens** | Leaving, removing a member, passing a household on and deleting it work as services and routes, without buttons                                                           | The rest of phase 5 in LAUNCH_PLAN.md         |
+| **Nobody can delete their account**      | Not built yet. May be a legal need. The privacy page describes it already                                                                                                 | Plan with the above                           |
 | **Reset mails can be used up**           | Someone can ask for 10 a day for another person's address, which blocks that person's own requests for up to a day                                                        | Accept, or limit differently for each network |
 | Small leaks between members              | "Manage" without "See balance" tells whether an account is at zero, as only an empty one can be archived. Deleting a category tells that it has entries, even hidden ones | Accept, or change the messages                |
 | Left out on purpose                      | No captcha on registration. An account's name cannot be hidden from one household. An entry cannot be moved to another household                                          | Only if they turn out to be needed            |
@@ -120,6 +122,8 @@ Wanted: web push, and email in production. Mail stays on Mailpit locally.
 - `/tmp` still needs room: uploads of up to 101 MB are written there first.
 
 ## Plan input: PM2 on 2 cores
+
+Done since: `ecosystem.config.cjs`, and "PM2" in [operations.md](guide/operations.md), which was tried with PM2 and counts where this differs.
 
 **Suggested layout**
 

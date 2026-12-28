@@ -143,6 +143,10 @@ export default defineConfig({
       pattern: 'public/**',
       reloadServer: false,
     },
+    {
+      pattern: 'ecosystem.config.cjs',
+      reloadServer: false,
+    },
   ],
 
   hooks: {

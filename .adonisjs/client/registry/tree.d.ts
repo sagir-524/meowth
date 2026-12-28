@@ -36,6 +36,10 @@ export interface ApiDefinition {
     edit: typeof routes['password_reset.edit']
     update: typeof routes['password_reset.update']
   }
+  legal: {
+    terms: typeof routes['legal.terms']
+    privacy: typeof routes['legal.privacy']
+  }
   invitationAnswers: {
     link: typeof routes['invitation_answers.link']
     show: typeof routes['invitation_answers.show']

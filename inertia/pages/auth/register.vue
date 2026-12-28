@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { Head } from '@inertiajs/vue3'
 import { Form, Link } from '@adonisjs/inertia/vue'
+import { urlFor } from '~/client'
 import AuthLayout from '~/layouts/auth.vue'
 import FormAlert from '~/components/auth/form_alert.vue'
 import FormField from '~/components/form_field.vue'
@@ -86,6 +87,26 @@ const attempt = ref(0)
           class="h-11 md:h-9"
         />
       </FormField>
+
+      <!-- New tabs, so that what was typed stays -->
+      <p class="text-muted-foreground text-center text-sm">
+        By registering you accept the
+        <a
+          :href="urlFor('legal.terms')"
+          target="_blank"
+          rel="noopener"
+          class="text-foreground underline underline-offset-4"
+          >terms<span class="sr-only"> (opens in a new tab)</span></a
+        >
+        and confirm that you have read the
+        <a
+          :href="urlFor('legal.privacy')"
+          target="_blank"
+          rel="noopener"
+          class="text-foreground underline underline-offset-4"
+          >privacy page<span class="sr-only"> (opens in a new tab)</span></a
+        >.
+      </p>
 
       <Button type="submit" class="mt-1 h-11 w-full md:h-9" :disabled="processing">
         {{ processing ? 'One moment…' : 'Register' }}

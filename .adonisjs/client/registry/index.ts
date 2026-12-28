@@ -104,6 +104,18 @@ const routes = {
     tokens: [[0,"reset-password"]],
     types: placeholder as Registry['password_reset.update']['types'],
   },
+  'legal.terms': {
+    methods: ["GET","HEAD"],
+    pattern: '/terms',
+    tokens: [[0,"terms"]],
+    types: placeholder as Registry['legal.terms']['types'],
+  },
+  'legal.privacy': {
+    methods: ["GET","HEAD"],
+    pattern: '/privacy',
+    tokens: [[0,"privacy"]],
+    types: placeholder as Registry['legal.privacy']['types'],
+  },
   'invitation_answers.link': {
     methods: ["GET","HEAD"],
     pattern: '/invitation/link',

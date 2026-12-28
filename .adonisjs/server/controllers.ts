@@ -14,6 +14,7 @@ export const controllers = {
   Households: () => import('#controllers/households_controller'),
   InvitationAnswers: () => import('#controllers/invitation_answers_controller'),
   Invitations: () => import('#controllers/invitations_controller'),
+  Legal: () => import('#controllers/legal_controller'),
   Loans: () => import('#controllers/loans_controller'),
   Notifications: () => import('#controllers/notifications_controller'),
   PasswordReset: () => import('#controllers/password_reset_controller'),

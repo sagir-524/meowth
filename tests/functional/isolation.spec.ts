@@ -263,6 +263,8 @@ const OPEN_ROUTES: Record<string, string> = {
   'GET /login': 'The sign-in page, for guests only',
   'POST /login': 'Signs a guest in, by their password and not by an id',
   'GET /register': 'The page to register, for guests only',
+  'GET /terms': 'The terms, which are the same text for everyone',
+  'GET /privacy': 'The privacy page, which is the same text for everyone',
   'POST /register': 'Makes a new account that belongs to no household',
   'GET /verify-email/link': 'Keeps what is in the link for the next page, whoever it is for',
   // A forgotten password: none of these takes an id, or reads data of a household
