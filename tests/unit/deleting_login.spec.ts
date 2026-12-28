@@ -19,10 +19,17 @@ import { laterWorkSettled } from '#services/after_answer'
 import { openFile } from '#services/attachment_store'
 import { attachmentsPath } from '#services/attachments'
 import { setSavingsTarget } from '#services/budgets'
-import { beforeDeletingLogin, deleteLogin, DELETED_NAME } from '#services/deleting_login'
+import { beforeDeletingLogin, deleteLogin } from '#services/deleting_login'
 import { issueToken } from '#services/email_tokens'
 import { createHousehold } from '#services/households'
-import { answerInvitation, invitationsFor } from '#services/invitations'
+import {
+  answerInvitation,
+  cancelInvitation,
+  DELETED_NAME,
+  invitationsFor,
+  invitationsOf,
+  invite,
+} from '#services/invitations'
 import { createEntry } from '#services/ledger'
 import { addRepayment, createLoan, listLoans } from '#services/loans'
 import { FAILURES_PER_EMAIL_AND_IP, throttleLogin } from '#services/login_throttle'
@@ -35,7 +42,7 @@ import { costing, earn, family, lending, move, repaying, spend } from '#tests/he
 import { fillHousehold } from '#tests/helpers/full_household'
 import { balancesOf, everyRow, totalsOf } from '#tests/helpers/household_to_delete'
 import { createOtherHousehold, createPerson, enter, leave } from '#tests/helpers/households'
-import { invitationsSettled, inviteTo, memberIn } from '#tests/helpers/invitations'
+import { invitationsSettled, inviteTo, memberIn, ownerOf } from '#tests/helpers/invitations'
 import { createAccount, createCategory, giveAccess } from '#tests/helpers/ledger'
 import { forgetMails } from '#tests/helpers/mail'
 import { fakePushService } from '#tests/helpers/push'
@@ -327,6 +334,7 @@ test.group('Deleting a login', (group) => {
     await setSavingsTarget(ben, 700)
     await issueToken(ben, 'reset_password', 1)
     await User.rememberMeTokens.create(ben, '10 days')
+    const { email: address } = ben
     const { household: club } = await createOtherHousehold('Club')
     const answered = await createOtherHousehold('Answered')
     const open = await inviteTo(club, ben.email)
@@ -349,16 +357,17 @@ test.group('Deleting a login', (group) => {
       assert.lengthOf(await db.from(table).where(column, ben.id), 0, table)
     }
     assert.lengthOf(await db.from('push_deliveries'), 0)
-    assert.isNull(await Invitation.find(open.id))
-    assert.isNull(await Invitation.find(declined.id))
-    assert.exists(await Invitation.find(strangers.id))
+    for (const { id } of [open, strangers]) {
+      const now = await Invitation.findOrFail(id)
+      assert.equal(now.email, id === open.id ? address : 'other@example.com')
+    }
     assert.isNull(await Notification.findBy('kind', 'invited'))
     for (const { id } of [office, household, club]) assert.exists(await Household.find(id))
 
     // The answer that he gave stays with who had invited him, without him
     const alert = await Notification.findByOrFail('kind', 'invite_declined')
     assert.containsSubset(alert.serialize(), {
-      ...{ personName: DELETED_NAME, personEmail: null, invitationId: null },
+      ...{ personName: DELETED_NAME, personEmail: null, invitationId: declined.id },
     })
     assert.deepEqual(await told(answered.owner), [
       ['Invitation to "Answered" declined', 'Deleted person does not want to join.'],
@@ -382,17 +391,104 @@ test.group('Deleting a login', (group) => {
     assert.lengthOf(await invitationsFor(guest), 1)
   })
 
-  test('an address that was not confirmed takes no invitation with it', async ({ assert }) => {
-    const { household } = await createOtherHousehold('Home')
-    const { id } = await inviteTo(household, 'victim@example.com')
-    const stranger = await createPerson({
-      ...{ household: null, email: 'victim@example.com', emailVerifiedAt: null },
-    })
+  test('whoever invited them sees no difference to an address without an account', async ({
+    assert,
+  }) => {
+    const { ben } = await family()
+    const nobody = 'nobody@example.com'
+    /** Three households have invited both, and see what became of it */
+    const homes: Household[] = []
+    for (const state of ['open', 'expired', 'cancelled'] as const) {
+      const { household } = await createOtherHousehold(state)
+      for (const email of [ben.email, nobody]) {
+        const invitation = await inviteTo(household, email)
+        if (state === 'cancelled') await cancelInvitation(invitation.id, ownerOf(household))
+        if (state === 'expired') {
+          await invitation.merge({ expiresAt: ben.createdAt.minus({ days: 1 }) }).save()
+        }
+      }
+      homes.push(household)
+    }
+    const seen = async () => {
+      const lists = []
+      for (const household of homes) {
+        const list = await invitationsOf(ownerOf(household))
+        lists.push(list!.map((one) => one.serialize()))
+      }
+      return lists
+    }
+    const before = await seen()
+    assert.isTrue(before.every((list) => list.length === 2))
 
-    assert.isTrue(await remove(stranger))
+    await remove(ben)
 
-    assert.exists(await Invitation.find(id))
-    assert.isNull(await User.findBy('email', 'victim@example.com'))
+    assert.deepEqual(await seen(), before)
+    // And hears the same when they invite again
+    for (const household of homes) {
+      const said = []
+      for (const email of [ben.email, nobody]) {
+        const again = () => invite(email, ownerOf(household), IP, Promise.resolve())
+        said.push(await again().then(() => 'invited', String))
+      }
+      assert.equal(said[0], said[1], household.name)
+    }
+  })
+
+  test('an answered invitation loses the address, and no older one comes up', async ({
+    assert,
+  }) => {
+    const { ben, cat } = await family()
+    const { email } = ben
+    const { household: club } = await createOtherHousehold('Club')
+    const owner = ownerOf(club)
+    const answer = async (person: User, given: 'accepted' | 'declined') => {
+      const invitation = await inviteTo(club, person.email)
+      await answerInvitation(invitation.id, given, person)
+      return invitation
+    }
+    const list = async () => {
+      const all = await invitationsOf(owner)
+      return all!.map((one) => [one.id, one.email, one.outcome])
+    }
+    const cancelled = await inviteTo(club, email)
+    await cancelInvitation(cancelled.id, owner)
+    await answer(ben, 'declined')
+    const latest = await answer(ben, 'declined')
+    const ofCat = await answer(cat, 'declined')
+
+    await remove(ben)
+
+    assert.deepEqual(await list(), [
+      [ofCat.id, cat.email, 'declined'],
+      [latest.id, DELETED_NAME, 'declined'],
+    ])
+    assert.deepEqual(await placesOf(email), [])
+    // One for each of them, although both are called the same now
+    await remove(cat)
+    assert.deepEqual(await list(), [
+      [ofCat.id, DELETED_NAME, 'declined'],
+      [latest.id, DELETED_NAME, 'declined'],
+    ])
+    // The three answers are still told
+    assert.lengthOf(await Notification.query().where('kind', 'invite_declined'), 3)
+  })
+
+  test('an answered invitation behind a newer one goes', async ({ assert }) => {
+    const { ben } = await family()
+    const { household: club } = await createOtherHousehold('Club')
+    const declined = await inviteTo(club, ben.email)
+    await answerInvitation(declined.id, 'declined', ben)
+    const open = await inviteTo(club, ben.email)
+    const { email } = ben
+
+    await remove(ben)
+
+    const list = await invitationsOf(ownerOf(club))
+    assert.deepEqual(
+      list!.map((one) => [one.id, one.email]),
+      [[open.id, email]]
+    )
+    assert.isNull(await Invitation.find(declined.id))
   })
 
   test('nothing in the database has their name or address, but what others typed', async ({
@@ -407,7 +503,7 @@ test.group('Deleting a login', (group) => {
     // One of everything the app stores, in a household of theirs that others stay in, and
     // in one where they are alone
     const shared = await createHousehold({ name: 'Shared' }, person)
-    const { relative } = await fillHousehold({
+    const { relative, received } = await fillHousehold({
       ...{ household: shared, owner: person, recorder: person, marked: false },
     })
     const own = await createHousehold({ name: `Home of ${name}` }, person)
@@ -415,8 +511,10 @@ test.group('Deleting a login', (group) => {
     const food = await createCategory({ householdId: own.id, name: `Food of ${name}` })
     await createEntry({ ...spend(somewhere, food), note: email }, memberIn(person, own))
     await createAccount({ userId: person.id, name: `${name} savings` })
-    // Tells who invited him, with a copy of both
+    // Tells who invited him, with a copy of both. The other one has no answer
     const { household: club, owner } = await createOtherHousehold('Club')
+    const { household: team } = await createOtherHousehold('Team')
+    const waiting = await inviteTo(team, email)
     const invitation = await inviteTo(club, email)
     await answerInvitation(invitation.id, 'accepted', person)
     await invitationsSettled()
@@ -434,8 +532,12 @@ test.group('Deleting a login', (group) => {
     await laterWorkSettled()
 
     assert.deepEqual(await placesOf(name), ['loans.person'])
-    // The loan and its entry
-    assert.deepEqual(await placesOf(email), ['loans.note', 'transactions.note'])
+    // The loan and its entry, and what somebody typed to invite them
+    assert.deepEqual(await placesOf(email), [
+      ...['invitations.email', 'loans.note', 'transactions.note'],
+    ])
+    const invitations = await Invitation.query().where({ email })
+    assert.deepEqual(idsOf(invitations), [received, waiting.id])
     const noted = await Transaction.query().where('note', email)
     assert.deepEqual(
       noted.map(({ createdBy }) => createdBy),

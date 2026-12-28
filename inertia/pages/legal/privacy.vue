@@ -347,7 +347,12 @@ const contents = [
         </li>
         <li>
           Your sessions, "Remember me" sign-ins, links, devices, savings target and notifications
-          are deleted. So are all invitations to your address, if you had confirmed it.
+          are deleted.
+        </li>
+        <li>
+          Invitations that you answered lose your address. One that you did not answer keeps it, in
+          the household that sent it, until that household is deleted. This is also so if it is too
+          old or was cancelled. Otherwise, whoever sent it could see that you had an account.
         </li>
         <li>
           What is left of you is "Deleted person", without an email address or a usable password,
