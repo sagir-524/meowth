@@ -77,6 +77,9 @@ SMTP_PORT=
 MAIL_FROM_ADDRESS=
 ```
 
+To send mail through OneSignal instead of an SMTP server, replace the two `SMTP_`
+lines with `MAIL_DRIVER=onesignal`, `ONESIGNAL_APP_ID` and `ONESIGNAL_API_KEY`.
+
 Make an `APP_KEY` and copy the value into the file:
 
 ```sh
@@ -104,8 +107,11 @@ their service names as the hosts.
 | `REDIS_PASSWORD`    | no                |                                       | Redis password, if it has one                                                                 |
 | `REDIS_KEY_PREFIX`  | yes               |                                       | Start of every Redis key, such as `meowth:`. Each installation sharing a Redis needs its own  |
 | `REDIS_DB`          | no                | `0`                                   | Database number. Does not replace the prefix: live messages ignore it (see below)             |
-| `SMTP_HOST`         | yes in production | `127.0.0.1` (Mailpit)                 | Mail server                                                                                   |
-| `SMTP_PORT`         | yes in production | `1026` (Mailpit)                      | Mail server port                                                                              |
+| `MAIL_DRIVER`       | no                | `smtp`                                | How mail is sent: `smtp` or `onesignal` (OneSignal's email API)                               |
+| `ONESIGNAL_APP_ID`  | with `onesignal`  |                                       | The OneSignal app's id, a UUID                                                                |
+| `ONESIGNAL_API_KEY` | with `onesignal`  |                                       | Its REST API key. Secret                                                                      |
+| `SMTP_HOST`         | see meaning       | `127.0.0.1` (Mailpit)                 | Mail server. Needed in production with `smtp`                                                 |
+| `SMTP_PORT`         | see meaning       | `1026` (Mailpit)                      | Mail server port. Needed in production with `smtp`                                            |
 | `SMTP_USERNAME`     | no                |                                       | Login for the mail server, if it needs one                                                    |
 | `SMTP_PASSWORD`     | no                |                                       | Password for that login                                                                       |
 | `SMTP_TLS`          | no                | see meaning                           | `tls`, `starttls` or `none`. Production: `tls` on port 465, else `starttls`. Elsewhere `none` |
@@ -125,7 +131,9 @@ their service names as the hosts.
 
 The app refuses to start when a needed variable is missing, and the error names
 it. `APP_KEY`, `APP_URL`, the database, Redis and `REDIS_KEY_PREFIX` are needed
-everywhere; `SMTP_HOST`, `SMTP_PORT` and `MAIL_FROM_ADDRESS` only in production.
+everywhere; `MAIL_FROM_ADDRESS` only in production, as are `SMTP_HOST` and
+`SMTP_PORT` with `smtp`. With `onesignal`, `ONESIGNAL_APP_ID` and
+`ONESIGNAL_API_KEY` are needed everywhere.
 
 On a Redis shared with other apps, give each its own `REDIS_DB` **and** its own
 `REDIS_KEY_PREFIX`. Redis passes published messages, which carry the live alerts,
@@ -133,9 +141,16 @@ across all databases, so only the prefix keeps those apart. `REDIS_DB` must be
 below the server's `databases` setting (16 unless changed): with a higher number
 Redis refuses it, the app logs an error and **uses database 0**.
 
-Mail is sent encrypted in production, unless `SMTP_TLS=none`. Without working
-mail nobody can confirm an address, so nobody new can use the app. Test it
-after setting up: register with your own address and check that the mail arrives.
+SMTP mail is sent encrypted in production, unless `SMTP_TLS=none`. Without
+working mail nobody can confirm an address, so nobody new can use the app. Test
+it after setting up: register with your own address and check that the mail
+arrives.
+
+With `onesignal`, set up and verify the sending domain at OneSignal first (DNS can
+take 48 hours). Mails are then sent as HTML only, and OneSignal stores every
+address written to. In the first real mail, check that the links point straight
+at your `APP_URL`, whether OneSignal tracks the opening (a hidden image) and
+whether it adds an unsubscribe link of its own, above all to a password reset.
 
 For web push, make one pair of keys, copy both lines into the file and add
 `VAPID_SUBJECT`. Do this once: after a change, every device has to subscribe

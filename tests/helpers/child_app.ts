@@ -113,6 +113,14 @@ const probes = {
     return found
   },
 
+  /** Which mailer sends, and what carries its mails. Sends nothing */
+  async mailer() {
+    const { default: mail } = await import('@adonisjs/mail/services/main')
+    const mailer = mail.use()
+
+    return { name: mailer.name, transport: mailer.transport.constructor.name }
+  },
+
   /** How many connections the pool opens for more queries than it allows */
   async pool() {
     const { default: db } = await import('@adonisjs/lucid/services/db')

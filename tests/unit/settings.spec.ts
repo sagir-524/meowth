@@ -1,5 +1,8 @@
 import { test } from '@japa/runner'
 import { execFile } from 'node:child_process'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Probes } from '../helpers/child_app.js'
 
@@ -80,4 +83,81 @@ test.group('Settings at start', () => {
       assert.equal(connections, max)
     })
     .timeout(TIME_LIMIT)
+})
+
+const APP_ID = '3b0c5f6e-1d2a-4c8b-9e7f-0a1b2c3d4e5f'
+const ONESIGNAL = {
+  MAIL_DRIVER: 'onesignal',
+  ONESIGNAL_APP_ID: APP_ID,
+  ONESIGNAL_API_KEY: 'not-a-real-key',
+}
+const NO_SMTP = { SMTP_HOST: '', SMTP_PORT: '' }
+
+test.group('Settings at start | mail', (group) => {
+  /**
+   * An empty folder for the ".env" files, or one of this machine could fill in a
+   * value that a test leaves out. The rest comes from this process.
+   */
+  let noEnvFiles = ''
+  group.setup(async () => {
+    noEnvFiles = await mkdtemp(join(tmpdir(), 'meowth-test-env-'))
+
+    return () => rm(noEnvFiles, { recursive: true, force: true })
+  })
+
+  const settings = (env: Record<string, string>) => ({ ENV_PATH: noEnvFiles, ...env })
+
+  test('mail goes by SMTP unless MAIL_DRIVER says otherwise', async ({ assert }) => {
+    const mailer = await found('mailer', settings({ MAIL_DRIVER: '', ONESIGNAL_API_KEY: '' }))
+
+    assert.deepEqual(mailer, { name: 'smtp', transport: 'SMTPTransport' })
+  }).timeout(TIME_LIMIT)
+
+  test('OneSignal needs no SMTP variables, not even in production', async ({ assert }) => {
+    const env = settings({ ...ONESIGNAL, ...NO_SMTP, NODE_ENV: 'production' })
+
+    assert.deepEqual(await found('mailer', env), {
+      name: 'onesignal',
+      transport: 'OneSignalTransport',
+    })
+  }).timeout(TIME_LIMIT)
+
+  test('OneSignal needs its app id and key, also outside production', async ({ assert }) => {
+    const env = settings({ ...ONESIGNAL, ONESIGNAL_APP_ID: '', ONESIGNAL_API_KEY: '' })
+    const { failed, output } = await start('mailer', env)
+
+    assert.isTrue(failed)
+    assert.notInclude(output, 'RESULT')
+    assert.include(output, 'ONESIGNAL_APP_ID must be')
+    assert.include(output, 'ONESIGNAL_API_KEY is missing')
+  }).timeout(TIME_LIMIT)
+
+  test('refuses an app id that is no UUID, and an unknown driver', async ({ assert }) => {
+    const wrongId = await start('mailer', settings({ ...ONESIGNAL, ONESIGNAL_APP_ID: 'meowth' }))
+    const wrongDriver = await start('mailer', settings({ MAIL_DRIVER: 'sendgrid' }))
+
+    assert.isTrue(wrongId.failed)
+    assert.include(wrongId.output, 'ONESIGNAL_APP_ID')
+    assert.isTrue(wrongDriver.failed)
+    assert.include(wrongDriver.output, 'MAIL_DRIVER')
+  }).timeout(TIME_LIMIT)
+
+  test('production still needs the sender with OneSignal', async ({ assert }) => {
+    const env = settings({ ...ONESIGNAL, NODE_ENV: 'production', MAIL_FROM_ADDRESS: '' })
+    const { failed, output } = await start('mailer', env)
+
+    assert.isTrue(failed)
+    assert.include(output, 'MAIL_FROM_ADDRESS')
+  }).timeout(TIME_LIMIT)
+
+  test('SMTP in production still needs its server and the sender', async ({ assert }) => {
+    const env = settings({ ...NO_SMTP, NODE_ENV: 'production', MAIL_FROM_ADDRESS: '' })
+    const { failed, output } = await start('mailer', env)
+
+    assert.isTrue(failed)
+    for (const name of ['SMTP_HOST', 'SMTP_PORT', 'MAIL_FROM_ADDRESS']) {
+      assert.include(output, name)
+    }
+    assert.notInclude(output, 'ONESIGNAL')
+  }).timeout(TIME_LIMIT)
 })

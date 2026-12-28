@@ -1,4 +1,5 @@
 import env from '#start/env'
+import { ONESIGNAL_URL, OneSignalTransport } from '#services/onesignal_transport'
 import { defineConfig, transports } from '@adonisjs/mail'
 
 /** Mailpit from compose.yaml, which "start/env.ts" only allows outside production */
@@ -16,7 +17,7 @@ const tls =
   (env.get('NODE_ENV') !== 'production' ? 'none' : port === 465 ? 'tls' : 'starttls')
 
 const mailConfig = defineConfig({
-  default: 'smtp',
+  default: env.get('MAIL_DRIVER', 'smtp'),
 
   /**
    * The sender of every mail
@@ -45,6 +46,15 @@ const mailConfig = defineConfig({
       greetingTimeout: 10_000,
       socketTimeout: 20_000,
     }),
+
+    onesignal: () =>
+      new OneSignalTransport({
+        // "start/env.ts" asks for both when this mailer is the one used
+        appId: env.get('ONESIGNAL_APP_ID') ?? '',
+        apiKey: env.get('ONESIGNAL_API_KEY')?.release() ?? '',
+        // Fixed here on purpose: no setting can send the key and the links elsewhere
+        url: ONESIGNAL_URL,
+      }),
   },
 })
 
