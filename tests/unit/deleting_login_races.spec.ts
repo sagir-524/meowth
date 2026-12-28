@@ -449,7 +449,7 @@ test.group('Deleting a login at once with', (group) => {
     return rows
   }
 
-  test('an entry that nobody had locked, so that it starts again', async ({ assert }) => {
+  test('an entry saved after it had locked those of before', async ({ assert }) => {
     const { ben, asBen, benBank, benCash, lonely } = await benEverywhere()
     const spare = await createAccount({ userId: ben.id, name: 'Spare' })
     const client = await db.transaction()
