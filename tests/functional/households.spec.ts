@@ -343,7 +343,8 @@ test.group('The household middleware', () => {
       }
     }
 
-    // Think twice before adding to this list: nothing here may touch household data
+    // Think twice before adding to this list: nothing here may touch household data.
+    // Deleting one's login is the one exception, as it is about all of them at once
     assert.sameMembers(open, [
       'GET /notifications/unread',
       'GET /verify-email',
@@ -353,6 +354,8 @@ test.group('The household middleware', () => {
       'GET /households/create',
       'POST /households',
       'POST /households/:id/open',
+      'GET /account',
+      'POST /account/delete',
       'POST /invitations/:id/accept',
       'POST /invitations/:id/decline',
       'GET /notifications',
