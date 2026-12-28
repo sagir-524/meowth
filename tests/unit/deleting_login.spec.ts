@@ -178,9 +178,43 @@ test.group('Deleting a login', (group) => {
     assert.deepEqual(await balancesOf([wallet]), before)
     assert.equal(before.Wallet, 5)
     for (const { id } of both) assert.exists(await Transaction.find(id))
-    // And then of someone whose login is gone too
+  })
+
+  test('what was between two people goes with the second login', async ({ assert }) => {
+    const { ben, cat, asBen, asCat, asAnn, annBank, benCash, benBank, food } = await family()
+    const wallet = await createAccount({ userId: cat.id, name: 'Wallet', type: 'wallet' })
+    await giveAccess(benCash, cat, { view: true, spend: true, manage: false })
+    const between = [
+      await createEntry({ ...move(benCash, wallet, 9), note: 'Private' }, asBen),
+      await createEntry(move(wallet, benCash, 4), asCat),
+    ]
+    await giveFile(between[0].id, ben, 'between')
+    // Added by one, and repaid on an account of the other
+    const { loan } = await createLoan(lending(null, 'Old friend'), asCat)
+    await addRepayment(loan.id, repaying(benCash, 100), asCat)
+    // What Ann has something to do with
+    const kept = [
+      await createEntry(move(benBank, wallet, 1), asAnn),
+      await createEntry(move(annBank, wallet, 2), asAnn),
+      await createEntry(spend(benCash, food, 3), asCat),
+    ]
+    const before = await balancesOf([annBank])
+
     await remove(cat)
-    for (const { id } of both) assert.exists(await Transaction.find(id))
+    for (const { id } of [...between, ...kept]) assert.exists(await Transaction.find(id))
+    assert.exists(await Loan.find(loan.id))
+    await remove(ben)
+
+    for (const { id } of between) assert.isNull(await Transaction.find(id))
+    assert.isNull(await Attachment.findBy('storagePath', 'between'))
+    assert.isNull(await Loan.find(loan.id))
+    assert.lengthOf(await Transaction.query().where('loanId', loan.id), 0)
+    for (const { id } of kept) assert.exists(await Transaction.find(id))
+    assert.deepEqual(await balancesOf([annBank]), before)
+    for (const { id } of [ben, cat]) {
+      const accounts = await Account.query().where('userId', id)
+      assert.isTrue(accounts.every(({ openingBalance }) => openingBalance === 0))
+    }
   })
 
   test('what a current member recorded on their accounts stays', async ({ assert }) => {

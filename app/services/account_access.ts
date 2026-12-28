@@ -266,10 +266,20 @@ const RECORDED_BY_OTHERS = (table: 'transactions' | 'loans' | 'used') => `exists
     and staying.left_at is null and staying.user_id <> :person
 )`
 
+/**
+ * It is about this person, or about one who has deleted their login before. Nothing is
+ * kept for those, or what was between two of them would stay when both are gone.
+ */
+const IS_GONE = (column: string) => `(${column} = :person or exists (
+  select 1 from users as gone where gone.id = ${column} and gone.deleted_at is not null
+))`
+
 /** No account of anybody else, a former member included, is on either side */
 const ONLY_ON_THEIRS = (table: string) =>
-  `(coalesce(${table}.from_owner_id, :person) = :person
-    and coalesce(${table}.to_owner_id, :person) = :person)`
+  `(${['from', 'to']
+    .map((side) => `${table}.${side}_owner_id`)
+    .map((owner) => `(${owner} is null or ${IS_GONE(owner)})`)
+    .join(' and ')})`
 
 /**
  * A loan goes or stays with all its entries, or what is still owed would change for
@@ -278,7 +288,7 @@ const ONLY_ON_THEIRS = (table: string) =>
  */
 const LOAN_GOES = `(
   not ${RECORDED_BY_OTHERS('loans')}
-  and (loans.created_by = :person or not loans.predates_app)
+  and (not loans.predates_app or ${IS_GONE('loans.created_by')})
   and not exists (
     select 1 from transactions as used
     where used.loan_id = loans.id
@@ -289,7 +299,7 @@ const LOAN_GOES = `(
 /**
  * Keeps the entries that are only the business of a person who deletes their login, in
  * households where others stay: no other current member can see them, and they touch no
- * account but this person's. The rules are those above, as if they had left already: an
+ * account but this person's, or of somebody whose login is gone too. The rules are those above, as if they had left already: an
  * expense is seen by everyone, the rest by whoever recorded it, and nobody can view an
  * account of somebody who has left. So it is the same before and after they leave.
  */

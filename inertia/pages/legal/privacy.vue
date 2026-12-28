@@ -341,10 +341,10 @@ const contents = [
         <li>You leave the others, as described above.</li>
         <li>
           In those, and in households you had left before, entries that no current member can see
-          and that only touch your accounts are deleted, with their files. All others stay,
-          including what you wrote in their notes and attached to them. A loan goes or stays with
-          all its entries: if somebody who stays recorded one of them, all of them stay. Scheduled
-          costs stay.
+          and that only touch your accounts are deleted, with their files. So are those between you
+          and someone who has deleted their login before. All others stay, including what you wrote
+          in their notes and attached to them. A loan goes or stays with all its entries: if
+          somebody who stays recorded one of them, all of them stay. Scheduled costs stay.
         </li>
         <li>
           Your sessions, "Remember me" sign-ins, links, devices, savings target and notifications

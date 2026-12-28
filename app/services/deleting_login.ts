@@ -27,8 +27,8 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * 1. The households where they are alone are deleted ("eraseLocked").
  * 2. They leave the others ("endMembership").
  * 3. What only they could see there goes, also in households they had left before
- *    ("onlyEntriesGoingWith"). No account of anybody else is in it, so no other balance
- *    changes, and nobody who stays could see it, so no list or report does.
+ *    ("onlyEntriesGoingWith"). No account of anybody else is in it, but of people whose
+ *    login is gone too, so no balance changes that somebody still has, and nobody who stays could see it, so no list or report does.
  * 4. Everything that is only theirs goes: sign-ins, links, devices, the savings target,
  *    notifications. The invitations that they answered lose their address.
  * 5. Their row stays without anything about them, for old entries to name. PostgreSQL
@@ -237,7 +237,8 @@ async function lockRows(
   }
 
   const deleted = goes.map((household) => household.id)
-  // Theirs, those they were given rights on, which end, and those of former members of
+  // Not those of people who have deleted their login before. No write can use one, and
+  // nobody reads its balance. Theirs, those they were given rights on, which end, and those of former members of
   // what is deleted, whose balances are kept
   await client.rawQuery(
     `select id from accounts where user_id = ?
