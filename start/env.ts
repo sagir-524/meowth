@@ -19,13 +19,17 @@ const mailsThroughOneSignal = () => process.env.MAIL_DRIVER === 'onesignal'
 const notThroughOneSignal = () => !mailsThroughOneSignal()
 const noSmtpNeeded = () => notInProduction() || mailsThroughOneSignal()
 
-/** A size with its unit, read as bytes */
+/**
+ * A size with its unit, kept as text: what a rule returns is written back to
+ * "process.env", and a process that this one starts would refuse bytes
+ */
 function optionalFileSize(key: string, value?: string) {
   if (!value) return undefined
 
-  const bytes = parseFileSize(value)
-  if (bytes === null) throw new Error(`"${key}" must be a size such as "500mb" or "20gb"`)
-  return bytes
+  if (parseFileSize(value) === null) {
+    throw new Error(`"${key}" must be a size such as "500mb" or "20gb"`)
+  }
+  return value
 }
 
 export default await Env.create(new URL('../', import.meta.url), {

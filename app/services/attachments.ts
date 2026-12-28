@@ -10,6 +10,7 @@ import {
   onlyVisibleEntries,
   onlyVisibleLoans,
 } from '#services/account_access'
+import { parseFileSize } from '#services/file_size'
 import { detectType } from '#services/file_type'
 import {
   attachmentMessages,
@@ -58,8 +59,8 @@ type EntryRow = Pick<Transaction, 'id' | 'householdId' | 'fromAccountId' | 'toAc
 const MAX_NAME = 200
 const MAX_ID = 2_147_483_647
 
-/** Bytes, for the files of all households, unless "ATTACHMENTS_TOTAL_LIMIT" says otherwise */
-const DEFAULT_TOTAL_LIMIT = 20 * 1024 ** 3
+/** For the files of all households, unless "ATTACHMENTS_TOTAL_LIMIT" says otherwise */
+const DEFAULT_TOTAL_LIMIT = '20gb'
 const STORAGE_LOCK = 'attachment_storage'
 
 /** An absolute path is used as it is, any other is under the app root */
@@ -214,7 +215,9 @@ async function checkStorage(household: HouseholdRef, client: TransactionClientCo
   }
 
   await client.rawQuery('select pg_advisory_xact_lock(hashtext(?))', [STORAGE_LOCK])
-  if ((await storedBytes(client)) > env.get('ATTACHMENTS_TOTAL_LIMIT', DEFAULT_TOTAL_LIMIT)) {
+  // "start/env.ts" has checked that it can be read
+  const limit = parseFileSize(env.get('ATTACHMENTS_TOTAL_LIMIT', DEFAULT_TOTAL_LIMIT))!
+  if ((await storedBytes(client)) > limit) {
     logger.warn('Refused files, as ATTACHMENTS_TOTAL_LIMIT is reached')
     throw new AttachmentError(attachmentMessages.appFull)
   }
