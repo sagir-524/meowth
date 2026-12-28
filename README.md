@@ -20,8 +20,9 @@ The requirements are in [docs/PLAN.md](docs/PLAN.md).
 
 ## Local development
 
-Needs Node 24 and Docker. Only PostgreSQL, Redis and Mailpit run in Docker, on
-ports 5433, 6380 and 1026.
+Needs Node 24 and Docker. Only PostgreSQL, Redis, Mailpit and SeaweedFS run in
+Docker, on ports 5433, 6380, 1026 and 8333. SeaweedFS is an S3 store for attached
+files; the app does not use it yet.
 
 ```sh
 npm install

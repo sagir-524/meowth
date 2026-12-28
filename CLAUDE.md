@@ -16,11 +16,11 @@ node ace migration:run
 npm run dev
 ```
 
-PostgreSQL, Redis and Mailpit run in Docker (`compose.yaml`) on `127.0.0.1:5433`, `127.0.0.1:6380` and `127.0.0.1:1026`; the app runs on the host. Mailpit keeps every mail the app sends, to read at http://127.0.0.1:8026. Register in the app, or make an account with `node ace user:create`. Ports 5432 and 6379 belong to other software on this machine, so don't use or touch them. The test databases are created by `docker/postgres/init.sql`, which only runs when the data volume is empty.
+PostgreSQL, Redis, Mailpit and SeaweedFS run in Docker (`compose.yaml`) on `127.0.0.1:5433`, `127.0.0.1:6380`, `127.0.0.1:1026` and `127.0.0.1:8333`; the app runs on the host. Mailpit keeps every mail the app sends, to read at http://127.0.0.1:8026. SeaweedFS is the S3 store for attached files, which the app does not use yet: its bucket is `meowth`, made on start, and the key and secret are in `compose.yaml`. Register in the app, or make an account with `node ace user:create`. Ports 5432 and 6379 belong to other software on this machine, so don't use or touch them. The test databases are created by `docker/postgres/init.sql`, which only runs when the data volume is empty.
 
 ## Commands
 
-- `npm run services:up` / `npm run services:down` — start (and wait for health) or stop PostgreSQL, Redis and Mailpit; data volumes are kept
+- `npm run services:up` / `npm run services:down` — start (and wait for health) or stop PostgreSQL, Redis, Mailpit and SeaweedFS; data volumes are kept
 - `npm run dev` — dev server with HMR (`node ace serve --hmr`); hot-hook reloads controllers and middleware without a restart
 - `npm run worker` — background jobs such as limit alerts and reminders; run it beside the dev server. It restarts when a file it uses changes. In production, run `node ace.js worker` from `build/` with the server's environment
 - `npm run build` / `npm start` — production build into `build/`, then run `bin/server.js`
