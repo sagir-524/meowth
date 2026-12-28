@@ -139,7 +139,8 @@ const hiddenLoans = (count: number) =>
             <span class="font-medium wrap-anywhere">{{ household.name }}</span>
             <span>Entries that only you can see, which are deleted: {{ household.entries }}.</span>
             <span v-if="household.hasScheduledCosts">
-              Scheduled costs that are set to your accounts stay, with no account.
+              Scheduled costs that are set to your accounts stay, with no account. They then count
+              in "Safe to spend" of the member who added them.
             </span>
             <span v-if="household.hiddenLoans">{{ hiddenLoans(household.hiddenLoans) }}</span>
           </li>

@@ -320,8 +320,8 @@ const ONLY_ON_THEIRS = (table: string) =>
 
 /**
  * A loan goes or stays with all its entries, or what is still owed would change for
- * whoever keeps it. Whoever recorded one of these still sees that. One from before the app has no entry that says whose it is, so it
- * only goes with whoever added it.
+ * whoever keeps it. Whoever recorded one of these still sees that. One from before the
+ * app has no entry that says whose it is, so it only goes with whoever added it.
  */
 const LOAN_GOES = `(
   not ${RECORDED_BY_OTHERS('loans')}
@@ -336,9 +336,10 @@ const LOAN_GOES = `(
 /**
  * Keeps the entries that are only the business of a person who deletes their login, in
  * households where others stay: no other current member can see them, and they touch no
- * account but this person's, or of somebody whose login is gone too. The rules are those above, as if they had left already: an
- * expense is seen by everyone, the rest by whoever recorded it, and nobody can view an
- * account of somebody who has left. So it is the same before and after they leave.
+ * account but this person's, or of somebody whose login is gone too. The rules are those
+ * above, as if they had left already: an expense is seen by everyone, the rest by whoever
+ * recorded it, and nobody can view an account of somebody who has left. So it is the same
+ * before and after they leave.
  */
 export function onlyEntriesGoingWith<Query extends Conditions>(
   query: Query,
