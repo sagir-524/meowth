@@ -5,7 +5,7 @@ import { Paperclip } from '@lucide/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { useAccountNames, usePersonalLabel } from '~/lib/accounts'
-import { archivedLabel, categoryLabel } from '~/lib/entries'
+import { archivedLabel, categoryLabel, formerLabel } from '~/lib/entries'
 import { longDate } from '~/lib/scheduled'
 import Money from '~/components/money.vue'
 
@@ -20,8 +20,14 @@ const types = { expense: 'Expense', income: 'Income', transfer: 'Transfer', loan
 /** The account that "Add expenses" is needed on: the money leaves it, or else arrives */
 const inCharge = computed(() => (props.entry.fromAccount ?? props.entry.toAccount)!)
 
+/** An entry on an account of someone who has left cannot be changed by anyone here */
+const onFormerAccount = computed(() =>
+  [props.entry.fromAccount, props.entry.toAccount].some((account) => account?.former)
+)
+
 const details = computed(() => {
-  const { type, category, fromAccount, toAccount, date, note, createdBy, personalFor } = props.entry
+  const { type, category, fromAccount, toAccount, date, note, personalFor } = props.entry
+  const { createdBy, createdByFormer } = props.entry
 
   return [
     { label: 'Type', value: types[type] },
@@ -37,7 +43,7 @@ const details = computed(() => {
     personalFor && { label: 'Cost for', value: personalLabel(personalFor)! },
     { label: 'Date', value: longDate(date) },
     note ? { label: 'Note', value: note } : null,
-    { label: 'Entered by', value: createdBy },
+    { label: 'Entered by', value: formerLabel(createdBy, createdByFormer) },
   ].filter((row) => row !== null)
 })
 </script>
@@ -45,7 +51,12 @@ const details = computed(() => {
 <template>
   <div class="grid min-w-0 gap-4">
     <p class="bg-muted rounded-md px-3 py-2 text-sm wrap-anywhere">
-      You cannot change this entry, because you cannot add expenses to "{{ inCharge.name }}".
+      <template v-if="onFormerAccount">
+        This entry cannot be changed, because it is on an account of a former member.
+      </template>
+      <template v-else>
+        You cannot change this entry, because you cannot add expenses to "{{ inCharge.name }}".
+      </template>
     </p>
 
     <p class="text-2xl font-semibold wrap-anywhere">

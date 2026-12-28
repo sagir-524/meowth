@@ -11,6 +11,9 @@ import { lastDay, STATUS } from '~/lib/invitations'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
+import DeleteHousehold, { type Deleting } from '~/components/households/delete_household.vue'
+import LeaveHousehold from '~/components/households/leave_household.vue'
+import MemberList from '~/components/households/member_list.vue'
 import InviteForm from '~/components/households/invite_form.vue'
 import ReceivedInvitations from '~/components/households/received_invitations.vue'
 import { Badge } from '~/components/ui/badge'
@@ -39,20 +42,7 @@ defineProps<{
     hasScheduledCosts: boolean
   } | null
   /** What goes if they delete it. Null for everyone but an owner who is alone in it */
-  deleting: {
-    /** Accounts of theirs whose balance changes. In paisa, and negative is a debt on a card */
-    accounts: {
-      id: number
-      name: string
-      type: string
-      archived: boolean
-      balance: number
-      balanceAfter: number
-    }[]
-    /** Only those that they can see. The others go too, which the page says without a number */
-    entries: number
-    files: number
-  } | null
+  deleting: Deleting | null
   /** Null for everyone but the owner, who is also the only one that can invite */
   invitations: Data.Invitation[] | null
   received: Data.ReceivedInvitation[]
@@ -66,12 +56,26 @@ const description = computed(() => `The people who share the budget of "${househ
 
 const isUnanswered = ({ status }: Data.Invitation) => status === 'open' || status === 'expired'
 
-// An answer, or an invitation of their own, may have come in
+// An answer, or an invitation of their own, may have come in, and the owner or the
+// members may have changed. Someone who was removed meanwhile gets their other
+// household, so the household is asked for too.
 watch(alertsReceived, () =>
-  router.reload({ only: ['members', 'invitations', 'received', 'unreadNotifications'] })
+  router.reload({
+    only: [
+      ...['householdId', 'households', 'members', 'ownerId', 'leaving', 'deleting'],
+      ...['invitations', 'received', 'storageShare', 'unreadNotifications'],
+    ],
+  })
 )
 
 const inviting = ref(false)
+watch(
+  () => page.props.householdId,
+  () => {
+    inviting.value = false
+    confirmOpen.value = false
+  }
+)
 const busy = ref(false)
 const visit = {
   preserveScroll: true,
@@ -123,28 +127,7 @@ function restoreFocus(event: Event) {
 
     <section aria-labelledby="members">
       <h2 id="members" class="mb-2 font-semibold">Members</h2>
-      <Card class="py-0">
-        <ul class="divide-y">
-          <li
-            v-for="member in members"
-            :key="member.id"
-            class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3"
-          >
-            <div class="min-w-0">
-              <h3 class="font-medium wrap-anywhere">
-                {{ member.fullName || member.email }}
-                <span v-if="member.id === page.props.user?.id" class="text-muted-foreground">
-                  (you)
-                </span>
-              </h3>
-              <p v-if="member.fullName" class="text-muted-foreground text-sm wrap-anywhere">
-                {{ member.email }}
-              </p>
-            </div>
-            <Badge v-if="member.id === ownerId" variant="outline">Owner</Badge>
-          </li>
-        </ul>
-      </Card>
+      <MemberList :key="page.props.householdId!" :members="members" :owner-id="ownerId" />
       <p v-if="!invitations" class="text-muted-foreground mt-2 text-sm">
         Only the owner can invite others.
       </p>
@@ -198,7 +181,7 @@ function restoreFocus(event: Event) {
       </Card>
     </section>
 
-    <section v-if="storageShare !== undefined" aria-labelledby="files">
+    <section v-if="invitations && storageShare !== undefined" aria-labelledby="files">
       <h2 id="files" class="mb-2 font-semibold">Attached files</h2>
       <Card class="py-0">
         <CardContent class="px-4 py-3 text-sm">
@@ -209,6 +192,14 @@ function restoreFocus(event: Event) {
         </CardContent>
       </Card>
     </section>
+
+    <!-- The owner has the second of these, also when it is not theirs to use yet -->
+    <LeaveHousehold v-if="leaving" :key="page.props.householdId!" :leaving="leaving" />
+    <DeleteHousehold
+      v-if="page.props.user?.id === ownerId"
+      :key="page.props.householdId!"
+      :deleting="deleting"
+    />
 
     <template v-if="invitations">
       <ResponsiveDialog

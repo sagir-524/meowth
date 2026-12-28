@@ -5,7 +5,7 @@ import { today } from '#services/dates'
 import type User from '#models/user'
 import { baseUrl, browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { family, type Family } from '#tests/helpers/former_member'
-import { leave } from '#tests/helpers/households'
+import { createOtherHousehold, leave } from '#tests/helpers/households'
 import { waitForLocks } from '#tests/helpers/ledger'
 import { takingBack } from '#tests/helpers/private_household'
 
@@ -122,6 +122,31 @@ test.group('Former members', (group) => {
     for (const path of [...pages, ...others]) assert.notInclude(await seen(path), 'Ben bank', path)
     for (const path of pages) assert.include(await seen(path), '"Ben"', path)
     for (const path of others) assert.notInclude(await seen(path), 'Ben', path)
+  })
+
+  test('the filter of the list names one who has left, and nobody else', async ({ assert }) => {
+    const home = await family()
+    const { ben, cat } = home
+    const visit = await login(home.ann)
+    const chosen = async (query: string) => {
+      const { props } = await inertiaPage(visit, `/transactions?month=all&${query}`)
+      return props.formerChosen
+    }
+    const nobody = { person: null, for: null }
+    // A member is among the choices anyway
+    assert.deepEqual(await chosen(`for=${ben.id}&person=${ben.id}`), nobody)
+
+    await leave(ben)
+    await leave(cat)
+    const named = { id: ben.id, name: 'Ben' }
+    assert.deepEqual(await chosen(`for=${ben.id}&person=${ben.id}`), { person: named, for: named })
+    // Cat has left too, but no entry names her
+    assert.deepEqual(await chosen(`for=${cat.id}&person=${cat.id}`), nobody)
+
+    const { owner: stranger } = await createOtherHousehold('Office')
+    for (const id of [stranger.id, MISSING]) {
+      assert.deepEqual(await chosen(`for=${id}&person=${id}`), nobody)
+    }
   })
 
   test('pages offer no change of what is on their account', async ({ assert }) => {

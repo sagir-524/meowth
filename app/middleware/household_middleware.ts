@@ -1,7 +1,8 @@
 import type User from '#models/user'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
-import { findMember, type Member } from '#services/households'
+import { findMember, safeId, type Member } from '#services/households'
+import { hasLeft } from '#services/household_members'
 import { StaleHouseholdException } from '#exceptions/stale_household_exception'
 
 declare module '@adonisjs/core/http' {
@@ -50,27 +51,43 @@ export default class HouseholdMiddleware {
 
     if (!member) {
       ctx.session.reflash()
+      // Or their button would seem to have done nothing
+      if (!isRead && (await isOfLeft(ctx, user))) ctx.session.flash('error', NO_LONGER_THERE)
       return ctx.response.redirect().toRoute('households.create')
     }
-    if (!isRead) refuseStale(pageHousehold(ctx), member)
+    if (!isRead) await refuseStale(ctx, user, member)
 
     ctx.member = member
     return next()
   }
 }
 
+const NO_LONGER_THERE =
+  'You are no longer in the household of this page, so nothing was saved. Reload the page to continue.'
+
 /**
  * The browser sends the header with everything, so a change without it does not
  * come from a page that knows its household, and is refused too.
  */
-function refuseStale(from: number | undefined, { householdId }: Member) {
+async function refuseStale(ctx: HttpContext, user: User, { householdId }: Member) {
+  const from = pageHousehold(ctx)
   if (from === householdId) return
 
+  if (!from) {
+    throw new StaleHouseholdException(
+      'This page is out of date, so nothing was saved. Reload the page and try again.'
+    )
+  }
   throw new StaleHouseholdException(
-    from
-      ? 'Another household was opened since this page was loaded, so nothing was saved. Reload the page to continue.'
-      : 'This page is out of date, so nothing was saved. Reload the page and try again.'
+    (await isOfLeft(ctx, user))
+      ? NO_LONGER_THERE
+      : 'Another household was opened since this page was loaded, so nothing was saved. Reload the page to continue.'
   )
+}
+
+/** Whether the page is of a household that they have left, or were removed from */
+async function isOfLeft(ctx: HttpContext, { id }: User) {
+  return hasLeft(safeId(pageHousehold(ctx) ?? 0), id)
 }
 
 /** Nothing for a header that is missing or not an id */

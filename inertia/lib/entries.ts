@@ -25,6 +25,11 @@ export function personalForHref(personId: number, month: string) {
   return `${urlFor('transactions.index')}?for=${personId}&month=${month}`
 }
 
+/** The name of a person, with words for someone who has left the household */
+export function formerLabel(name: string, former?: boolean) {
+  return former ? `${name} (former member)` : name
+}
+
 type CategoryName = { name: string; parentName?: string | null }
 
 /** "Food → Groceries" for a subcategory */

@@ -2,9 +2,6 @@
 import type { routes } from './index.ts'
 
 export interface ApiDefinition {
-  eventStream: typeof routes['event_stream']
-  subscribe: typeof routes['subscribe']
-  unsubscribe: typeof routes['unsubscribe']
   home: typeof routes['home']
   notifications: {
     unread: typeof routes['notifications.unread']
@@ -51,6 +48,7 @@ export interface ApiDefinition {
     store: typeof routes['households.store']
     open: typeof routes['households.open']
     show: typeof routes['households.show']
+    destroy: typeof routes['households.destroy']
   }
   push: {
     key: typeof routes['push.key']
@@ -61,6 +59,11 @@ export interface ApiDefinition {
   dashboard: typeof routes['dashboard']
   reports: {
     index: typeof routes['reports.index']
+  }
+  householdMembers: {
+    leave: typeof routes['household_members.leave']
+    remove: typeof routes['household_members.remove']
+    passOn: typeof routes['household_members.pass_on']
   }
   invitations: {
     store: typeof routes['invitations.store']
@@ -121,4 +124,7 @@ export interface ApiDefinition {
     archive: typeof routes['categories.archive']
     restore: typeof routes['categories.restore']
   }
+  eventStream: typeof routes['event_stream']
+  subscribe: typeof routes['subscribe']
+  unsubscribe: typeof routes['unsubscribe']
 }

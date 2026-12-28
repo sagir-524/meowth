@@ -12,6 +12,7 @@ import {
   archivedBalanceWarnings,
   filterOptions,
   findEntryOrFail,
+  formerChosen,
   listEntries,
 } from '#services/transactions'
 import { readFilters, validateEntry, validateRemovals } from '#validators/transaction'
@@ -53,6 +54,7 @@ export default class TransactionsController {
       accounts: AccountOptionTransformer.transform(options.accounts),
       categories: CategoryOptionTransformer.transform(options.categories),
       people: UserTransformer.transform(options.people),
+      formerChosen: await formerChosen(member, filters),
     })
   }
 

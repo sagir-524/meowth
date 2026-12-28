@@ -6,6 +6,7 @@ import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { usableAccounts, useAccountNames } from '~/lib/accounts'
+import { formerLabel } from '~/lib/entries'
 import { directionLabel, outstandingLabel, repaidShare } from '~/lib/loans'
 import { taka } from '~/lib/money'
 import { longDate } from '~/lib/scheduled'
@@ -43,6 +44,10 @@ const props = defineProps<{
 const page = usePage()
 /** A repayment needs an account to put it on */
 const canRepay = computed(() => usableAccounts(page.props.entryForm?.accounts ?? []).length > 0)
+
+const onFormerAccount = computed(() =>
+  props.entries.some(({ fromAccount, toAccount }) => fromAccount?.former || toAccount?.former)
+)
 
 const opening = computed(() => props.entries.find((entry) => entry.loan?.part === 'opening'))
 const hasRepayments = computed(() => props.loan.repaid > 0)
@@ -159,7 +164,12 @@ const action = 'h-11 md:h-9'
       </template>
 
       <p v-if="!may.change" class="text-muted-foreground -mt-3 text-sm">
-        You cannot change this loan, because you cannot add expenses to its account.
+        <template v-if="onFormerAccount">
+          This loan cannot be changed, because it has an entry on an account of a former member.
+        </template>
+        <template v-else>
+          You cannot change this loan, because you cannot add expenses to its account.
+        </template>
       </p>
       <p v-else-if="hasRepayments && may.delete" class="text-muted-foreground -mt-3 text-sm">
         To delete this loan, delete its repayments first.
@@ -226,7 +236,7 @@ const action = 'h-11 md:h-9'
               </div>
               <p class="text-muted-foreground text-sm wrap-anywhere">
                 {{ longDate(entry.date) }} · {{ accountText(entry) }} · entered by
-                {{ entry.createdBy }}
+                {{ formerLabel(entry.createdBy, entry.createdByFormer) }}
               </p>
               <p v-if="entry.note" class="text-sm wrap-anywhere">{{ entry.note }}</p>
               <ul v-if="entry.attachments.length" aria-label="Attachments" class="grid min-w-0">

@@ -1,7 +1,7 @@
 import { CreditCard, Landmark, Smartphone, Banknote } from '@lucide/vue'
 import { usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
-import { archivedLabel } from '~/lib/entries'
+import { archivedLabel, formerLabel } from '~/lib/entries'
 
 export type AccountType = Data.Account['type']
 
@@ -21,8 +21,9 @@ export function personName(person: Data.User) {
 export function usePersonalLabel() {
   const page = usePage()
 
-  return (person: { id: number; name: string } | null) =>
-    person && `Personal · ${person.id === page.props.user?.id ? 'You' : person.name}`
+  return (person: { id: number; name: string; former?: boolean } | null) =>
+    person &&
+    `Personal · ${person.id === page.props.user?.id ? 'You' : formerLabel(person.name, person.former)}`
 }
 
 /** What someone was given on another's account, or nothing if that is nothing */
@@ -39,7 +40,14 @@ export function rightsText({ access }: Pick<Data.Account, 'access'>) {
 }
 
 /** Any account that is shown by its name. The owner is missing on made-up choices only. */
-export type NamedAccount = { name: string; archived?: boolean; userId?: number; owner?: string }
+export type NamedAccount = {
+  name: string
+  archived?: boolean
+  userId?: number
+  owner?: string
+  /** Its owner has left the household, so its own name is not sent */
+  former?: boolean
+}
 
 /**
  * The accounts that a form offers to take money from: those the person can add
@@ -68,6 +76,8 @@ export function useAccountNames() {
   /** "City Bank", or "City Bank (Shanta)", for use within a line of text */
   const accountName = (account: NamedAccount) => {
     const owner = ownerOf(account)
+    if (account.former) return `Account of ${formerLabel(owner!, true)}`
+
     return archivedLabel(owner ? `${account.name} (${owner})` : account.name, account.archived)
   }
 

@@ -8,45 +8,6 @@ import type { routes } from './index.ts'
 export type ParamValue = string | number | bigint | boolean
 
 export interface Registry {
-  'event_stream': {
-    methods: ["GET","HEAD"]
-    pattern: '/__transmit/events'
-    types: {
-      body: {}
-      paramsTuple: []
-      params: {}
-      query: {}
-      response: unknown
-      errorResponse: unknown
-      rawResponse: ExtractRawResponse<unknown>
-    }
-  }
-  'subscribe': {
-    methods: ["POST"]
-    pattern: '/__transmit/subscribe'
-    types: {
-      body: {}
-      paramsTuple: []
-      params: {}
-      query: {}
-      response: unknown
-      errorResponse: unknown
-      rawResponse: ExtractRawResponse<unknown>
-    }
-  }
-  'unsubscribe': {
-    methods: ["POST"]
-    pattern: '/__transmit/unsubscribe'
-    types: {
-      body: {}
-      paramsTuple: []
-      params: {}
-      query: {}
-      response: unknown
-      errorResponse: unknown
-      rawResponse: ExtractRawResponse<unknown>
-    }
-  }
   'home': {
     methods: ["GET","HEAD"]
     pattern: '/'
@@ -526,6 +487,58 @@ export interface Registry {
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/households_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/households_controller').default['show']>>>
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/households_controller').default['show']>>>
+    }
+  }
+  'households.destroy': {
+    methods: ["POST"]
+    pattern: '/household/delete'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/household').deleteHouseholdValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/household').deleteHouseholdValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/households_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/households_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/households_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'household_members.leave': {
+    methods: ["POST"]
+    pattern: '/household/leave'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/household_members_controller').default['leave']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/household_members_controller').default['leave']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/household_members_controller').default['leave']>>>
+    }
+  }
+  'household_members.remove': {
+    methods: ["POST"]
+    pattern: '/household/members/:id/remove'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/household_members_controller').default['remove']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/household_members_controller').default['remove']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/household_members_controller').default['remove']>>>
+    }
+  }
+  'household_members.pass_on': {
+    methods: ["POST"]
+    pattern: '/household/members/:id/pass-on'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/household_members_controller').default['passOn']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/household_members_controller').default['passOn']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/household_members_controller').default['passOn']>>>
     }
   }
   'invitations.store': {
@@ -1085,6 +1098,45 @@ export interface Registry {
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['restore']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['restore']>>>
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['restore']>>>
+    }
+  }
+  'event_stream': {
+    methods: ["GET","HEAD"]
+    pattern: '/__transmit/events'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: unknown
+      errorResponse: unknown
+      rawResponse: ExtractRawResponse<unknown>
+    }
+  }
+  'subscribe': {
+    methods: ["POST"]
+    pattern: '/__transmit/subscribe'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: unknown
+      errorResponse: unknown
+      rawResponse: ExtractRawResponse<unknown>
+    }
+  }
+  'unsubscribe': {
+    methods: ["POST"]
+    pattern: '/__transmit/unsubscribe'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: unknown
+      errorResponse: unknown
+      rawResponse: ExtractRawResponse<unknown>
     }
   }
 }
