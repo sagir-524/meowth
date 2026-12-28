@@ -78,7 +78,8 @@ Scheduled costs and card payments are reminded of from 08:00 Bangladesh time, 3 
 Any log entry, including a loan repayment, can carry images or documents, and none are required.
 
 - A phone user can take a photo of a receipt or choose a file.
-- Files are stored in a folder set by an environment variable, on a persistent volume in production, with their details in PostgreSQL.
+- Files are stored in a folder on a persistent volume, or in a private bucket of an S3 store, as an environment variable says, with their details in PostgreSQL. They are only opened through the app, never by a link to the store.
+- When the store is not available, files cannot be opened or added. Everything else works, and an entry can be saved without files.
 - Only signed-in people who can see the entry can open them.
 - Images, PDF and office documents, up to 10 MB each and 10 for an entry. The type is decided by the content.
 - The files of a household can take up to 500 MB together, and there is a limit for the whole app. Deleting files or entries makes room. Only the owner sees how much is used, roughly, as it counts files of entries that they may not see.

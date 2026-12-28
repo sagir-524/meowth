@@ -12,7 +12,7 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 /** After which a process is killed, whatever the test does */
 const TIME_LIMIT = 28_000
 
-type Cleanup = (undo: () => Promise<void>) => void
+type Cleanup = (undo: () => Promise<void> | void) => void
 
 /** Shared by the processes of a test. Under this run's own, so other slots do not hear them */
 export const childPrefix = () => `${env.get('REDIS_KEY_PREFIX')}child:`
@@ -25,7 +25,8 @@ export async function until(what: string, isTrue: () => unknown, limit = 10_000)
   }
 }
 
-async function freePort() {
+/** Where nothing listens, for a server or for one that is down */
+export async function freePort() {
   const server = createServer().listen(0, '127.0.0.1')
   await once(server, 'listening')
   const { port } = server.address() as AddressInfo
@@ -122,18 +123,23 @@ export async function startWorker(settings: Record<string, string>, cleanup: Cle
   return worker
 }
 
-/** A way to the Redis of the tests that can be cut, or go silent, without touching Redis */
-export async function redisProxy(cleanup: Cleanup) {
+/** A way to a server of the tests that can be cut, or go silent, without touching that server */
+export async function proxyTo(host: string, target: number, cleanup: Cleanup) {
   const sockets = new Set<Socket>()
-  let silent = false
+  /** Bytes that still get through, in each direction */
+  const left = { requests: Infinity, answers: Infinity }
   const server = createServer((near) => {
-    const far = connect(env.get('REDIS_PORT'), env.get('REDIS_HOST'))
-    for (const [from, to] of [
-      [near, far],
-      [far, near],
-    ]) {
+    const far = connect(target, host)
+    for (const [from, to, kind] of [
+      [near, far, 'requests'],
+      [far, near, 'answers'],
+    ] as const) {
       sockets.add(from)
-      from.on('data', (data) => silent || to.write(data))
+      from.on('data', (data: Buffer) => {
+        const part = data.subarray(0, left[kind])
+        left[kind] -= part.length
+        if (part.length) to.write(part)
+      })
       from.on('error', () => {})
       from.on('close', () => {
         sockets.delete(from)
@@ -141,8 +147,8 @@ export async function redisProxy(cleanup: Cleanup) {
       })
     }
   })
-  const listen = async (port: number) => {
-    server.listen(port, '127.0.0.1')
+  const listen = async (at: number) => {
+    server.listen(at, '127.0.0.1')
     await once(server, 'listening')
   }
   const cut = async () => {
@@ -157,12 +163,23 @@ export async function redisProxy(cleanup: Cleanup) {
   cleanup(cut)
 
   return {
-    settings: { REDIS_HOST: '127.0.0.1', REDIS_PORT: String(port) },
+    port,
     cut,
     /** Takes what it gets and never answers */
-    silence: () => (silent = true),
+    silence: () => void Object.assign(left, { requests: 0, answers: 0 }),
+    /** Passes requests on, but only so many bytes of what is answered */
+    stopAnswers: (after = 0) => void (left.answers = after),
     restore: () => listen(port),
+    /** Connections that are open to it */
+    connections: () => sockets.size / 2,
   }
+}
+
+/** The Redis of the tests, through a proxy */
+export async function redisProxy(cleanup: Cleanup) {
+  const proxy = await proxyTo(env.get('REDIS_HOST'), env.get('REDIS_PORT'), cleanup)
+
+  return { ...proxy, settings: { REDIS_HOST: '127.0.0.1', REDIS_PORT: String(proxy.port) } }
 }
 
 /**

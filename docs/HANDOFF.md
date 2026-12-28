@@ -90,6 +90,8 @@ Wanted: web push, and email in production. Mail stays on Mailpit locally.
 
 ## Plan input: object storage (MinIO)
 
+**Built, with SeaweedFS.** `DRIVE_DISK=s3` keeps attached files in a bucket; the rules are in [entries.md](guide/entries.md) and [operations.md](guide/operations.md). A folder stays the default. **Left:** a command that finds files without a row, copying files that are already in a folder, and a bucket with a key of its own in production. The rest of this section is what it was planned from.
+
 **Read this first.** MinIO's free edition no longer gets updates. Ready-made images and binaries ended in October 2025, it went into maintenance mode in December 2025, and the repository was archived in 2026. Published security problems stay open in it. Options:
 
 | Option                                                 | For                                             | Against                                                            |
@@ -98,7 +100,7 @@ Wanted: web push, and email in production. Mail stays on Mailpit locally.
 | A hosted S3 service, such as Cloudflare R2 or AWS S3   | No server to look after, no load on the 2 cores | Costs, and files leave your server                                 |
 | MinIO, built from source or from a third party's image | What you asked for                              | No fixes from the project. If used, keep it off the public network |
 
-**How it is now (checked).** Only `app/services/attachments.ts` stores, reads and removes files, on the local disk under `ATTACHMENTS_PATH`. Names are random UUIDs in `attachments.storage_path`. So the change stays in one service.
+**How it was.** Only `app/services/attachments.ts` stored, read and removed files, on the local disk under `ATTACHMENTS_PATH`. Names are random UUIDs in `attachments.storage_path`. So the change stays in one service.
 
 **Suggested way.** `@adonisjs/drive` 4 supports AdonisJS 7. It needs `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner`. These are new dependencies to approve. Keep the local disk as a second driver. MinIO needs path-style addresses (`forcePathStyle: true`); confirm that Drive 4 passes this on.
 
@@ -141,7 +143,7 @@ If PostgreSQL, Redis and the object store share the machine, measure with one we
 - Name it `ecosystem.config.cjs`, because `package.json` has `"type": "module"`.
 - Run from `build/`, after `npm ci --omit=dev` there.
 - Keep secrets out of the committed file. AdonisJS reads a `.env` from the app folder, or from the folder named in `ENV_PATH`, so it can stay outside `build/`. The web server and worker need the same values.
-- Set `ATTACHMENTS_PATH`, while files are on disk, to an absolute path outside `build/`, which each build replaces.
+- With `DRIVE_DISK=fs`, set `ATTACHMENTS_PATH` to an absolute path outside `build/`, which each build replaces.
 - Do not set `wait_ready` without a change: PM2 waits for the message `ready`, and AdonisJS sends a different one. In cluster mode PM2 already waits until the port is open.
 - Set `kill_timeout` to 25 seconds for both, see "Stopping" in [operations.md](guide/operations.md). PM2's default is far shorter.
 - Set `max_memory_restart` from measured use.

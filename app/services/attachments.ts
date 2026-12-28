@@ -1,4 +1,3 @@
-import app from '@adonisjs/core/services/app'
 import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
@@ -10,6 +9,8 @@ import {
   onlyVisibleEntries,
   onlyVisibleLoans,
 } from '#services/account_access'
+import { openFile, removeFiles, storeFiles } from '#services/attachment_store'
+import { StoreUnavailableException } from '#exceptions/store_unavailable_exception'
 import { parseFileSize } from '#services/file_size'
 import { detectType } from '#services/file_type'
 import {
@@ -19,21 +20,23 @@ import {
   MAX_HOUSEHOLD_STORAGE,
 } from '#services/attachment_rules'
 import { randomUUID } from 'node:crypto'
-import { mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises'
-import { basename, join, resolve } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import type Transaction from '#models/transaction'
 import type { HouseholdRef, Member } from '#services/households'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 
+export { attachmentsPath } from '#services/attachment_disks'
+export { removeFiles }
+
 /**
- * The only place that stores, reads and removes attached files. It knows
- * nothing about the kind of entry, so anything that writes a "transactions" row
- * can use it. It does know that an entry belongs to a household and who can see it,
+ * The only place that stores, reads and removes attached files, by way of
+ * "attachment_store.ts". It knows nothing about the kind of entry, so anything that
+ * writes a "transactions" row can use it. It does know that an entry belongs to a household and who can see it,
  * and to a member the files of any other entry do not exist.
  *
- * A file is written before its row is committed and removed after its row is
- * gone, so a row never points at nothing.
+ * A file is stored before its row is written and removed after its row is gone, so a
+ * row never points at nothing. The store can be slow, so no transaction is open then.
  */
 
 /** A file as it arrived, not yet checked */
@@ -62,14 +65,6 @@ const MAX_ID = 2_147_483_647
 /** For the files of all households, unless "ATTACHMENTS_TOTAL_LIMIT" says otherwise */
 const DEFAULT_TOTAL_LIMIT = '20gb'
 const STORAGE_LOCK = 'attachment_storage'
-
-/** An absolute path is used as it is, any other is under the app root */
-export function attachmentsPath() {
-  return resolve(app.makePath(), env.get('ATTACHMENTS_PATH') || 'storage/attachments')
-}
-
-/** Stored names are random, and "basename" keeps them inside the folder */
-const filePath = (storagePath: string) => join(attachmentsPath(), basename(storagePath))
 
 /**
  * The name to show and to download as: without folders or control characters,
@@ -125,20 +120,15 @@ export async function saveWithAttachments<T extends EntryRow>(
   member: Member
 ): Promise<T> {
   const files = await check(add)
-  const written: string[] = []
+  await storeFiles(files).catch((error) => {
+    if (!(error instanceof StoreUnavailableException)) throw error
+    throw new AttachmentError(attachmentMessages.unavailable)
+  })
+
   let removed: string[] = []
   let entry: T
 
   try {
-    if (files.length) await mkdir(attachmentsPath(), { recursive: true, mode: 0o700 })
-    for (const file of files) {
-      written.push(file.storagePath)
-      await writeFile(filePath(file.storagePath), await readFile(file.tmpPath), {
-        flag: 'wx',
-        mode: 0o600,
-      })
-    }
-
     entry = await db.transaction(async (client) => {
       const saved = await write(client)
       if (saved.householdId !== member.householdId) {
@@ -174,7 +164,7 @@ export async function saveWithAttachments<T extends EntryRow>(
       return saved
     })
   } catch (error) {
-    await removeFiles(written)
+    await removeFiles(files.map((file) => file.storagePath))
     throw error
   }
 
@@ -279,21 +269,6 @@ async function removeRows(
 }
 
 /**
- * Removes stored files. Call it only once their rows are gone for good. A file
- * that cannot be removed is logged and left behind.
- */
-export async function removeFiles(storagePaths: string[]) {
-  for (const storagePath of storagePaths) {
-    try {
-      await unlink(filePath(storagePath))
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
-      logger.error({ err: error, storagePath }, 'Could not remove an attached file')
-    }
-  }
-}
-
-/**
  * Keeps the files of entries that the member can see. A loan that they can see comes
  * with all its entries, so with the files of those too.
  */
@@ -309,7 +284,8 @@ function onlyVisibleFiles(query: ModelQueryBuilderContract<typeof Attachment>, m
 
 /**
  * An attachment with its content, or null if the household has no such attachment
- * that the member can see, or its file is missing
+ * that the member can see, or its file is missing. Rights come first: only someone who
+ * may open it learns that the store is not available, by a StoreUnavailableException.
  */
 export async function openAttachment(member: Member, id: number) {
   if (!Number.isInteger(id) || id <= 0 || id > MAX_ID) return null
@@ -317,13 +293,10 @@ export async function openAttachment(member: Member, id: number) {
   const attachment = await onlyVisibleFiles(Attachment.query().where('id', id), member).first()
   if (!attachment) return null
 
-  try {
-    const handle = await open(filePath(attachment.storagePath))
-    const { size } = await handle.stat()
-    return { attachment, size, stream: handle.createReadStream() }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  const file = await openFile(attachment.storagePath)
+  if (!file) {
     logger.warn({ attachmentId: id }, 'The file of an attachment is missing')
     return null
   }
+  return { attachment, ...file }
 }

@@ -22,7 +22,8 @@ The requirements are in [docs/PLAN.md](docs/PLAN.md).
 
 Needs Node 24 and Docker. Only PostgreSQL, Redis, Mailpit and SeaweedFS run in
 Docker, on ports 5433, 6380, 1026 and 8333. SeaweedFS is an S3 store for attached
-files; the app does not use it yet.
+files. The app keeps them in `storage/attachments` unless you turn on the `S3_`
+lines of `.env`.
 
 ```sh
 npm install
@@ -118,7 +119,13 @@ their service names as the hosts.
 | `SMTP_TLS`                | no                | see meaning                           | `tls`, `starttls` or `none`. Production: `tls` on port 465, else `starttls`. Elsewhere `none` |
 | `MAIL_FROM_ADDRESS`       | yes in production | `meowth@localhost.test`               | Sender of every mail                                                                          |
 | `MAIL_FROM_NAME`          | no                | `Meowth`                              | Sender's name                                                                                 |
-| `ATTACHMENTS_PATH`        | no                | `/var/lib/meowth/attachments` (image) | Folder of attached files. Mount a volume there                                                |
+| `DRIVE_DISK`              | no                | `fs`                                  | Where attached files are kept: `fs` (a folder) or `s3` (a bucket)                             |
+| `ATTACHMENTS_PATH`        | no                | `/var/lib/meowth/attachments` (image) | Folder of attached files with `fs`. Mount a volume there                                      |
+| `S3_ENDPOINT`             | with `s3`         |                                       | Address of the S3 store, without a path. `http://` only on the same machine or Docker network |
+| `S3_REGION`               | with `s3`         |                                       | Its region. SeaweedFS takes any, such as `us-east-1`                                          |
+| `S3_BUCKET`               | with `s3`         |                                       | A private bucket that nothing else uses. It must already exist                                |
+| `S3_ACCESS_KEY`           | with `s3`         |                                       | Access key, best one that works for this bucket only. Secret                                  |
+| `S3_SECRET_KEY`           | with `s3`         |                                       | Its secret key. Secret                                                                        |
 | `ATTACHMENTS_TOTAL_LIMIT` | no                | `20gb`                                | Most that all attached files may take together, with `mb` or `gb`. A number alone is refused  |
 | `VAPID_PUBLIC_KEY`        | no                |                                       | Web push key. Push is off unless all three are set                                            |
 | `VAPID_PRIVATE_KEY`       | no                |                                       | Web push key                                                                                  |
@@ -135,7 +142,8 @@ The app refuses to start when a needed variable is missing, and the error names
 it. `APP_KEY`, `APP_URL`, the database, Redis and `REDIS_KEY_PREFIX` are needed
 everywhere; `MAIL_FROM_ADDRESS` only in production, as are `SMTP_HOST` and
 `SMTP_PORT` with `smtp`. With `onesignal`, `ONESIGNAL_APP_ID` and
-`ONESIGNAL_API_KEY` are needed everywhere.
+`ONESIGNAL_API_KEY` are needed everywhere, and so are the five `S3_` variables with
+`DRIVE_DISK=s3`.
 
 On a Redis shared with other apps, give each its own `REDIS_DB` **and** its own
 `REDIS_KEY_PREFIX`. Redis passes published messages, which carry the live alerts,
@@ -169,6 +177,12 @@ database. **Always mount a named volume there** (`-v meowth_attachments:...`, as
 below). Without one, Docker makes a nameless volume, and a new container does
 not get the old one's files. A folder of the host also works, if user id 1000
 can write to it.
+
+With `DRIVE_DISK=s3` they are in a bucket of an S3 store instead, and the volume is
+not used. Create the bucket first, private and with a key of its own. The app starts
+without the store, so attach a file and open it to check the settings. Everything but
+attached files also works while the store is down. Changing `DRIVE_DISK` does not
+move files that are already stored: copy them under the same names.
 
 ### Create the tables and the first users
 
@@ -261,6 +275,10 @@ to start with `true`, a number of hops or anything it cannot read.
 
 ### Backups
 
-Back up both the database (`pg_dump`) and the `meowth_attachments` volume
-together, at the same time, and keep a copy of the settings file. A backup of only
-one of them does not match the other.
+Back up both the database (`pg_dump`) and the attached files, and keep a copy of the
+settings file. A backup of only one of them does not match the other. The files are
+the `meowth_attachments` volume, or with `DRIVE_DISK=s3` the bucket.
+
+Take the database **first** and the files right after it. Files are stored before
+their entry and removed after it, so the copy then has every file that the database
+knows, unless it was deleted in between.

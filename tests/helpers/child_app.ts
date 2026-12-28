@@ -9,6 +9,7 @@ import { Ignitor, prettyPrintError } from '@adonisjs/core/ignitor'
 import { configProvider } from '@adonisjs/core'
 import { RequestFactory } from '@adonisjs/core/factories/http'
 import { createServer, get } from 'node:http'
+import { createRequire } from 'node:module'
 import type { AddressInfo } from 'node:net'
 import type { ApplicationService } from '@adonisjs/core/types'
 
@@ -119,6 +120,23 @@ const probes = {
     const mailer = mail.use()
 
     return { name: mailer.name, transport: mailer.transport.constructor.name }
+  },
+
+  /** Where attached files are kept, and whether Drive would serve them by itself */
+  async disk(app: ApplicationService) {
+    const { Disk } = await import('@adonisjs/drive')
+    const { default: router } = await import('@adonisjs/core/services/router')
+    const disk = await app.container.make(Disk)
+    router.commit()
+    const routes = Object.values(router.toJSON()).flat()
+
+    return {
+      driver: disk.driver.constructor.name,
+      loadsS3: Object.keys(createRequire(import.meta.url).cache).some((path) =>
+        path.includes('client-s3')
+      ),
+      links: routes.some(({ name }) => name?.startsWith('drive.')),
+    }
   },
 
   /** What "node ace user:reset-password" does, without its prompts */

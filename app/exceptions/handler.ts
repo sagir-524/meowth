@@ -2,6 +2,7 @@ import app from '@adonisjs/core/services/app'
 import { errors } from '@adonisjs/shield'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
 import { StaleHouseholdException } from '#exceptions/stale_household_exception'
+import { StoreUnavailableException } from '#exceptions/store_unavailable_exception'
 import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/http'
 
 export default class HttpExceptionHandler extends ExceptionHandler {
@@ -27,6 +28,9 @@ export default class HttpExceptionHandler extends ExceptionHandler {
     '500..599': (_, { inertia }) => inertia.render('errors/server_error', {}),
   }
 
+  /** Logged where they happen, with only what may be in a log */
+  protected ignoreCodes = [StoreUnavailableException.code]
+
   /**
    * The method is used for handling errors and returning
    * response to the client
@@ -41,6 +45,7 @@ export default class HttpExceptionHandler extends ExceptionHandler {
     if (error instanceof StaleHouseholdException) {
       return this.refuse(ctx, 'household', error.message)
     }
+    if (error instanceof StoreUnavailableException) return this.fileUnavailable(error, ctx)
 
     return super.handle(error, ctx)
   }
@@ -54,6 +59,16 @@ export default class HttpExceptionHandler extends ExceptionHandler {
 
     ctx.session.flashValidationErrors(error, false)
     ctx.response.redirect('back', true)
+  }
+
+  /** In development too, where any other error shows its details */
+  private async fileUnavailable(
+    { status, message }: StoreUnavailableException,
+    { request, response, inertia }: HttpContext
+  ) {
+    response.status(status)
+    if (request.accepts(['html', 'json']) === 'json') return response.send({ message })
+    return response.send(await inertia.render('errors/file_unavailable', {}))
   }
 
   /**
