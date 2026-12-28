@@ -114,7 +114,8 @@ function confirm() {
       </li>
       <li>Access to accounts that they gave or got in this household ends.</li>
       <li>
-        Scheduled costs stay. One that is set to an account of theirs has no account after this.
+        Scheduled costs stay. Those for them become household costs, and those set to their accounts
+        have no account after this.
       </li>
       <li>To come back, they need a new invitation.</li>
     </template>
