@@ -3,10 +3,10 @@ import app from '@adonisjs/core/services/app'
 /**
  * What a process still does when it is told to stop: answer the requests it has,
  * and finish the mails and later work they left. All of it has one time limit,
- * because PM2 and Docker kill a process that takes too long.
+ * because Docker kills a process that takes too long.
  */
 
-/** In milliseconds. "kill_timeout" of PM2 has to be longer than both together. */
+/** In milliseconds. "stop_grace_period" in deploy/compose.yaml has to be longer than both together. */
 export const STOP = {
   /** For requests, later work, mails and pushes, counted from the start of the stop */
   work: 15_000,

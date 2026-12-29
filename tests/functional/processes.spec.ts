@@ -297,30 +297,11 @@ test.group('Stopping a process', () => {
   }
 })
 
-test.group('A process of PM2', () => {
-  const asPm2 = { asPm2: true }
-
-  for (const [kind, start] of [
-    ['web server', startServer],
-    ['worker', startWorker],
-  ] as const) {
-    test(`the ${kind} ends by itself when stopped`, async ({ assert, cleanup }) => {
-      const app = await start({}, cleanup, asPm2)
-      // Stopped while it is still subscribing, a web server can end with an error
-      if (start === startServer) {
-        await until('the subscription', async () => (await publish('0')) === 1)
-      }
-
-      app.signal('SIGTERM')
-
-      assert.equal(await app.ended(), 0, app.output)
-      assert.notInclude(app.output, 'Stopped without waiting')
-    })
-  }
-
+// Docker only starts a process again once it has ended
+test.group('A process that cannot start', () => {
   for (const args of [['bin/server.ts'], ['ace.js', 'worker']]) {
     test(`ends when "${args.join(' ')}" fails to start`, async ({ assert, cleanup }) => {
-      const app = run(args, { DB_POOL_MAX: 'none' }, cleanup, asPm2)
+      const app = run(args, { DB_POOL_MAX: 'none' }, cleanup)
 
       await until('the process to end', () => !app.isRunning(), 20_000)
 

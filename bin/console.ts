@@ -43,9 +43,5 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
   .handle(process.argv.splice(2))
   .catch((error) => {
     process.exitCode = 1
-    return prettyPrintError(error)
+    prettyPrintError(error)
   })
-  // PM2 starts a process with a channel to itself, which would keep a worker that
-  // failed to start alive: shown as online, and never started again. It ends here,
-  // as the worker's command only returns once it has stopped.
-  .finally(() => process.channel?.unref())

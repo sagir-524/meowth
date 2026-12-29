@@ -53,30 +53,11 @@ of invitations, from one image that is built on the server, see
 [docs/guide/operations.md](docs/guide/operations.md). PostgreSQL, Redis and, if
 used, the S3 store are set up outside this repository.
 
-### Release with PM2, not used in production
-
-The folders, the first start, going back and migrations that need a stop are in
-[docs/guide/operations.md](docs/guide/operations.md). In short, in a new folder
-under `releases/`:
-
-```sh
-export APP_DIR=<root>/current/build ENV_PATH=<root>/env NODE_ENV=production
-npm ci --include=dev && npm run build
-cd build && npm ci --omit=dev
-node ace.js migration:run --force
-# try it on a free port, as the guide shows, then:
-ln -sfn <root>/releases/<name> <root>/current
-pm2 startOrReload $APP_DIR/ecosystem.config.cjs
-curl --fail http://127.0.0.1:3333/health
-```
-
-After the first start, `pm2 save` and `pm2 startup`. PM2 does not rotate its logs.
-
 ### Settings
 
-Put the settings in a file named `.env` in a folder outside the repository, the
-one `ENV_PATH` names, and run `chmod 600` on it. The web server, the worker and
-every command read **the same file**.
+On the server the settings are in `/srv/apps/meowth/app.env`, which starts from what
+the infra repository's `new-app.sh` writes and `deploy/app.env.example`. The web
+server, the worker and every command read **the same file**. It needs at least:
 
 ```sh
 APP_KEY=
@@ -92,24 +73,11 @@ SMTP_PORT=
 MAIL_FROM_ADDRESS=
 ```
 
-With PM2, add these lines too. The Docker image sets them itself.
-
-```sh
-HOST=127.0.0.1
-PORT=3333
-DB_PORT=5432
-REDIS_PORT=6379
-SESSION_DRIVER=redis
-LIMITER_STORE=redis
-LOG_LEVEL=info
-TZ=UTC
-```
-
 To send mail through OneSignal instead of an SMTP server, replace the two `SMTP_`
 lines with `MAIL_DRIVER=onesignal`, `ONESIGNAL_APP_ID` and `ONESIGNAL_API_KEY`.
 
-Make an `APP_KEY` with `node ace.js generate:key --show`, in the `build` folder,
-and copy the value into the file.
+Make an `APP_KEY` with `node ace.js generate:key --show`, in a container of the
+image, and copy the value into the file.
 
 | Variable                  | Needed            | Default                               | Meaning                                                                                       |
 | ------------------------- | ----------------- | ------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -118,13 +86,13 @@ and copy the value into the file.
 | `APP_NAME`                | no                |                                       | Name in the logs                                                                              |
 | `TRUST_PROXY`             | no                | `loopback`                            | Proxies whose `X-Forwarded-For` is believed (see HTTPS and reverse proxy)                     |
 | `DB_HOST`                 | yes               |                                       | PostgreSQL host                                                                               |
-| `DB_PORT`                 | with PM2          | `5432` (image)                        | PostgreSQL port                                                                               |
+| `DB_PORT`                 | no                | `5432` (image)                        | PostgreSQL port                                                                               |
 | `DB_USER`                 | yes               |                                       | PostgreSQL user                                                                               |
 | `DB_PASSWORD`             | yes               |                                       | PostgreSQL password                                                                           |
 | `DB_DATABASE`             | yes               |                                       | Database name. It must already exist                                                          |
 | `DB_POOL_MAX`             | no                | `5`                                   | Most connections each process (web, worker, command) opens. A whole number from 1             |
 | `REDIS_HOST`              | yes               |                                       | Redis host                                                                                    |
-| `REDIS_PORT`              | with PM2          | `6379` (image)                        | Redis port                                                                                    |
+| `REDIS_PORT`              | no                | `6379` (image)                        | Redis port                                                                                    |
 | `REDIS_PASSWORD`          | no                |                                       | Redis password, if it has one                                                                 |
 | `REDIS_KEY_PREFIX`        | yes               |                                       | Start of every Redis key, such as `meowth:`. Each installation sharing a Redis needs its own  |
 | `REDIS_DB`                | no                | `0`                                   | Database number. Does not replace the prefix: live messages ignore it (see below)             |
@@ -139,7 +107,7 @@ and copy the value into the file.
 | `MAIL_FROM_ADDRESS`       | yes in production | `meowth@localhost.test`               | Sender of every mail                                                                          |
 | `MAIL_FROM_NAME`          | no                | `Meowth`                              | Sender's name                                                                                 |
 | `DRIVE_DISK`              | no                | `fs`                                  | Where attached files are kept: `fs` (a folder) or `s3` (a bucket)                             |
-| `ATTACHMENTS_PATH`        | with PM2          | `/var/lib/meowth/attachments` (image) | Folder of attached files with `fs`. Mount a volume there                                      |
+| `ATTACHMENTS_PATH`        | no                | `/var/lib/meowth/attachments` (image) | Folder of attached files with `fs`. Mount a volume there                                      |
 | `S3_ENDPOINT`             | with `s3`         |                                       | Address of the S3 store, without a path. `http://` only on the same machine or Docker network |
 | `S3_REGION`               | with `s3`         |                                       | Its region. SeaweedFS takes any, such as `us-east-1`                                          |
 | `S3_BUCKET`               | with `s3`         |                                       | A private bucket that nothing else uses. It must already exist                                |
@@ -149,18 +117,15 @@ and copy the value into the file.
 | `VAPID_PUBLIC_KEY`        | no                |                                       | Web push key. Push is off unless all three are set                                            |
 | `VAPID_PRIVATE_KEY`       | no                |                                       | Web push key                                                                                  |
 | `VAPID_SUBJECT`           | no                |                                       | `mailto:you@example.com` or an `https://` address                                             |
-| `SESSION_DRIVER`          | with PM2          | `redis` (image)                       | Leave as it is (`memory` is for tests)                                                        |
-| `LIMITER_STORE`           | with PM2          | `redis` (image)                       | Where failed sign-ins are counted. Leave as it is                                             |
-| `NODE_ENV`                | with PM2          | `production` (image)                  | Leave as it is                                                                                |
-| `HOST`                    | with PM2          | `0.0.0.0` (image)                     | Address the web server listens on                                                             |
-| `PORT`                    | with PM2          | `3333` (image)                        | Port the web server listens on                                                                |
-| `LOG_LEVEL`               | with PM2          | `info` (image)                        | `fatal`, `error`, `warn`, `info`, `debug` or `trace`                                          |
+| `SESSION_DRIVER`          | no                | `redis` (image)                       | Leave as it is (`memory` is for tests)                                                        |
+| `LIMITER_STORE`           | no                | `redis` (image)                       | Where failed sign-ins are counted. Leave as it is                                             |
+| `NODE_ENV`                | no                | `production` (image)                  | Leave as it is                                                                                |
+| `HOST`                    | no                | `0.0.0.0` (image)                     | Address the web server listens on                                                             |
+| `PORT`                    | no                | `3333` (image)                        | Port the web server listens on                                                                |
+| `LOG_LEVEL`               | no                | `info` (image)                        | `fatal`, `error`, `warn`, `info`, `debug` or `trace`                                          |
 | `TZ`                      | no                | `UTC` (image)                         | Leave as it is. Days and months are always Bangladesh time                                    |
 
-Defaults marked "(image)" come from the Docker image. With PM2 the file needs
-them, apart from `NODE_ENV`, which the shell and `ecosystem.config.cjs` set. With
-`DRIVE_DISK=fs`, give `ATTACHMENTS_PATH` a folder outside the releases: the default
-is inside the release.
+Defaults marked "(image)" come from the Docker image.
 
 The app refuses to start when a needed variable is missing, and the error names
 it. `APP_KEY`, `APP_URL`, the database, Redis and `REDIS_KEY_PREFIX` are needed
@@ -204,19 +169,20 @@ move files that are already stored: copy them under the same names.
 
 Anyone can register at `/register` once the server runs. To make an account on the
 command line, which asks for the name, email and password and counts as confirmed,
-or to set a new password (this signs that person out everywhere), run in `build/`
-with `ENV_PATH` and `NODE_ENV=production` set:
+or to set a new password (this signs that person out everywhere), run in
+`/srv/apps/meowth` on the server:
 
 ```sh
-node ace.js user:create
-node ace.js user:reset-password
+docker compose exec web node ace.js user:create
+docker compose exec web node ace.js user:reset-password
 ```
 
 ### Health check
 
 The web server answers `GET /health` without sign-in. It only means that the server
 responds, not that PostgreSQL or Redis do, so that their outage does not restart the
-app. The worker has no web server: `pm2 list` and its log show that it works.
+app. The worker has no web server: `docker compose ps` and its log show that it
+works.
 
 ### HTTPS and reverse proxy
 
@@ -301,7 +267,7 @@ does not know, and the attachments whose file is missing:
 node ace.js attachments:orphans
 ```
 
-Run it in `build/` like the commands above. It removes nothing without `--delete`,
+Run it in the `web` container like the commands above. It removes nothing without `--delete`,
 and then only files older than a day. Read the database and store it prints first. **Do not
 use `--delete` while the database is older than the files**, as after restoring an
 older backup: the newer files would be lost for good. With Docker, mount the volume
