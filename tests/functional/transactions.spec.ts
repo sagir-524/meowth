@@ -567,6 +567,19 @@ test.group('Transactions, the list', (group) => {
         found: ['move', 'pay', '100% rent_due', 'rice', 'food', 'old'],
         totals: [9000, 1500],
       },
+      {
+        filter: 'a first and last day, which go before a month',
+        query: (s: Seed) =>
+          `?from=${s.lastMonth}&to=${today()}&month=all&category=${s.home.food.id}`,
+        found: ['rice', 'food', 'old'],
+        totals: [0, 1100],
+      },
+      {
+        filter: 'one day',
+        query: (s: Seed) => `?from=${s.lastMonth}&to=${s.lastMonth}`,
+        found: ['old'],
+        totals: [0, 800],
+      },
       { filter: 'type', query: () => '?type=income', found: ['pay'], totals: [9000, 0] },
       { filter: 'transfers', query: () => '?type=transfer', found: ['move'], totals: [0, 0] },
       {
@@ -622,6 +635,8 @@ test.group('Transactions, the list', (group) => {
       { query: '?month=2026-13&type=loan&page=-1' },
       { query: '?month=x&account=abc&category=1.5&person=99999999999&page=abc' },
       { query: '?month[]=1&type[a]=1&account[]=1&q[]=1&page[]=2' },
+      { query: '?from=2026-02-30&to=2026-03-01' },
+      { query: '?from=2026-03-02&to=2026-03-01' },
       { query: '?q=%00&account=0&page=99999999999999999999' },
     ])
     .run(async ({ assert }, { query }) => {

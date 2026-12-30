@@ -91,7 +91,7 @@ import { createAccount, createCategory, giveAccess, insertEntry } from '#tests/h
 import { fakePushService } from '#tests/helpers/push'
 
 const NO_FILTERS: EntryFilters = {
-  ...{ month: null, type: null, accountId: null, categoryId: null, personId: null },
+  ...{ month: null, period: null, type: null, accountId: null, categoryId: null, personId: null },
   ...{ forWhom: null, search: null, page: 1 },
 }
 const MISSING = 2_000_000_000

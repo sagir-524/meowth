@@ -6,7 +6,7 @@ import { test } from '@japa/runner'
 import { setAccess } from '#services/account_access'
 import { alertChannel } from '#services/alert_text'
 import { limitStatuses } from '#services/budgets'
-import { currentMonth, today } from '#services/dates'
+import { currentMonth, monthRange, today } from '#services/dates'
 import { createScheduledItem, updateScheduledItem } from '#services/scheduled_items'
 import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger'
 import type { Member } from '#services/households'
@@ -156,7 +156,11 @@ const CASES: Record<string, Case | Case[]> = {
   },
 
   'GET /dashboard': {},
-  'GET /reports': [{ query: { month, kind: 'expense' } }, { query: { month, kind: 'income' } }],
+  'GET /reports': [
+    { query: { month, kind: 'expense' } },
+    { query: { month, kind: 'income' } },
+    { query: { from: `${month}-01`, to: monthRange(month).end, kind: 'income' } },
+  ],
 
   'GET /household': {},
   'POST /household/delete': {
@@ -176,6 +180,7 @@ const CASES: Record<string, Case | Case[]> = {
     { query: { month: 'all', type: 'transfer', account: id('wallet') } },
     // The only filter that also lists entries of other households
     { query: { month: 'all', account: id('bank') } },
+    { query: { from: `${month}-01`, to: monthRange(month).end, account: id('bank') } },
     { query: { q: 'note' } },
     { query: { month: 'all', for: id('relative') } },
   ],

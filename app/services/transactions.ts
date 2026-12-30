@@ -11,7 +11,7 @@ import {
   viewableAccountIds,
 } from '#services/account_access'
 import { findBalance } from '#services/balances'
-import { monthRange, previousDay, today } from '#services/dates'
+import { monthRange, previousDay, today, type Period } from '#services/dates'
 import { memberIds, membersOf, withFormer } from '#services/household_members'
 import { formatTaka } from '#services/money'
 import type { HouseholdRef, Member } from '#services/households'
@@ -30,8 +30,10 @@ export const PER_PAGE = 30
 const MAX_ID = 2_147_483_647
 
 export type EntryFilters = {
-  /** YYYY-MM, or null for all time */
+  /** YYYY-MM, or null for all time or a period */
   month: string | null
+  /** Any first and last day, in place of a month */
+  period: Period | null
   type: 'income' | 'expense' | 'transfer' | null
   /** Money leaving or arriving */
   accountId: number | null
@@ -116,7 +118,7 @@ export async function listEntries(member: Member, filters: EntryFilters): Promis
 
 /**
  * Whether the list also shows the entries of other households on the account of the
- * filter. Only on one that the member can view. Any other filter but the month
+ * filter. Only on one that the member can view. Any other filter but the dates
  * leaves them out, as what it finds would tell more about them.
  */
 async function hasOtherEntries(member: Member, filters: EntryFilters) {
@@ -127,9 +129,9 @@ async function hasOtherEntries(member: Member, filters: EntryFilters) {
   return access.get(accountId)?.view ?? false
 }
 
-function otherEntriesQuery(member: Member, { month, accountId }: EntryFilters) {
+function otherEntriesQuery(member: Member, { month, period, accountId }: EntryFilters) {
   const query = db.from('transactions').whereNot('transactions.household_id', member.householdId)
-  applyFilters(query, { ...NO_FILTERS, month, accountId }, member)
+  applyFilters(query, { ...NO_FILTERS, month, period, accountId }, member)
 
   return query
 }
@@ -212,6 +214,7 @@ export function entriesWithDetails(member: Member) {
 /** Every entry of the household, on the first page */
 const NO_FILTERS: EntryFilters = {
   month: null,
+  period: null,
   type: null,
   accountId: null,
   categoryId: null,
@@ -223,16 +226,14 @@ const NO_FILTERS: EntryFilters = {
 
 function applyFilters(
   query: DatabaseQueryBuilderContract | ModelQueryBuilderContract<typeof Transaction>,
-  { month, type, accountId, categoryId, personId, forWhom, search }: EntryFilters,
+  { month, period, type, accountId, categoryId, personId, forWhom, search }: EntryFilters,
   household: HouseholdRef
 ) {
   // Both builders take these calls, but their types do not combine
   const builder = query as DatabaseQueryBuilderContract
 
-  if (month) {
-    const { start, end } = monthRange(month)
-    builder.whereBetween('date', [start, end])
-  }
+  const dates = period ?? (month ? monthRange(month) : null)
+  if (dates) builder.whereBetween('date', [dates.start, dates.end])
   if (type) builder.where('type', type)
   if (accountId) {
     builder

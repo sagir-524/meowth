@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Every category with entries in the month or the one before, with its
+ * Every category with entries in the period or the one before, with its
  * subcategories. A category opens the list of the entries behind its figure.
  */
 import { computed } from 'vue'
@@ -9,18 +9,18 @@ import Money from '~/components/money.vue'
 import ChangeNote from '~/components/reports/change_note.vue'
 import { archivedLabel, categoryEntriesHref } from '~/lib/entries'
 import { taka } from '~/lib/money'
-import { monthName } from '~/lib/months'
+import type { Period } from '~/lib/months'
 
 type Change = { current: number; previous: number; change: number }
 type Category = Change & { categoryId: number; name: string; archived: boolean }
 type Parent = Category & { direct: Change; subcategories: Category[] }
 
 const props = defineProps<{
-  comparison: Change & {
-    month: string
-    previousMonth: string
-    categories: Parent[]
-  }
+  comparison: Change & { categories: Parent[] }
+  /** Of the lists that it opens: a month, or a period */
+  dates: string | Period
+  /** What the amounts are compared with, such as "Feb 2026" */
+  previousName: string
   caption: string
 }>()
 
@@ -79,7 +79,7 @@ const amountCell = 'py-2 pl-3 text-right align-top'
         <th scope="col" class="py-2 text-left font-medium">Category</th>
         <th scope="col" :class="[amountCell, 'font-medium']">Amount</th>
         <th scope="col" :class="[amountCell, 'font-medium max-sm:hidden']">
-          {{ monthName(comparison.previousMonth, 'short') }}
+          {{ previousName }}
         </th>
         <th scope="col" :class="[amountCell, 'font-medium max-sm:hidden']">Change</th>
       </tr>
@@ -89,7 +89,7 @@ const amountCell = 'py-2 pl-3 text-right align-top'
         <th scope="row" class="text-left align-top font-normal">
           <Link
             v-if="row.categoryId"
-            :href="categoryEntriesHref(row.categoryId, comparison.month)"
+            :href="categoryEntriesHref(row.categoryId, dates)"
             class="focus-visible:ring-ring flex min-h-11 items-start rounded-md py-2 wrap-anywhere underline underline-offset-4 outline-none focus-visible:ring-[3px] md:min-h-9"
             :class="row.child ? 'text-muted-foreground pl-4' : 'font-medium'"
           >

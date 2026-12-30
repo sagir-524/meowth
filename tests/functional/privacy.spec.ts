@@ -6,7 +6,7 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import type { Rights } from '#services/account_access'
 import { alertChannel } from '#services/alert_text'
 import { attachmentsPath } from '#services/attachments'
-import { today } from '#services/dates'
+import { addDays, today } from '#services/dates'
 import { deliverAlerts } from '#services/alert_delivery'
 import { saveRepaidAlert } from '#services/loan_alerts'
 import { setSharing } from '#services/loan_sharing'
@@ -47,7 +47,13 @@ const date = today()
 /** What to open on every page, or why it has no figures of an account */
 const PAGES: Record<string, ((home: PrivateHome) => string[]) | string> = {
   'GET /dashboard': () => ['/dashboard'],
-  'GET /reports': () => ['/reports', '/reports?kind=income', `/reports?month=${date.slice(0, 7)}`],
+  'GET /reports': () => [
+    '/reports',
+    '/reports?kind=income',
+    `/reports?month=${date.slice(0, 7)}`,
+    `/reports?from=${addDays(date, -40)}&to=${date}`,
+    `/reports?from=${addDays(date, -40)}&to=${date}&kind=income`,
+  ],
   'GET /household': () => ['/household'],
   'GET /account': () => ['/account'],
   'GET /households/create': () => ['/households/create'],
@@ -77,7 +83,11 @@ const PAGES: Record<string, ((home: PrivateHome) => string[]) | string> = {
       `q=${MARK.toLowerCase()}`,
       'page=2',
       'page=99',
-    ].flatMap((query) => [`/transactions?${query}`, `/transactions?month=all&${query}`]),
+    ].flatMap((query) => [
+      `/transactions?${query}`,
+      `/transactions?month=all&${query}`,
+      `/transactions?from=${addDays(date, -40)}&to=${date}&${query}`,
+    ]),
 }
 
 type Change = [path: string, body: Record<string, unknown>]

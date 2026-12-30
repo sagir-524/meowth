@@ -101,10 +101,13 @@ export function isMonth(text: string): boolean {
   return /^[1-9]\d{3}-\d{2}$/.test(text) && read(text, MONTH).isValid
 }
 
+/** Its first and last day, both included */
+export type Period = { start: string; end: string }
+
 /**
  * The first and last day of a month, both included
  */
-export function monthRange(month: string): { start: string; end: string } {
+export function monthRange(month: string): Period {
   const start = readMonth(month)
 
   return { start: start.toFormat(DATE), end: start.endOf('month').toFormat(DATE) }
@@ -116,6 +119,51 @@ export function previousMonth(month: string): string {
 
 export function nextMonth(month: string): string {
   return readMonth(month).plus({ months: 1 }).toFormat(MONTH)
+}
+
+/** In a shorter month it is the last day */
+export function addMonths(date: string, months: number): string {
+  return read(date, DATE).plus({ months }).toFormat(DATE)
+}
+
+/**
+ * The period that ends the day before this one starts. A period of whole months, such
+ * as the 28th to the 27th, moves by that many months, any other by as many days.
+ */
+export function previousPeriod(period: Period): Period {
+  const months = wholeMonths(period)
+
+  return {
+    start: months ? addMonths(period.start, -months) : addDays(period.start, -lengthOf(period)),
+    end: previousDay(period.start),
+  }
+}
+
+/** The period that starts the day after this one ends, as long as "previousPeriod" says */
+export function nextPeriod(period: Period): Period {
+  const months = wholeMonths(period)
+
+  return {
+    start: addDays(period.end, 1),
+    // Counted from the first day, so that a short month in between shortens nothing else
+    end: months
+      ? previousDay(addMonths(period.start, 2 * months))
+      : addDays(period.end, lengthOf(period)),
+  }
+}
+
+/** How many whole months a period has, or 0 when it is not made of whole months */
+function wholeMonths({ start, end }: Period): number {
+  const from = read(start, DATE)
+  const until = read(end, DATE).plus({ days: 1 })
+  const months = (until.year - from.year) * 12 + until.month - from.month
+
+  return months > 0 && from.plus({ months }).equals(until) ? months : 0
+}
+
+/** In days */
+function lengthOf({ start, end }: Period): number {
+  return read(end, DATE).diff(read(start, DATE), 'days').days + 1
 }
 
 function inDhaka(now: Date) {

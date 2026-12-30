@@ -8,13 +8,18 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import {
   categoryTotals,
   compareMonths,
+  comparePeriods,
   compareTotals,
+  contributions,
   monthSeries,
   monthTotals,
+  periodContributions,
+  periodTotals,
 } from '#services/reports'
+import { readPeriod } from '#validators/period'
 import { readReportFilters } from '#validators/report'
 import { countCash, createEntry, deleteEntry, updateEntry, type EntryInput } from '#services/ledger'
-import { currentMonth } from '#services/dates'
+import { currentMonth, monthRange, previousPeriod } from '#services/dates'
 import {
   cardFields,
   createAccount,
@@ -464,6 +469,64 @@ test.group('Report service', (group) => {
     })
   })
 
+  test('counts a period from its first day to its last', async ({ assert }) => {
+    const { bank, cash, otherCash, food, salary, person } = await household()
+    const by = memberFor(person)
+    const period = { start: '2026-02-28', end: '2026-03-27' }
+    const before = previousPeriod(period)
+    assert.deepEqual(before, { start: '2026-01-28', end: '2026-02-27' })
+
+    await createEntry(spend(cash, food, 1, '2026-01-27'), by)
+    await createEntry(spend(cash, food, 20, '2026-01-28'), by)
+    await createEntry(spend(cash, food, 300, '2026-02-27'), by)
+    await createEntry(spend(cash, food, 4_000, '2026-02-28'), by)
+    await createEntry(spend(cash, food, 50_000, '2026-03-27'), by)
+    await createEntry(spend(cash, food, 7, '2026-03-28'), by)
+    await insertEntry({ ...earn(cash, salary, 90_000, '2026-02-28'), createdBy: person.id })
+    await insertEntry({ ...earn(cash, salary, 80_000, '2026-03-28'), createdBy: person.id })
+    // Neither income nor spending
+    await insertEntry({ ...move(cash, otherCash, 600), createdBy: person.id })
+    await loan({ fromAccountId: bank.id }, person, 500)
+
+    assert.deepEqual(await periodTotals(ours, period), {
+      income: 90_000,
+      expense: 54_000,
+      net: 36_000,
+    })
+    const spending = await comparePeriods(ours, period, before, 'expense')
+    assert.deepInclude(spending, { kind: 'expense', ...change(54_000, 320) })
+    assert.deepEqual(
+      spending.categories.map((row) => [row.name, row.current, row.previous]),
+      [['Food', 54_000, 320]]
+    )
+    assert.deepInclude(await comparePeriods(ours, period, before, 'income'), change(90_000, 0))
+    const paid = await periodContributions(ours, period)
+    assert.equal(paid.totals.total, 54_000)
+  })
+
+  test('gives a whole month the figures of the month', async ({ assert }) => {
+    const { cash, food, salary, person } = await household()
+    const by = memberFor(person)
+    for (const date of ['2026-02-01', '2026-02-28', '2026-03-01', '2026-03-31', '2026-04-01']) {
+      await createEntry(spend(cash, food, 100, date), by)
+      await insertEntry({ ...earn(cash, salary, 250, date), createdBy: person.id })
+    }
+    const period = monthRange(MONTH)
+
+    const { month, ...totals } = await monthTotals(ours, MONTH)
+    assert.deepEqual(await periodTotals(ours, period), totals)
+    for (const kind of ['income', 'expense'] as const) {
+      const { month: of, previousMonth, ...comparison } = await compareMonths(ours, MONTH, kind)
+      assert.deepEqual(await comparePeriods(ours, period, monthRange('2026-02'), kind), comparison)
+      assert.deepInclude(
+        comparison,
+        change(kind === 'income' ? 500 : 200, kind === 'income' ? 500 : 200)
+      )
+    }
+    const { month: paidIn, ...paid } = await contributions(ours, MONTH)
+    assert.deepEqual(await periodContributions(ours, period), paid)
+  })
+
   test('refuses a bad month or number of months', async ({ assert }) => {
     for (const month of ['2026-13', '2026-3', 'all']) {
       await assert.rejects(() => monthTotals(ours, month), RangeError)
@@ -479,8 +542,8 @@ test.group('Report service', (group) => {
 test.group('Reports, choices', () => {
   test('sets the totals of two months side by side', ({ assert }) => {
     const totals = compareTotals(
-      { month: '2026-03', income: 100, expense: 250, net: -150 },
-      { month: '2026-02', income: 300, expense: 0, net: 300 }
+      { income: 100, expense: 250, net: -150 },
+      { income: 300, expense: 0, net: 300 }
     )
 
     assert.deepEqual(totals, {
@@ -501,5 +564,30 @@ test.group('Reports, choices', () => {
     ])
     .run(({ assert }, { query, month, kind }) => {
       assert.deepEqual(readReportFilters(query, '2026-03'), { month, kind })
+    })
+
+  test('reads the dates {from} and {to} from the address')
+    .with([
+      { from: '2026-02-28', to: '2026-03-27', ok: true },
+      { from: '2026-03-15', to: '2026-03-15', ok: true },
+      // A period that is still going
+      { from: '2026-03-15', to: '2026-04-14', ok: true },
+      { from: '2026-03-16', to: '2026-04-15', ok: false },
+      { from: '2026-03-10', to: '2026-03-09', ok: false },
+      { from: '2026-02-29', to: '2026-03-09', ok: false },
+      { from: '2026-02-01', to: '2026-02-30', ok: false },
+      { from: '2026-02-01', to: undefined, ok: false },
+      { from: undefined, to: '2026-02-01', ok: false },
+      { from: ['2026-02-01'], to: '2026-02-03', ok: false },
+      { from: 'soon', to: 'later', ok: false },
+      { from: '1901-01-01', to: '1901-01-31', ok: true },
+      { from: '1900-12-31', to: '1901-01-31', ok: false },
+      { from: '2016-03-01', to: '2026-02-28', ok: true },
+      { from: '2016-03-01', to: '2026-03-01', ok: false },
+    ])
+    .run(({ assert }, { from, to, ok }) => {
+      const found = readPeriod({ from, to }, '2026-03-15')
+
+      assert.deepEqual(found, ok ? ({ start: from, end: to } as typeof found) : null)
     })
 })

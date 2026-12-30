@@ -1,6 +1,7 @@
 import vine, { SimpleMessagesProvider } from '@vinejs/vine'
 import { taka } from '#validators/money'
 import { currentMonth, isMonth } from '#services/dates'
+import { readPeriod } from '#validators/period'
 import type { HttpRequest } from '@adonisjs/core/http'
 import type { EntryInput } from '#services/ledger'
 import type { EntryFilters } from '#services/transactions'
@@ -99,6 +100,7 @@ export function readFilters(query: Record<string, unknown>): EntryFilters {
     return /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2_147_483_647 ? Number(value) : null
   }
 
+  const period = readPeriod(query)
   const month = text('month')
   const forWhom = text('for')
   const type = text('type')
@@ -106,7 +108,8 @@ export function readFilters(query: Record<string, unknown>): EntryFilters {
   const search = text('q').replaceAll('\0', '').slice(0, 100)
 
   return {
-    month: month === 'all' ? null : isMonth(month) ? month : currentMonth(),
+    period,
+    month: period || month === 'all' ? null : isMonth(month) ? month : currentMonth(),
     type: type === 'income' || type === 'expense' || type === 'transfer' ? type : null,
     accountId: number('account'),
     categoryId: number('category'),

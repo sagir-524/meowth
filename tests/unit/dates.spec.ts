@@ -9,9 +9,11 @@ import {
   isMonth,
   monthRange,
   nextMonth,
+  nextPeriod,
   occurrence,
   occurrencesBetween,
   previousMonth,
+  previousPeriod,
   today,
 } from '#services/dates'
 
@@ -151,6 +153,70 @@ test.group('Dates that repeat', () => {
             `${anchor} ${frequency} from ${from}`
           )
         }
+      }
+    }
+  })
+})
+
+test.group('Periods beside each other', () => {
+  const period = (text: string) => {
+    const [start, end] = text.split(' to ')
+    return { start, end }
+  }
+
+  test('{of} comes after {before} and before {after}')
+    .with([
+      {
+        of: '2026-11-28 to 2026-12-27',
+        before: '2026-10-28 to 2026-11-27',
+        after: '2026-12-28 to 2027-01-27',
+      },
+      {
+        of: '2026-02-01 to 2026-02-28',
+        before: '2026-01-01 to 2026-01-31',
+        after: '2026-03-01 to 2026-03-31',
+      },
+      {
+        of: '2028-02-01 to 2028-02-29',
+        before: '2028-01-01 to 2028-01-31',
+        after: '2028-03-01 to 2028-03-31',
+      },
+      {
+        of: '2026-01-01 to 2026-03-31',
+        before: '2025-10-01 to 2025-12-31',
+        after: '2026-04-01 to 2026-06-30',
+      },
+      // Not whole months, so as many days
+      {
+        of: '2026-03-05 to 2026-03-14',
+        before: '2026-02-23 to 2026-03-04',
+        after: '2026-03-15 to 2026-03-24',
+      },
+      {
+        of: '2026-03-01 to 2026-03-01',
+        before: '2026-02-28 to 2026-02-28',
+        after: '2026-03-02 to 2026-03-02',
+      },
+      // February is shorter, but the month after it counts from the 31st again
+      {
+        of: '2026-01-31 to 2026-02-27',
+        before: '2025-12-31 to 2026-01-30',
+        after: '2026-02-28 to 2026-03-30',
+      },
+    ])
+    .run(({ assert }, { of, before, after }) => {
+      assert.deepEqual(previousPeriod(period(of)), period(before))
+      assert.deepEqual(nextPeriod(period(of)), period(after))
+    })
+
+  test('touch, without a gap or a shared day', ({ assert }) => {
+    for (let start = '2027-12-25'; start < '2028-03-05'; start = addDays(start, 1)) {
+      for (const days of [0, 6, 27, 28, 29, 30, 59, 90]) {
+        const shown = { start, end: addDays(start, days) }
+        assert.equal(addDays(previousPeriod(shown).end, 1), start)
+        assert.equal(nextPeriod(shown).start, addDays(shown.end, 1))
+        assert.isTrue(previousPeriod(shown).start <= previousPeriod(shown).end)
+        assert.isTrue(nextPeriod(shown).start <= nextPeriod(shown).end)
       }
     }
   })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** A month's categories as horizontal bars. The table below has the details. */
+/** The categories of a month or period as horizontal bars. The table below has the details. */
 import { computed, ref } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { VisAxis, VisGroupedBar, VisXYContainer } from '@unovis/vue'
@@ -9,7 +9,6 @@ import { ChartContainer, type ChartConfig } from '~/components/ui/chart'
 import ChartTooltip from '~/components/reports/chart_tooltip.vue'
 import { useChartTooltip } from '~/components/reports/use_chart_tooltip'
 import { taka } from '~/lib/money'
-import { monthName } from '~/lib/months'
 
 type Bar = { name: string; current: number; previous: number }
 
@@ -17,8 +16,9 @@ const props = defineProps<{
   /** Largest first */
   categories: Bar[]
   kind: 'income' | 'expense'
-  month: string
-  previousMonth: string
+  /** What the two amounts are of, such as "Mar 2026" and "Feb 2026" */
+  currentName: string
+  previousName: string
   label: string
 }>()
 
@@ -47,8 +47,8 @@ const rows = computed(() => {
   const row = tip.value?.datum
   if (!row) return []
   return [
-    { label: monthName(props.month, 'short'), value: taka(row.current), color: color.value },
-    { label: monthName(props.previousMonth, 'short'), value: taka(row.previous) },
+    { label: props.currentName, value: taka(row.current), color: color.value },
+    { label: props.previousName, value: taka(row.previous) },
   ]
 })
 </script>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * How an amount differs from the month before, in words and an arrow. It has no
+ * How an amount differs from the time before, in words and an arrow. It has no
  * colour: whether "up" is good depends on what the amount is.
  */
 import { computed } from 'vue'

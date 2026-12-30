@@ -6,6 +6,7 @@ import NotificationRecipient from '#models/notification_recipient'
 import PushDelivery from '#models/push_delivery'
 import Transaction from '#models/transaction'
 import { test } from '@japa/runner'
+import { monthRange } from '#services/dates'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
@@ -37,6 +38,7 @@ import {
   compareTotals,
   monthSeries,
   monthTotals,
+  periodTotals,
 } from '#services/reports'
 import { safeToSpend } from '#services/safe_to_spend'
 import {
@@ -425,6 +427,9 @@ test.group('Reports with private accounts', (group) => {
       change: 16_000,
     })
 
+    const { month: shown, ...marchTotals } = march
+    assert.deepEqual(await periodTotals(asGuest, monthRange(shown)), marchTotals)
+
     // The owner misses the account of the guest: 50,600 - 7,000
     const forOwner = { month: MONTH, income: 50_600, expense: 11_000, net: 43_600 }
     assert.deepEqual(await monthTotals(asOwner, MONTH), forOwner)
@@ -684,6 +689,17 @@ test.group('The list of entries with private accounts', (group) => {
       )
     })
     assert.deepEqual(seen, wanted)
+
+    // Any first and last day limits theirs as well, in the count and on the pages
+    const period = { start: '2026-04-03', end: '2026-04-05' }
+    const some = await listEntries(asOwner, { ...filters, month: null, period })
+    assert.equal(some.pagination.total, 12)
+    for (const rows of [some.entries, some.otherEntries]) {
+      assert.deepEqual(
+        [...new Set(rows.map(({ date }) => date))],
+        ['2026-04-05', '2026-04-04', '2026-04-03']
+      )
+    }
 
     // Past the end is the last page, and one with only theirs works too
     const last = await listEntries(asOwner, { ...filters, page: 9 })

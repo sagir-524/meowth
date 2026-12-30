@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Who paid what in the month, with every member. "Spent on them" opens the list of
+ * Who paid what in the month or period, with every member. "Spent on them" opens the list of
  * the personal costs that were for that person.
  */
 import { Link } from '@adonisjs/inertia/vue'
@@ -8,8 +8,14 @@ import Money from '~/components/money.vue'
 import { personalForHref } from '~/lib/entries'
 import { useMemberName, type Contributions } from '~/lib/contributions'
 import { taka } from '~/lib/money'
+import type { Period } from '~/lib/months'
 
-defineProps<{ contributions: Contributions; caption: string }>()
+defineProps<{
+  contributions: Contributions
+  /** Of the lists that it opens: a month, or a period */
+  dates: string | Period
+  caption: string
+}>()
 
 const memberName = useMemberName()
 const cell = 'py-2 pl-3 text-right align-top'
@@ -49,7 +55,7 @@ const cell = 'py-2 pl-3 text-right align-top'
           <!-- Its "after" makes it easier to tap without moving the amount out of line -->
           <Link
             v-if="member.spentOnThem > 0"
-            :href="personalForHref(member.person.id, contributions.month)"
+            :href="personalForHref(member.person.id, dates)"
             class="focus-visible:ring-ring relative inline-block rounded-sm underline underline-offset-4 outline-none after:absolute after:-inset-x-2 after:-inset-y-3 focus-visible:ring-[3px]"
           >
             <Money :paisa="member.spentOnThem" />

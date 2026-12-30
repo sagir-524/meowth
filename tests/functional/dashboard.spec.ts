@@ -141,8 +141,9 @@ test.group('Dashboard', (group) => {
     const report = await inertiaPage(visit, '/reports')
     const reports = report.props as unknown as { contributions: Dashboard['contributions'] }
 
-    assert.deepEqual(data.contributions, reports.contributions)
-    assert.equal(data.contributions.month, month)
+    const { month: shown, ...paid } = data.contributions
+    assert.deepEqual(paid, reports.contributions as Omit<Dashboard['contributions'], 'month'>)
+    assert.equal(shown, month)
     assert.deepEqual(
       data.contributions.members.map((item) => [item.person.id, item.total]),
       // In the order of the service: by name

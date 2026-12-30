@@ -1,13 +1,26 @@
 import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { currentMonth, nextMonth, previousMonth } from '#services/dates'
+import {
+  addDays,
+  currentMonth,
+  monthOf,
+  nextMonth,
+  nextPeriod,
+  previousMonth,
+  previousPeriod,
+  today,
+} from '#services/dates'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { signedIn, signInAs, threePeople, twoMonths } from '#tests/helpers/reports'
 
 type Change = { current: number; previous: number; change: number }
 type Category = Change & { categoryId: number; name: string }
+type Dates = { start: string; end: string }
 type Report = {
-  month: string
+  month: string | null
+  period: Dates
+  previous: Dates
+  next: Dates | null
   currentMonth: string
   series: { month: string; income: number; expense: number; net: number }[]
   totals: { income: Change; expense: Change; net: Change }
@@ -20,7 +33,6 @@ type Report = {
 
 type Sums = { household: number; personal: number; total: number; spentOnThem: number }
 type Contributions = {
-  month: string
   members: ({ person: { id: number; name: string; former: boolean } } & Sums)[]
   totals: Sums
 }
@@ -186,7 +198,7 @@ test.group('Reports', (group) => {
       total: 155_000,
       spentOnThem: 25_000,
     })
-    assert.equal(data.contributions.month, month)
+    assert.equal(data.month, month)
     // The same as the spending of the page, and none of the other household's 770
     assert.equal(data.contributions.totals.total, data.totals.expense.current)
 
@@ -201,7 +213,7 @@ test.group('Reports', (group) => {
 
     const { data } = await report(visit, `?month=${before}`)
 
-    assert.equal(data.contributions.month, before)
+    assert.equal(data.month, before)
     assert.deepEqual(data.contributions.totals, {
       household: 40_000,
       personal: 0,
@@ -253,5 +265,110 @@ test.group('Reports', (group) => {
         .map((item) => item.person.id),
       [ben.id, cem.id]
     )
+  })
+
+  /** From the day of last month's entries to today, so that both months are in it */
+  const both = (before: string) => ({ start: `${before}-15`, end: today() })
+  const address = ({ start, end }: Dates) => `from=${start}&to=${end}`
+
+  test('covers any first and last day, beside the period before', async ({ assert }) => {
+    const { visit, before, cash, food, spend } = await twoMonths()
+    const period = both(before)
+    const earlier = previousPeriod(period)
+    await spend(cash.id, food.id, 30_000, earlier.end)
+    await spend(cash.id, food.id, 2_000, earlier.start)
+    await spend(cash.id, food.id, 500, addDays(earlier.start, -1))
+
+    const { data } = await report(visit, `?${address(period)}`)
+
+    assert.isNull(data.month)
+    assert.deepEqual(data.period, period)
+    assert.deepEqual(data.previous, earlier)
+    assert.isNull(data.next)
+    assert.deepEqual(data.totals, {
+      income: change(15_000_000, 0),
+      expense: change(2_250_000, 32_000),
+      net: change(12_750_000, -32_000),
+    })
+    assert.deepInclude(data.comparison, change(2_250_000, 32_000))
+    assert.equal(data.contributions.totals.total, 2_250_000)
+    // The chart keeps to whole months
+    assert.lengthOf(data.series, 12)
+    assert.equal(data.series.at(-1)!.month, currentMonth())
+  })
+
+  test('leaves out the days around a period', async ({ assert }) => {
+    const { visit, before } = await twoMonths()
+
+    for (const [start, end, spent] of [
+      [`${before}-15`, `${before}-15`, 400_000],
+      [`${before}-14`, `${before}-14`, 0],
+      [`${before}-16`, `${before}-17`, 0],
+    ] as const) {
+      const { data } = await report(visit, `?${address({ start, end })}`)
+
+      assert.equal(data.totals.expense.current, spent)
+      assert.deepEqual(data.next, nextPeriod({ start, end }))
+      assert.equal(data.series.at(-1)!.month, before)
+    }
+  })
+
+  test('shows a period that is still going, whose chart ends this month', async ({ assert }) => {
+    const { visit } = await twoMonths()
+    const period = { start: today(), end: addDays(today(), 45) }
+
+    const { data } = await report(visit, `?${address(period)}`)
+
+    assert.deepEqual(data.period, period)
+    assert.isNull(data.next)
+    assert.equal(data.totals.expense.current, 1_850_000)
+    assert.equal(data.series.at(-1)!.month, monthOf(today()))
+  })
+
+  test('falls back to this month for a bad period: {$self}')
+    .with([
+      `from=${today()}`,
+      `to=${today()}`,
+      `from=${today()}&to=${addDays(today(), -1)}`,
+      `from=${addDays(today(), 1)}&to=${addDays(today(), 9)}`,
+      'from=2026-02-30&to=2026-03-05',
+      'from=2000-01-01&to=2026-01-01',
+    ])
+    .run(async ({ assert }, query) => {
+      const { visit, month } = await twoMonths()
+
+      const { data } = await report(visit, `?${query}`)
+
+      assert.equal(data.month, month)
+      assert.equal(data.totals.expense.current, 1_850_000)
+    })
+
+  test('matches the lists that a period links to', async ({ assert }) => {
+    const { visit, before } = await twoMonths()
+    const dates = address(both(before))
+    type Totals = { income: number; expense: number }
+
+    for (const kind of ['expense', 'income'] as const) {
+      const { data } = await report(visit, `?${dates}&kind=${kind}`)
+      const categories = data.comparison.categories.flatMap((top) => [top, ...top.subcategories])
+      assert.isNotEmpty(categories)
+      for (const { categoryId, current, name } of categories) {
+        const list = await inertiaPage(visit, `/transactions?category=${categoryId}&${dates}`)
+        assert.equal((list.props.totals as Totals)[kind], current, name)
+      }
+    }
+  })
+
+  test('matches the list of what was spent on a member in a period', async ({ assert }) => {
+    const { visit, ben, before } = await threePeople()
+    const dates = address(both(before))
+
+    const { data } = await report(visit, `?${dates}`)
+
+    assert.equal(data.contributions.totals.total, 195_000)
+    const { spentOnThem } = data.contributions.members.find((row) => row.person.id === ben.id)!
+    assert.equal(spentOnThem, 20_000)
+    const list = await inertiaPage(visit, `/transactions?for=${ben.id}&${dates}`)
+    assert.equal((list.props.totals as { expense: number }).expense, spentOnThem)
   })
 })

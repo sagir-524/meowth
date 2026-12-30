@@ -1,6 +1,6 @@
 import db from '@adonisjs/lucid/services/db'
 import { onlyVisibleEntries, viewableAccountIds } from '#services/account_access'
-import { monthRange, previousMonth } from '#services/dates'
+import { monthRange, previousMonth, type Period } from '#services/dates'
 import type { CategoryKind } from '#services/categories'
 import type { HouseholdRef, Member, PersonRef } from '#services/households'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
@@ -8,7 +8,8 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 /**
  * Figures for the dashboard and the reports page. Only income and expense
  * entries count: transfers (card bill payments and cash withdrawals included)
- * and loans never do. Amounts are whole paisa, months are "YYYY-MM" text.
+ * and loans never do. Amounts are whole paisa, months are "YYYY-MM" text. Those of a
+ * month and of any other period come from the same queries.
  *
  * Everything is limited to the entries of one household. What its members did
  * with the same accounts in another one is not in it. The exception is
@@ -20,8 +21,7 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
  * say so when "hasHiddenAccounts" is true (app/services/account_access.ts).
  */
 
-export type MonthTotals = {
-  month: string
+export type Totals = {
   /** That the member can see */
   income: number
   /** Everyone's */
@@ -32,6 +32,8 @@ export type MonthTotals = {
    */
   net: number
 }
+
+export type MonthTotals = Totals & { month: string }
 
 export type TotalsChange = { income: Change; expense: Change; net: Change }
 
@@ -77,16 +79,16 @@ export type CategoryChange = ReportCategory &
     subcategories: SubcategoryChange[]
   }
 
-export type MonthComparison = Change & {
-  month: string
-  previousMonth: string
+export type PeriodComparison = Change & {
   kind: CategoryKind
   /**
-   * Categories with entries in either month, largest current amount first.
-   * Those with entries only in the previous month come last.
+   * Categories with entries in either period, largest current amount first.
+   * Those with entries only in the previous period come last.
    */
   categories: CategoryChange[]
 }
+
+export type MonthComparison = PeriodComparison & { month: string; previousMonth: string }
 
 export type ContributionSums = {
   /** Household costs paid from their accounts */
@@ -104,16 +106,17 @@ export type Contribution = ContributionSums & {
   person: { id: number; name: string; former: boolean }
 }
 
-export type Contributions = {
-  month: string
+export type PeriodContributions = {
   /**
    * Every member of the household, also those with nothing, by name. Former members are
-   * in it only if they paid something that month, or something was paid for them.
+   * in it only if they paid something in that time, or something was paid for them.
    */
   members: Contribution[]
-  /** "total" is the month's spending, and "spentOnThem" equals "personal" */
+  /** "total" is all spending, and "spentOnThem" equals "personal" */
   totals: ContributionSums
 }
+
+export type Contributions = PeriodContributions & { month: string }
 
 type ReadOptions = { client?: QueryClientContract }
 
@@ -155,8 +158,8 @@ export async function personalMonthTotals(
   return { month, income, expense, net: income - expense }
 }
 
-/** The totals of one month beside those of another */
-export function compareTotals(current: MonthTotals, previous: MonthTotals): TotalsChange {
+/** The totals of one month or period beside those of another */
+export function compareTotals(current: Totals, previous: Totals): TotalsChange {
   return {
     income: changeOf(current.income, previous.income),
     expense: changeOf(current.expense, previous.expense),
@@ -182,37 +185,71 @@ export async function monthSeries(
   const months = [month]
   while (months.length < count) months.unshift(previousMonth(months[0]))
 
+  const { all, onViewable } = await sumsByMonth(
+    member,
+    { start: monthRange(months[0]).start, end },
+    options
+  )
+
+  return months.map((each) => ({
+    month: each,
+    ...totalsOf(
+      all.filter((row) => row.month === each),
+      onViewable.filter((row) => row.month === each)
+    ),
+  }))
+}
+
+/** The totals from the first day of a period to its last */
+export async function periodTotals(
+  member: Member,
+  period: Period,
+  options: ReadOptions = {}
+): Promise<Totals> {
+  const { all, onViewable } = await sumsByMonth(member, period, options)
+
+  return totalsOf(all, onViewable)
+}
+
+type MonthSums = { month: string; income: number; expense: number }
+
+/**
+ * What a period has in each month that it touches: in all entries that the member can
+ * see, and in those on accounts that they can view
+ */
+async function sumsByMonth(member: Member, { start, end }: Period, options: ReadOptions) {
   const client = options.client ?? db.connection()
   // Every expense, and the income that the member can see
   const visible = () =>
     onlyVisibleEntries(client.query().from('transactions'), member)
       .whereIn('type', ['income', 'expense'])
-      .whereBetween('date', [monthRange(months[0]).start, end])
+      .whereBetween('date', [start, end])
       .select(
         client.raw(`to_char(date, 'YYYY-MM') as month`),
         client.raw(`coalesce(sum(amount) filter (where type = 'income'), 0) as income`),
         client.raw(`coalesce(sum(amount) filter (where type = 'expense'), 0) as expense`)
       )
       .groupByRaw('1')
-  const rows: MonthSums[] = await visible()
+  const all: MonthSums[] = await visible()
   const onViewable: MonthSums[] = await visible().where((either) =>
     either
       .whereIn('from_account_id', viewableAccountIds(member))
       .orWhereIn('to_account_id', viewableAccountIds(member))
   )
 
-  return months.map((each) => {
-    const { income, expense } = sumsOf(each, rows)
-    const seen = sumsOf(each, onViewable)
-
-    return { month: each, income, expense, net: seen.income - seen.expense }
-  })
+  return { all, onViewable }
 }
 
-type MonthSums = { month: string; income: number; expense: number }
+function totalsOf(all: MonthSums[], onViewable: MonthSums[]): Totals {
+  const sum = (rows: MonthSums[], kind: CategoryKind) =>
+    rows.reduce((total, row) => total + row[kind], 0)
 
-const sumsOf = (month: string, rows: MonthSums[]) =>
-  rows.find((row) => row.month === month) ?? { income: 0, expense: 0 }
+  return {
+    income: sum(all, 'income'),
+    expense: sum(all, 'expense'),
+    net: sum(onViewable, 'income') - sum(onViewable, 'expense'),
+  }
+}
 
 /**
  * What was spent or earned in a month, by category, rolled up to parents. Spending is
@@ -269,17 +306,25 @@ type ContributionRow = ContributionSums & {
   allSpentOnThem: number
 }
 
-/**
- * Who paid what of the household's spending in a month. Whoever owns the account
- * the money left paid it, not who recorded it. All members see every expense, so
- * it is the same for each of them.
- */
+/** "periodContributions" of a month */
 export async function contributions(
   member: Member,
   month: string,
   options: ReadOptions = {}
 ): Promise<Contributions> {
-  const { start, end } = monthRange(month)
+  return { month, ...(await periodContributions(member, monthRange(month), options)) }
+}
+
+/**
+ * Who paid what of the household's spending in a period. Whoever owns the account
+ * the money left paid it, not who recorded it. All members see every expense, so
+ * it is the same for each of them.
+ */
+export async function periodContributions(
+  member: Member,
+  { start, end }: Period,
+  options: ReadOptions = {}
+): Promise<PeriodContributions> {
   const client = options.client ?? db.connection()
 
   // One query, so that all figures are of the same moment. Every expense was paid
@@ -330,7 +375,6 @@ export async function contributions(
   const [first] = rows
 
   return {
-    month,
     members: rows.map(({ id, name, former, household, personal, total, spentOnThem }) => ({
       person: { id, name, former },
       household,
@@ -381,8 +425,42 @@ export async function compareMonths(
   options: ReadOptions = {}
 ): Promise<MonthComparison> {
   const before = previousMonth(month)
-  const { start, end } = monthRange(month)
+  const comparison = await comparePeriods(
+    whose as Member,
+    monthRange(month),
+    monthRange(before),
+    kind,
+    options
+  )
 
+  return { month, previousMonth: before, ...comparison }
+}
+
+/**
+ * A period beside the one that ends just before it, by category, rolled up to parents.
+ * Like "categoryTotals", it needs a person for income only.
+ */
+export async function comparePeriods(
+  household: HouseholdRef,
+  period: Period,
+  previous: Period,
+  kind: 'expense',
+  options?: ReadOptions
+): Promise<PeriodComparison>
+export async function comparePeriods(
+  member: Member,
+  period: Period,
+  previous: Period,
+  kind: CategoryKind,
+  options?: ReadOptions
+): Promise<PeriodComparison>
+export async function comparePeriods(
+  whose: HouseholdRef | Member,
+  { start, end }: Period,
+  before: Period,
+  kind: CategoryKind,
+  options: ReadOptions = {}
+): Promise<PeriodComparison> {
   const client = options.client ?? db.connection()
   const query = client
     .query()
@@ -401,7 +479,7 @@ export async function compareMonths(
     )
     .where('transactions.household_id', whose.householdId)
     .where('transactions.type', kind)
-    .whereBetween('date', [monthRange(before).start, end])
+    .whereBetween('date', [before.start, end])
     .groupBy('categories.id', 'parent.id')
   // Every expense is visible, so only income needs to know to whom
   if (kind === 'income') onlyVisibleEntries(query, whose as Member)
@@ -442,7 +520,7 @@ export async function compareMonths(
   const current = categories.reduce((sum, category) => sum + category.current, 0)
   const previous = categories.reduce((sum, category) => sum + category.previous, 0)
 
-  return { month, previousMonth: before, kind, ...changeOf(current, previous), categories }
+  return { kind, ...changeOf(current, previous), categories }
 }
 
 function changeOf(current: number, previous: number): Change {

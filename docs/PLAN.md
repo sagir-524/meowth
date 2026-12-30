@@ -7,7 +7,7 @@ These are the requirements of the app as it is built. How the code does it is in
 The app gives each household one place to see where money goes and how much can be saved.
 
 1. Record earnings and spending quickly, ideally from a phone.
-2. Group spending by category and compare it month to month.
+2. Group spending by category and compare it month to month, or from one payday to the next.
 3. Set a predefined limit for each category, get alerted on every expense once it is reached, and track the savings.
 4. See upcoming scheduled costs before they are due.
 5. Track money lent to others and money borrowed, until it is settled.
@@ -34,6 +34,7 @@ These features cover the goals, and a few accounting rules keep their totals hon
 - Lending and borrowing are not spending or income. They change balances but stay out of category reports.
 - Moving money between accounts, your own or another member’s, is a transfer, counted once in neither income nor expense.
 - A scheduled cost becomes an expense only when you mark it paid.
+- Reports cover a month, or any first and last day, as not everyone is paid on the first. A range is compared with the one just before it: whole months (such as the 28th to the 27th) with as many months, any other with as many days. Limits, the savings target and the dashboard stay monthly.
 - Savings for a category are its limit minus what was spent. Overspending shows as a negative figure.
 - **Safe to spend** is your bank, wallet and cash balances minus your unpaid scheduled costs up to the end of this month (overdue ones too), the full amount owed on your cards and your savings target.
 

@@ -1,4 +1,4 @@
-/** Who paid what in a month, as the reports service gives it. Figures are only shown, never added up here. */
+/** Who paid what in a month or period, as the reports service gives it. Figures are only shown, never added up here. */
 import { usePage } from '@inertiajs/vue3'
 import { formerLabel } from '~/lib/entries'
 
@@ -12,7 +12,6 @@ export type Contribution = {
 }
 
 export type Contributions = {
-  month: string
   members: Contribution[]
   totals: Omit<Contribution, 'person'>
 }

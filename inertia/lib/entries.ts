@@ -1,5 +1,6 @@
 /** Helpers for showing entries and linking to the list of them */
 import { urlFor } from '~/client'
+import type { Period } from '~/lib/months'
 
 /** Of another household, on an account of this one. The server sends nothing else of it. */
 export type OtherEntry = {
@@ -15,14 +16,18 @@ export function entriesHref(accountId: number) {
   return `${urlFor('transactions.index')}?account=${accountId}&month=all`
 }
 
-/** One category's entries in a month. A parent includes its subcategories. */
-export function categoryEntriesHref(categoryId: number, month: string) {
-  return `${urlFor('transactions.index')}?category=${categoryId}&month=${month}`
+/** The dates of the list: a month, or any first and last day */
+const datesQuery = (dates: string | Period) =>
+  typeof dates === 'string' ? `month=${dates}` : `from=${dates.start}&to=${dates.end}`
+
+/** One category's entries in a month or period. A parent includes its subcategories. */
+export function categoryEntriesHref(categoryId: number, dates: string | Period) {
+  return `${urlFor('transactions.index')}?category=${categoryId}&${datesQuery(dates)}`
 }
 
-/** The expenses that were personal costs for one person, in a month */
-export function personalForHref(personId: number, month: string) {
-  return `${urlFor('transactions.index')}?for=${personId}&month=${month}`
+/** The expenses that were personal costs for one person, in a month or period */
+export function personalForHref(personId: number, dates: string | Period) {
+  return `${urlFor('transactions.index')}?for=${personId}&${datesQuery(dates)}`
 }
 
 /** The name of a person, with words for someone who has left the household */

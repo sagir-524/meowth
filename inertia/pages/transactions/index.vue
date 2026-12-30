@@ -7,7 +7,7 @@ import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { openNewEntry } from '~/lib/entry_form'
 import type { OtherEntry } from '~/lib/entries'
-import { monthName, shiftMonth } from '~/lib/months'
+import { inPeriod, monthName, periodName, shiftMonth, type Period } from '~/lib/months'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
 import Money from '~/components/money.vue'
@@ -26,6 +26,8 @@ const props = defineProps<{
   otherEntries: OtherEntry[]
   filters: {
     month: string | null
+    /** In place of a month, as the reports page links to */
+    period: Period | null
     type: string | null
     accountId: number | null
     categoryId: number | null
@@ -59,11 +61,14 @@ const applied = computed<Filters>(() => ({
 const activeCount = computed(() => Object.values(applied.value).filter(Boolean).length)
 const none: Filters = { type: '', account: '', category: '', person: '', for: '', q: '' }
 
-/** The list's address for a month (null is all time), filters and page */
+/** The list's address for a month (null is all time), filters and page. A period stays unless a month is given. */
 function href(change: { month?: string | null; filters?: Filters; page?: number } = {}): string {
   const month = change.month === undefined ? props.filters.month : change.month
   const query = new URLSearchParams()
-  if (month !== props.currentMonth) query.set('month', month ?? 'all')
+  if (change.month === undefined && props.filters.period) {
+    query.set('from', props.filters.period.start)
+    query.set('to', props.filters.period.end)
+  } else if (month !== props.currentMonth) query.set('month', month ?? 'all')
   for (const [key, value] of Object.entries(change.filters ?? applied.value)) {
     if (value) query.set(key, value)
   }
@@ -92,9 +97,16 @@ function applyDraft() {
   apply(draft.value)
 }
 
-const monthLabel = computed(() =>
-  props.filters.month ? monthName(props.filters.month) : 'All time'
-)
+const datesLabel = computed(() => {
+  const { month, period } = props.filters
+  if (period) return periodName(period)
+  return month ? monthName(month) : 'All time'
+})
+const noneThen = computed(() => {
+  const { month, period } = props.filters
+  if (period) return `There are no entries ${inPeriod(period)}.`
+  return `There are no entries in ${month ? monthName(month) : 'All time'}.`
+})
 
 const pageLink = 'h-11 md:h-9'
 </script>
@@ -112,7 +124,7 @@ const pageLink = 'h-11 md:h-9'
               <ChevronLeft />
             </Link>
           </Button>
-          <h2 class="min-w-32 text-center font-semibold" aria-live="polite">{{ monthLabel }}</h2>
+          <h2 class="min-w-32 text-center font-semibold" aria-live="polite">{{ datesLabel }}</h2>
           <Button v-if="filters.month" as-child variant="outline" class="size-11 md:size-9">
             <Link :href="href({ month: shiftMonth(filters.month, 1) })" aria-label="Next month">
               <ChevronRight />
@@ -214,17 +226,18 @@ const pageLink = 'h-11 md:h-9'
         <template v-else>
           <h2 class="font-semibold">Nothing found</h2>
           <p class="text-muted-foreground max-w-sm text-sm">
-            {{
-              activeCount
-                ? 'No entries match these filters.'
-                : `There are no entries in ${monthLabel}.`
-            }}
+            {{ activeCount ? 'No entries match these filters.' : noneThen }}
           </p>
           <div class="flex flex-wrap justify-center gap-2">
             <Button v-if="activeCount" as-child variant="outline" class="h-11 md:h-9">
               <Link :href="href({ filters: none })">Clear filters</Link>
             </Button>
-            <Button v-if="filters.month" as-child variant="outline" class="h-11 md:h-9">
+            <Button
+              v-if="filters.month || filters.period"
+              as-child
+              variant="outline"
+              class="h-11 md:h-9"
+            >
               <Link :href="href({ month: null })">Show all time</Link>
             </Button>
           </div>
