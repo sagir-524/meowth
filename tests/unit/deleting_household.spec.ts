@@ -77,6 +77,7 @@ const GOES: Record<string, string> = {
   attachments: `t.transaction_id in (${entries})`,
   limit_checks: `t.transaction_id in (${entries})`,
   loans: own,
+  loan_shares: own,
   scheduled_items: own,
   scheduled_payments: own,
   reminder_days: own,

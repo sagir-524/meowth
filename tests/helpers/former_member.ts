@@ -51,6 +51,19 @@ export const costing = (
   ...{ personalForId, frequency: 'monthly' as const, nextDueOn: today(), note: null },
 })
 
+/** What "setSharing" takes: with these people by name, with those who manage it, or everyone */
+export const sharing = (
+  { to = [], managedBy = [] }: { to?: { id: number }[]; managedBy?: { id: number }[] } = {},
+  everyone = false
+) => ({
+  everyone,
+  people: [
+    ...to.map(({ id }) => ({ userId: id, shared: true, manage: false })),
+    ...managedBy.map(({ id }) => ({ userId: id, shared: true, manage: true })),
+  ],
+})
+export const PRIVATE = sharing()
+
 export type Family = Awaited<ReturnType<typeof family>>
 
 export async function family() {

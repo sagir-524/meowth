@@ -73,6 +73,7 @@ export type ScannedRoutes = {
     'loans.store': { paramsTuple?: []; params?: {} }
     'loans.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'loans.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'loans.update_sharing': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'loans.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'loans.store_repayment': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'loans.update_repayment': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'entryId': ParamValue} }
@@ -221,6 +222,7 @@ export type ScannedRoutes = {
     'accounts.update_access': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'scheduled.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'loans.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'loans.update_sharing': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'loans.update_repayment': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'entryId': ParamValue} }
     'budgets.update_limit': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'budgets.update_savings': { paramsTuple?: []; params?: {} }

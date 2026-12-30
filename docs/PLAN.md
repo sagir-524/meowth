@@ -27,7 +27,7 @@ These features cover the goals, and a few accounting rules keep their totals hon
 | Budgets and savings | Set a default monthly limit per category, change it for a single month, and see spent, remaining and saved. Set your own savings target                               |
 | Limit alerts        | Notify every member of the household, in the app and by web push, for each expense in a category at or over its limit                                                 |
 | Scheduled costs     | Add rent, bills and subscriptions, then mark each one paid                                                                                                            |
-| Loans               | Record who, how much, which direction, repayments and due date                                                                                                        |
+| Loans               | Record who, how much, which direction, repayments and due date, and share a loan with members                                                                         |
 | Households          | Create several, invite people by email, and switch between them                                                                                                       |
 | Who paid            | Mark an expense as the household’s or one person’s, and see what each member paid                                                                                     |
 
@@ -103,21 +103,22 @@ One AdonisJS v7 codebase serves the Vue screens and runs the background jobs. A 
 
 Money calculations sit in services, so every screen gets the same figures.
 
-| Data                | Holds                                                                                                    |
-| ------------------- | -------------------------------------------------------------------------------------------------------- |
-| Users               | People, their logins and whether their email address is confirmed                                        |
-| Households          | Name and owner, with their members and invitations                                                       |
-| Accounts            | Owner, name, type, opening balance. Cards also have a limit, statement date and due date                 |
-| Account permissions | What a member may do with another person’s account, per household                                        |
-| Categories          | Household, name, income or expense, parent, default limit                                                |
-| Transactions        | Household, amount, date, type, accounts, category, who entered it, who it was for                        |
-| Attachments         | Transaction, file name, type, size, storage path                                                         |
-| Budgets             | Category, month, overriding limit                                                                        |
-| Savings targets     | Person, amount, the month it starts                                                                      |
-| Scheduled items     | Household, amount, frequency, next due date                                                              |
-| Loans               | Household, person, direction, amount, date, due date, linked repayments (status is worked out from them) |
-| Notifications       | Limit alerts, reminders and invitations, with a copy of their names and amounts, and who has read them   |
-| Push subscriptions  | User and the address of each subscribed device                                                           |
+| Data                | Holds                                                                                                             |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Users               | People, their logins and whether their email address is confirmed                                                 |
+| Households          | Name and owner, with their members and invitations                                                                |
+| Accounts            | Owner, name, type, opening balance. Cards also have a limit, statement date and due date                          |
+| Account permissions | What a member may do with another person’s account, per household                                                 |
+| Categories          | Household, name, income or expense, parent, default limit                                                         |
+| Transactions        | Household, amount, date, type, accounts, category, who entered it, who it was for                                 |
+| Attachments         | Transaction, file name, type, size, storage path                                                                  |
+| Budgets             | Category, month, overriding limit                                                                                 |
+| Savings targets     | Person, amount, the month it starts                                                                               |
+| Scheduled items     | Household, amount, frequency, next due date                                                                       |
+| Loans               | Household, person, direction, amount, date, due date, linked repayments (status is worked out from them)          |
+| Loan shares         | Which members a loan is shared with and may manage it. "Everyone" is a setting of the loan                        |
+| Notifications       | Limit alerts, reminders, invitations and loan news, with a copy of their names and amounts, and who has read them |
+| Push subscriptions  | User and the address of each subscribed device                                                                    |
 
 Members of a household share its records, within the rules under Households and permissions. Amounts are stored as whole paisa to avoid rounding errors.
 
@@ -158,8 +159,8 @@ A person can belong to several households. Their accounts are theirs, work in al
 - **Entries from other households:** the entry list filtered by an account you can view also shows them as "Other household", with only date, direction and amount. If you belong to that household too, you see its name.
 - **Safe to spend and savings are personal.** They cover your own accounts in all households: your money, minus your card debt, your savings target, and unpaid scheduled costs that are set to your accounts or that you added without an account.
 - **Household reports:** net covers only accounts you can view, for income and expenses alike, and says so when some are hidden.
-- **Loans** are visible to whoever added them and to members who can view an account they used. A loan from before the app: only the person who added it.
-- **Alerts:** limit alerts and scheduled costs go to that household's members. Card reminders go once to each person who can view the card. Alerts name their household if you have several.
+- **Loans** have rules of their own, under Loans and sharing.
+- **Alerts:** limit alerts and scheduled costs go to that household's members. Loan news goes to people who see the loan. Card reminders go once to each person who can view the card. Alerts name their household if you have several.
 - **Who paid:** a contribution belongs to the owner of the account that paid, whoever recorded it.
 - **Personal costs** still count in category limits and total spending. "Household" is preselected. Personal needs a member, who may differ from the payer.
 - **Invitations:** only the household's owner invites. They last 7 days, and only the invited, verified email can answer.
@@ -170,6 +171,22 @@ A person can belong to several households. Their accounts are theirs, work in al
 | Someone with a verified account is invited    | The invited person, who can accept or decline there | Yes           |
 | Someone without a verified account is invited | Nobody until they verify that email, then as above  | Yes           |
 | The invitation is accepted or declined        | The owner of the household                          | No            |
+| A loan is shared with somebody                | Those who could not see it before                   | No            |
+| A repayment of a loan is recorded             | Everyone who sees the loan                          | No            |
+
+Nobody is told of what they did themselves. Changing or deleting a repayment notifies nobody, and someone who joins later gets no notification for loans already shared with everyone. News of a loan is hidden from whoever cannot see the loan now, and goes when the loan is deleted.
+
+**Loans and sharing**
+
+- **A new loan is private.** It is then seen by whoever added it (its creator) and by members who can view an account it used. A loan from before the app used none.
+- **Sharing:** a loan can be shared with members by name, or with "Everyone, also people who join later".
+- **Shared means** seeing the whole loan, with all repayments and files, and recording repayments on accounts where the person has "Add expenses". Its entries on accounts that they cannot view are shown on the loan, not in their list of entries.
+- **Manage** is set per person. It adds editing the person, due date and note, and changing the sharing. With "Add expenses" on the account too, it also allows changing the amount, date, direction, account and files, and deleting the loan.
+- **The creator always has every right** on the loan, and cannot be removed or limited by a manager. The amount, date, direction, account, files and deletion need "Add expenses" for them as well.
+- **The owner of the account the loan was made from can manage it too**, so that nobody is locked out of correcting their own balance. "Add expenses" on that account alone does not allow editing the loan.
+- Only those who can manage a loan see who it is shared with. Others see who added it.
+- **Changing or deleting a repayment** needs "Add expenses" on its account, as for any entry.
+- When sharing stops, whoever can see the loan through an account still does. So does whoever recorded a repayment on their own account, also for a loan from before the app.
 
 ## Leaving, removing and deleting
 
@@ -191,8 +208,9 @@ So every household always has an owner who is a current member.
 
 - **Past expenses stay**, in lists, limits and reports, with their name and "former member". "Who paid" shows them in the months in which they paid or something was paid for them, and in no others.
 - **Their accounts leave with them**, with the same balances. Nobody left in the household can choose or see them.
-- **Income, transfers and loans on their accounts** can no longer be seen by those who stay, except by whoever recorded them, or can see another account in them. So for a member who could see the balance of such an account, income and net of past months change: that income is gone, and net no longer covers the account.
-- **An entry with an account of a former member on either side cannot be changed or deleted** by the household, because that would change a balance that is no longer its business. The same goes for a loan with such an entry; it can still be repaid on other accounts.
+- **Income, transfers and loans on their accounts** can no longer be seen by those who stay, except by whoever recorded them, or can see another account in them, and a loan also by those it is shared with. So for a member who could see the balance of such an account, income and net of past months change: that income is gone, and net no longer covers the account.
+- **An entry with an account of a former member on either side cannot be changed or deleted** by the household, because that would change a balance that is no longer its business. The same goes for a loan with such an entry; it can still be repaid on other accounts, and who it is shared with can still be changed.
+- **Shares of loans with them end**, and do not come back. A loan shared with everyone is theirs to see again if they return. Loans that they added stay shared with the others.
 - Rights on accounts go in both directions, in that household only. They do not come back by themselves.
 - Scheduled costs stay. One that was set to their account has none after that, so from then on it counts in Safe to spend of the member who added it, and one that was for them personally becomes the household's. None of that household count in their Safe to spend any more.
 - Loans they added that no remaining member can see are hidden until they return. Before leaving, they are told of their open ones.
@@ -217,8 +235,8 @@ So every household always has an owner who is a current member.
 6. Copies of their name and address in notifications of other people go too: the name becomes "Deleted person" and the address is removed. What anybody typed into a note, a loan or a name stays.
 7. OneSignal is asked to forget the address, again and again until it has.
 
-- A loan goes or stays with all its entries. It goes if no current member added it or recorded any of its entries, and none of these is on an account of anybody else who still has a login; one from before the app only if they added it themselves, or someone who has deleted their login before. So what is left of a loan never changes for whoever keeps it, and nobody loses sight of a repayment that they recorded.
-- A loan from before the app that they added stays if it was repaid on an account of somebody else, although nobody can open it any more. Whoever may change entries on that account can delete such a repayment from the list of entries.
+- A loan goes or stays with all its entries. It goes if no current member added it or recorded any of its entries, it is shared with no other current member, and none of these entries is on an account of anybody else who still has a login; one from before the app only if they added it themselves, or someone who has deleted their login before. So what is left of a loan never changes for whoever keeps it, and nobody loses sight of a repayment that they recorded.
+- A loan from before the app that they added stays if it was repaid on an account of somebody else. If it is shared with nobody, and no repayment was recorded by the owner of its account, nobody can open it any more. Whoever may change entries on that account can then delete such a repayment from the list of entries.
 - Scheduled costs of the others stay, without them, as when they leave. Everyone in the household sees those.
 - An invitation without an answer keeps the address, whether it is open, too old or cancelled. If it changed or went, whoever sent it would see that the address had an account. It is what the inviter typed, like a note, and goes when the household is deleted. If the address registers again, it can still be answered until it is too old.
 - Before it, they are told which households are deleted and left and how many entries go, of those that they can see. That more can go from households they have left is said without a number.

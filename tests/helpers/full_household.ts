@@ -13,6 +13,8 @@ import { setDefaultLimit, setMonthLimit, setSavingsTarget } from '#services/budg
 import { archiveCategory, createCategory } from '#services/categories'
 import { currentMonth, today } from '#services/dates'
 import { createEntry, type EntryInput } from '#services/ledger'
+import { saveRepaidAlert } from '#services/loan_alerts'
+import { setSharing } from '#services/loan_sharing'
 import { addRepayment, createLoan } from '#services/loans'
 import { deleteLogin } from '#services/deleting_login'
 import { issueToken } from '#services/email_tokens'
@@ -213,6 +215,27 @@ export async function fillHousehold({ household, owner, recorder, marked }: Opti
     member
   )
 
+  // The relative shares one with the owner, who is told of that, and of what is paid back
+  const asRelative = { id: relative.id, householdId: household.id }
+  await setAccess(cash.id, relative.id, { view: false, spend: true, manage: false }, asOwner)
+  const { loan: sharedLoan } = await createLoan(
+    {
+      ...{ ...loanInput, person: text('cousin'), amount: money(14) },
+      ...{ accountId: null, predatesApp: true },
+    },
+    asRelative
+  )
+  const { alert: sharedAlert } = await setSharing(
+    sharedLoan.id,
+    { everyone: false, people: [{ userId: owner.id, shared: true, manage: true }] },
+    asRelative
+  )
+  const repaidAlert = await db.transaction(async (client) => {
+    const input = { amount: money(3), date, accountId: cash.id, note: text('note') }
+    const repaid = await addRepayment(sharedLoan.id, input, asRelative, { client })
+    return saveRepaidAlert(repaid, asRelative, client)
+  })
+
   // Someone who was a member, and left after all of this was recorded. They could use
   // some accounts of the owner, and the recorder theirs
   const former = await createPerson({ household, fullName: text('former member') })
@@ -383,9 +406,14 @@ export async function fillHousehold({ household, owner, recorder, marked }: Opti
     goneExpense: goneExpense.id,
     /** From before the app, so it has no entry */
     oldLoan: oldLoan.id,
+    /** Added by the relative, and shared with the owner, who can manage it */
+    sharedLoan: sharedLoan.id,
     limitAlert: limitAlert.id,
     costAlert: costAlert.id,
     cardAlert: cardAlert.id,
+    /** About "sharedLoan", and about a repayment of it */
+    sharedAlert: sharedAlert!.id,
+    repaidAlert: repaidAlert!.id,
     /** About "received", and about someone who declined */
     invitedAlert: invitedAlert.id,
     answerAlert: answerAlert.id,

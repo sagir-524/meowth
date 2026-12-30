@@ -1,8 +1,13 @@
 import LoanTransformer from '#transformers/loan_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
+import UserTransformer from '#transformers/user_transformer'
 import { changeableEntries } from '#services/account_access'
+import { deliverAlerts } from '#services/alert_delivery'
 import { AttachmentError, removeFiles, saveWithAttachments } from '#services/attachments'
 import { today } from '#services/dates'
+import { membersOf } from '#services/household_members'
+import { saveRepaidAlert } from '#services/loan_alerts'
+import { setSharing, sharingOf } from '#services/loan_sharing'
 import { formatTaka } from '#services/money'
 import { archivedBalanceWarnings } from '#services/transactions'
 import {
@@ -19,12 +24,13 @@ import {
   updateLoan,
   updateRepayment,
 } from '#services/loans'
-import { loanValidator, repaymentValidator } from '#validators/loan'
+import { loanSharingValidator, loanValidator, repaymentValidator } from '#validators/loan'
 import { validateRemovals } from '#validators/transaction'
 import { errors as lucidErrors } from '@adonisjs/lucid'
 import { errors as vineErrors } from '@vinejs/vine'
 import { memberOf } from '#middleware/household_middleware'
 import type { Member } from '#services/households'
+import type Notification from '#models/notification'
 import type Transaction from '#models/transaction'
 import type { HttpContext, HttpRequest } from '@adonisjs/core/http'
 
@@ -99,7 +105,7 @@ export default class LoansController {
     const loans = await listLoans(member)
 
     return inertia.render('loans/index', {
-      loans: LoanTransformer.transform(loans),
+      loans: LoanTransformer.transform(loans, member),
       totals: await loanTotals(member),
       today: today(),
     })
@@ -111,11 +117,19 @@ export default class LoansController {
     const found = await findLoanOrFail(member, params.id)
     const { entries } = found
     const changeable = await changeableEntries(member, entries)
+    const sharing = await sharingOf(member, found.loan)
+    const members = sharing && (await membersOf(member))
+    // Whoever added it has every right on it, and nobody can change that
+    const others = members && members.filter(({ id }) => id !== found.loan.createdBy)
 
     return inertia.render('loans/show', {
-      loan: LoanTransformer.transform(found),
+      loan: LoanTransformer.transform(found, member),
       entries: TransactionTransformer.transform(entries, changeable),
       may: loanActions(found, changeable),
+      /** Null for whoever cannot manage it, who is not told that there is any. So is "members". */
+      sharing,
+      /** Those it can be shared with, among them whoever asks if somebody else added it */
+      members: others && UserTransformer.transform(others),
       /** By entry id, the most that each repayment can be changed to */
       rooms: Object.fromEntries(
         entries
@@ -184,6 +198,20 @@ export default class LoansController {
     await this.#toLoan(ctx, id)
   }
 
+  async updateSharing(ctx: HttpContext) {
+    const { params, request, session } = ctx
+    const member = memberOf(ctx)
+    const { loan } = await findLoanOrFail(member, params.id)
+    const input = await request.validateUsing(loanSharingValidator)
+
+    const { alert } = await asFieldError(() => setSharing(loan.id, input, member))
+    if (alert) await deliverAlerts([alert])
+
+    session.flash('success', 'Saved who can see the loan')
+    // They may have taken it away from themselves
+    await this.#toLoan(ctx, loan.id)
+  }
+
   /** A button without a form, so a refusal is shown as a toast */
   async destroy(ctx: HttpContext) {
     const { params, response, session } = ctx
@@ -209,14 +237,22 @@ export default class LoansController {
     const member = memberOf(ctx)
     const { loan } = await findLoanOrFail(member, params.id)
     const input = await readRepayment(request)
+    const alerts: Notification[] = []
 
     await asFieldError(() =>
       saveWithAttachments(
-        (client) => addRepayment(loan.id, input, member, { client }),
+        async (client) => {
+          const entry = await addRepayment(loan.id, input, member, { client })
+          const alert = await saveRepaidAlert(entry, member, client)
+          if (alert) alerts.push(alert)
+          return entry
+        },
         { add: ctx.uploads ?? [], removeIds: [] },
         member
       )
     )
+    // Only now, as a refused file takes back the repayment and the news of it
+    await deliverAlerts(alerts)
 
     session.flash('success', `Added repayment of ৳${formatTaka(input.amount)}`)
     response.redirect().toRoute('loans.show', { id: loan.id })
@@ -264,7 +300,7 @@ export default class LoansController {
 
   /**
    * Back to the loan, or to the list if it is not theirs to see any more: they may have
-   * seen it only through the account that it was just taken off
+   * seen it only through the account that it was just taken off, or have given up their share
    */
   async #toLoan(ctx: HttpContext, id: number) {
     const redirect = ctx.response.redirect()

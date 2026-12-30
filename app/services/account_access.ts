@@ -1,9 +1,10 @@
 import Account from '#models/account'
 import AccountPermission from '#models/account_permission'
+import LoanShare from '#models/loan_share'
 import db from '@adonisjs/lucid/services/db'
 import { isMember, memberIds } from '#services/household_members'
 import type Loan from '#models/loan'
-import type Transaction from '#models/transaction'
+import Transaction from '#models/transaction'
 import type { Member } from '#services/households'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
@@ -25,6 +26,9 @@ import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybu
  * else they may do with its account. Each of those rules is here twice: as a
  * condition for lists ("onlyVisibleEntries", "onlyVisibleLoans") and for one row
  * that is there already ("canSeeEntry", "canSeeLoan"). A test compares the two.
+ *
+ * A loan can also be shared, with members by name or with everyone, which has nothing to
+ * do with the rights on an account. "canManageLoan" says who may change one.
  *
  * Locking: a write locks the account first and asks here after that, in a query
  * of its own, which sees what the lock waited for. "setAccess" locks the account
@@ -130,15 +134,31 @@ export async function changeableEntries(
 }
 
 /**
- * Keeps the loans that nobody can ever see again. One from before the app is only for
- * whoever added it, whose login is gone. Any other is still seen by the owner of an
- * account that it used, if that is a current member.
+ * Keeps the loans that nobody can ever see again: from before the app, added by somebody
+ * whose login is gone, and shared with nobody. Whoever recorded an entry of it on their
+ * own account still sees it, and if they have left, they may return. So it is lost only
+ * once their login is gone too. Any other loan is still seen by the owner of an account
+ * that it used, if that is a current member.
  */
 export function onlyLostLoans<Query extends Conditions>(query: Query): Query {
   const builder = query as DatabaseQueryBuilderContract
+  const gone = () => db.from('users').select('id').whereNotNull('deleted_at')
   builder
     .where('loans.predates_app', true)
-    .whereIn('loans.created_by', db.from('users').select('id').whereNotNull('deleted_at'))
+    .whereIn('loans.created_by', gone())
+    // A household always has a member, its owner
+    .where('loans.shared_with_everyone', false)
+    .whereNotExists(
+      db.from('loan_shares as share').whereColumn('share.loan_id', 'loans.id').select('share.id')
+    )
+    .whereNotExists(
+      db
+        .from('transactions as used')
+        .select('used.id')
+        .whereColumn('used.loan_id', 'loans.id')
+        .whereRaw(ON_OWN_ACCOUNT('used.created_by'))
+        .whereNotIn('used.created_by', gone())
+    )
 
   return query
 }
@@ -247,31 +267,108 @@ export function onlyVisibleEntries<Query extends Conditions>(query: Query, membe
   return query
 }
 
+/** A current member of the household of the loan */
+const IS_MEMBER = (person: string) => `exists (
+  select 1 from household_members as present
+  where present.household_id = loans.household_id and present.user_id = ${person}
+    and present.left_at is null
+)`
+
+/** The entry "used" is on an account of this person. It has only one. */
+const ON_OWN_ACCOUNT = (person: string) => `${person} in (used.from_owner_id, used.to_owner_id)`
+
+/**
+ * Whether a person sees a row of "loans", the one place that says so in SQL. "person" is
+ * ":person", for a value, or a column of a query around it. They see a loan
+ *
+ * - that they added
+ * - that is shared with everyone, while they are a member
+ * - that is shared with them by name. PostgreSQL removes that row when they leave.
+ * - that used an account they can view in its household, by the rule of "reachable"
+ *
+ * One from before the app was never shown to those who can view an account, as nothing
+ * says that it is their business. But whoever recorded an entry of it on their own
+ * account keeps sight of it, or they could not correct their own balance once it is no
+ * longer shared with them.
+ */
+const SEES_LOAN = (person: string) => `(
+  loans.created_by = ${person}
+  or (loans.shared_with_everyone and ${IS_MEMBER(person)})
+  or exists (
+    select 1 from loan_shares as share
+    where share.loan_id = loans.id and share.user_id = ${person}
+  )
+  or (loans.predates_app and exists (
+    select 1 from transactions as used
+    where used.loan_id = loans.id
+      and used.created_by = ${person} and ${ON_OWN_ACCOUNT(person)}
+  ))
+  or (not loans.predates_app and ${IS_MEMBER(person)} and exists (
+    select 1 from transactions as used
+    join accounts on accounts.id in (used.from_account_id, used.to_account_id)
+    left join account_permissions as given
+      on given.account_id = accounts.id and given.household_id = loans.household_id
+        and given.user_id = ${person}
+    where used.loan_id = loans.id
+      and ${IS_MEMBER('accounts.user_id')} and ${allowed('view', person)}
+  ))
+)`
+
 /** Keeps the loans of a query on "loans" that "canSeeLoan" allows */
 export function onlyVisibleLoans<Query extends Conditions>(query: Query, member: Member): Query {
   const builder = query as DatabaseQueryBuilderContract
-  builder.where('loans.household_id', member.householdId).where((visible) =>
-    visible.where('loans.created_by', member.id).orWhere((used) =>
-      used.where('loans.predates_app', false).whereExists(
-        db
-          .from('transactions as used')
-          .whereColumn('used.loan_id', 'loans.id')
-          .where((either) =>
-            either
-              .whereIn('used.from_account_id', viewableAccountIds(member))
-              .orWhereIn('used.to_account_id', viewableAccountIds(member))
-          )
-      )
-    )
-  )
+  builder
+    .where('loans.household_id', member.householdId)
+    .whereRaw(SEES_LOAN(':person'), { person: member.id })
 
   return query
 }
 
 /**
+ * The ids of the loans that a person sees, in any household. Takes the column of the
+ * query around it that has the person. To ask about one loan, add that and use it with
+ * "whereExists", which does not go through all loans for each row:
+ *
+ *   loansVisibleTo('recipients.user_id').whereColumn('loans.id', 'alerts.loan_id')
+ *
+ * Whoever added a loan sees it here also after they have left its household, so ask for
+ * their membership too.
+ */
+export function loansVisibleTo(userColumn: string) {
+  return db.from('loans').select('loans.id').whereRaw(SEES_LOAN(userColumn))
+}
+
+/** The ids of the current members who see a loan, in order */
+export async function viewersOfLoan(
+  { id, householdId }: Pick<Loan, 'id' | 'householdId'>,
+  client: QueryClientContract
+): Promise<number[]> {
+  const viewers: { id: number }[] = await client
+    .from('users')
+    .whereIn('users.id', memberIds({ householdId }))
+    .whereExists(loansVisibleTo('users.id').where('loans.id', id))
+    .orderBy('users.id')
+    .select('users.id')
+  return viewers.map((viewer) => viewer.id)
+}
+
+/** ":person" is who goes. The loan is shared with a current member other than them */
+const SHARED_WITH_OTHERS = `exists (
+  select 1 from household_members as staying
+  where staying.household_id = loans.household_id
+    and staying.left_at is null and staying.user_id <> :person
+    and (loans.shared_with_everyone or exists (
+      select 1 from loan_shares as share
+      where share.loan_id = loans.id and share.user_id = staying.user_id
+    ))
+)`
+
+/**
  * Keeps the loans that the member added and that nobody else in the household will see
  * once they have left. The rules are those above, without them: a loan is then seen by
- * those who can view an account of it, and that is at least the owner, if they stay.
+ * those it is shared with, and by those who can view an account of it, and that is at
+ * least the owner, if they stay. One from before the app is seen by an owner only if they
+ * recorded that entry themselves.
  */
 export function onlyLoansLostWith<Query extends Conditions>(query: Query, member: Member): Query {
   const builder = query as DatabaseQueryBuilderContract
@@ -282,15 +379,16 @@ export function onlyLoansLostWith<Query extends Conditions>(query: Query, member
     .whereNot('user_id', member.id)
   builder
     .where({ 'loans.household_id': member.householdId, 'loans.created_by': member.id })
-    .where((hidden) =>
-      hidden.where('loans.predates_app', true).orWhereNotExists(
-        db
-          .from('transactions as used')
-          .whereColumn('used.loan_id', 'loans.id')
-          .where((either) =>
-            either.whereIn('used.from_account_id', staying).orWhereIn('used.to_account_id', staying)
-          )
-      )
+    .whereRaw(`not ${SHARED_WITH_OTHERS}`, { person: member.id })
+    .whereNotExists(
+      db
+        .from('transactions as used')
+        .select('used.id')
+        .whereColumn('used.loan_id', 'loans.id')
+        .where((either) =>
+          either.whereIn('used.from_account_id', staying).orWhereIn('used.to_account_id', staying)
+        )
+        .whereRaw(`(not loans.predates_app or ${ON_OWN_ACCOUNT('used.created_by')})`)
     )
 
   return query
@@ -320,11 +418,13 @@ const ONLY_ON_THEIRS = (table: string) =>
 
 /**
  * A loan goes or stays with all its entries, or what is still owed would change for
- * whoever keeps it. Whoever recorded one of these still sees that. One from before the
- * app has no entry that says whose it is, so it only goes with whoever added it.
+ * whoever keeps it. It stays for those it is shared with, and whoever recorded one of its
+ * entries still sees that. One from before the app has no entry that says whose it is, so
+ * it only goes with whoever added it.
  */
 const LOAN_GOES = `(
   not ${RECORDED_BY_OTHERS('loans')}
+  and not ${SHARED_WITH_OTHERS}
   and (not loans.predates_app or ${IS_GONE('loans.created_by')})
   and not exists (
     select 1 from transactions as used
@@ -338,8 +438,8 @@ const LOAN_GOES = `(
  * households where others stay: no other current member can see them, and they touch no
  * account but this person's, or of somebody whose login is gone too. The rules are those
  * above, as if they had left already: an expense is seen by everyone, the rest by whoever
- * recorded it, and nobody can view an account of somebody who has left. So it is the same
- * before and after they leave.
+ * recorded it, a loan also by those it is shared with, and nobody can view an account of
+ * somebody who has left. So it is the same before and after they leave.
  */
 export function onlyEntriesGoingWith<Query extends Conditions>(
   query: Query,
@@ -445,28 +545,61 @@ export async function canSeeEntry(
 }
 
 /**
- * Whether the member may see a loan of the household with its amounts: one they
- * added, and one that used an account they can view. A loan from before the app
- * is only for the person who added it.
+ * Whether the member may see a loan of the household with its amounts. The rule is that
+ * of "SEES_LOAN", which says it for lists.
  */
 export async function canSeeLoan(
   member: Member,
-  loan: Pick<Loan, 'id' | 'createdBy' | 'predatesApp'>,
+  loan: Pick<Loan, 'id' | 'householdId' | 'createdBy' | 'predatesApp' | 'sharedWithEveryone'>,
+  client?: QueryClientContract
+): Promise<boolean> {
+  if (loan.householdId !== member.householdId) return false
+  if (loan.createdBy === member.id) return true
+  if (loan.sharedWithEveryone) {
+    const present = memberIds(member).where('user_id', member.id)
+    if (await (client ?? db).from('users').whereIn('id', present).select('id').first()) return true
+  }
+  if (await shareOf(member, loan, client)) return true
+
+  const entries = await Transaction.query({ client }).where('loanId', loan.id)
+  if (loan.predatesApp) {
+    return entries.some((entry) => entry.createdBy === member.id && isOnAccountOf(member, entry))
+  }
+  return canViewAny(member, entries.flatMap(accountsOf), client)
+}
+
+/**
+ * Whether the member may change a loan of the household and who it is shared with:
+ * whoever added it, those it is shared with for that, and the owner of the account it was
+ * made from, who must be able to correct their own balance. Its amount, date, direction
+ * and account are also those of an entry, so for these they need "spend" as well, and so
+ * they do for deleting it.
+ *
+ * Ask it with the loan locked, which "setSharing" locks too, and only once they may know
+ * of the loan ("canSeeLoan").
+ */
+export async function canManageLoan(
+  member: Member,
+  loan: Pick<Loan, 'id' | 'createdBy'>,
   client?: QueryClientContract
 ): Promise<boolean> {
   if (loan.createdBy === member.id) return true
-  if (loan.predatesApp) return false
+  const share = await shareOf(member, loan, client)
+  if (share?.canManage) return true
 
-  const entries: { from: number | null; to: number | null }[] = await (client ?? db)
-    .from('transactions')
-    .where('loan_id', loan.id)
-    .select('from_account_id as from', 'to_account_id as to')
-  return canViewAny(
-    member,
-    entries.flatMap(({ from, to }) => [from, to]),
-    client
-  )
+  const opening = await Transaction.query({ client })
+    .where({ loanId: loan.id, loanPart: 'opening' })
+    .first()
+  return opening !== null && isOnAccountOf(member, opening)
 }
+
+const shareOf = (member: Member, { id }: Pick<Loan, 'id'>, client?: QueryClientContract) =>
+  LoanShare.query({ client }).where({ loanId: id, userId: member.id }).first()
+
+const isOnAccountOf = (
+  { id }: Member,
+  { fromOwnerId, toOwnerId }: Pick<Transaction, 'fromOwnerId' | 'toOwnerId'>
+) => fromOwnerId === id || toOwnerId === id
 
 /**
  * Says what another member of the open household may do with an account there.
@@ -550,9 +683,10 @@ function reachable({ id, householdId }: Member, client?: QueryClientContract) {
     )
 }
 
-/** The rule itself, for "reachable". It takes the id of the member. */
-const allowed = (right: keyof Rights) =>
-  `(accounts.user_id = ? or coalesce(given.can_${right}, false))`
+/** The rule itself, for "reachable" and "SEES_LOAN". It takes the id of the member. */
+function allowed(right: keyof Rights, person = '?') {
+  return `(accounts.user_id = ${person} or coalesce(given.can_${right}, false))`
+}
 
 async function canViewAny(
   member: Member,

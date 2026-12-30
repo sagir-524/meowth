@@ -14,7 +14,9 @@ import {
   canSeeLoan,
   hasHiddenAccounts,
   onlyVisibleEntries,
+  loansVisibleTo,
   onlyVisibleLoans,
+  viewersOfLoan,
   type Rights,
 } from '#services/account_access'
 import { saveWithAttachments } from '#services/attachments'
@@ -25,6 +27,7 @@ import { categoryOverview, deleteCategory } from '#services/categories'
 import type { Member } from '#services/households'
 import { createEntry, updateEntry, type EntryInput } from '#services/ledger'
 import { addRepayment, createLoan, findLoan, listLoans, loanTotals } from '#services/loans'
+import { setSharing } from '#services/loan_sharing'
 import { listNotifications, unreadCount } from '#services/notifications'
 import { pushesSettled, startPushes } from '#services/push_delivery'
 import { runReminders } from '#services/reminders'
@@ -45,7 +48,13 @@ import {
 } from '#services/transactions'
 import { upcoming } from '#services/upcoming'
 import { readFilters } from '#validators/transaction'
-import { createOtherHousehold, createPerson, enter, memberFor } from '#tests/helpers/households'
+import {
+  createOtherHousehold,
+  createPerson,
+  enter,
+  leave,
+  memberFor,
+} from '#tests/helpers/households'
 import { cardFields, createAccount, createCategory, giveAccess } from '#tests/helpers/ledger'
 import { fakePushService } from '#tests/helpers/push'
 import { NOW } from '#tests/helpers/scheduled'
@@ -194,6 +203,159 @@ test.group('Visible entries and loans', (group) => {
     await giveAccess(bank, other.asGuest, { view: true })
     assert.deepEqual(await compare(asGuest), [8, 3])
     assert.deepEqual(await compare(other.asGuest), [2, 1])
+  })
+
+  test('of shared loans are the same in every way to ask, for everyone', async ({ assert }) => {
+    const { owner, guest, asOwner, asGuest, bank, purse, own, other } = await home()
+    const { householdId } = asOwner
+    const [third, former] = [await createPerson(), await createPerson()]
+    const thirdAccount = await createAccount({ userId: third.id })
+    const formerAccount = await createAccount({ userId: former.id })
+    for (const account of [own, thirdAccount, formerAccount]) {
+      await giveAccess(account, asOwner, { spend: true })
+    }
+    const [asThird, asFormer] = [memberFor(third), memberFor(former)]
+    const names = new Map<number, string>()
+    type Shared = { everyone?: boolean; to?: Member[]; manage?: boolean }
+    const add = async (
+      name: string,
+      account: Account | null,
+      member: Member,
+      { everyone = false, to = [], manage = false }: Shared = {}
+    ) => {
+      const { loan } = await createLoan(lending(account), member)
+      const people = to.map(({ id: userId }) => ({ userId, shared: true, manage }))
+      await setSharing(loan.id, { everyone, people }, member)
+      names.set(loan.id, name)
+      return loan
+    }
+
+    // Those from before the app are the same but for the view of an account
+    for (const [kind, account] of [
+      ['', purse],
+      ['old ', null],
+    ] as const) {
+      await add(`${kind}private`, account, asOwner)
+      await add(`${kind}to guest`, account, asOwner, { to: [asGuest] })
+      await add(`${kind}managed by guest`, account, asOwner, { to: [asGuest], manage: true })
+      await add(`${kind}to everyone`, account, asOwner, { everyone: true })
+      await add(`${kind}everyone, third manages`, account, asOwner, {
+        ...{ everyone: true, to: [asThird], manage: true },
+      })
+      await add(`${kind}to former`, account, asOwner, { to: [asFormer] })
+    }
+    const recorded = await add('old, repaid by guest', null, asOwner, { to: [asGuest] })
+    await addRepayment(recorded.id, repaying(own, 1), asGuest)
+    const byFormer = await add('old, repaid by former', null, asOwner, { to: [asFormer] })
+    await addRepayment(byFormer.id, repaying(formerAccount, 1), asFormer)
+    for (const { id } of [recorded, byFormer]) {
+      await setSharing(id, { everyone: false, people: [] }, asOwner)
+    }
+    // On an account of the guest, but not by them
+    const forGuest = await add('old, repaid for guest', null, asOwner)
+    await addRepayment(forGuest.id, repaying(own, 1), asOwner)
+    // By the guest, but on an account of somebody else
+    const onThird = await add('old, repaid on third', null, asOwner, { to: [asGuest] })
+    await giveAccess(thirdAccount, asGuest, { spend: true })
+    await addRepayment(onThird.id, repaying(thirdAccount, 1), asGuest)
+    await setSharing(onThird.id, { everyone: false, people: [] }, asOwner)
+    await add('by former', formerAccount, asFormer, { everyone: true })
+    await add('by former to guest', null, asFormer, { to: [asGuest] })
+    // In the other household, where the third person is not
+    await add('other to everyone', bank, other.asOwner, { everyone: true })
+    await add('other to guest', null, other.asOwner, { to: [other.asGuest] })
+
+    const loans = await Loan.query().orderBy('id')
+    const people = [owner, guest, third, former, { id: other.household.ownerId }]
+    const compare = async () => {
+      for (const { id: household } of [{ id: householdId }, other.household]) {
+        const seen = new Map<number, number[]>()
+        for (const { id } of people) {
+          const member = { id, householdId: household }
+          const listed = await onlyVisibleLoans(Loan.query(), member).orderBy('id')
+          const one = []
+          for (const loan of loans) if (await canSeeLoan(member, loan)) one.push(loan.id)
+          assert.deepEqual(
+            listed.map((loan) => loan.id),
+            one
+          )
+          seen.set(id, one)
+
+          // With the person as a column, in every household at once
+          const rows: { id: number }[] = await db
+            .from('loans as wanted')
+            .join('users as reader', (join) => join.onVal('reader.id', id))
+            .where('wanted.household_id', household)
+            .whereExists(loansVisibleTo('reader.id').whereColumn('loans.id', 'wanted.id'))
+            .orderBy('wanted.id')
+            .select('wanted.id')
+          assert.deepEqual(
+            rows.map((row) => row.id),
+            one
+          )
+        }
+
+        const members = await db
+          .from('household_members')
+          .where('household_id', household)
+          .whereNull('left_at')
+          .orderBy('user_id')
+        for (const loan of loans.filter((one) => one.householdId === household)) {
+          const viewers = await viewersOfLoan(loan, db.connection())
+          assert.deepEqual(
+            viewers,
+            members
+              .map((row) => row.user_id)
+              .filter((id: number) => seen.get(id)?.includes(loan.id)),
+            names.get(loan.id)
+          )
+        }
+      }
+    }
+    const read = async (member: Member) => {
+      const rows = await onlyVisibleLoans(Loan.query(), member).orderBy('id')
+      return rows.map(({ id }) => names.get(id))
+    }
+
+    await compare()
+    const both = (...kinds: string[]) => ['', 'old '].flatMap((old) => kinds.map((it) => old + it))
+    const [toEveryone, managed] = ['to everyone', 'everyone, third manages']
+    const forThird = both(toEveryone, managed)
+    const forTheGuest = [
+      ...both('to guest', 'managed by guest', toEveryone, managed),
+      ...['old, repaid by guest', 'by former', 'by former to guest'],
+    ]
+    assert.deepEqual(await read(asGuest), forTheGuest)
+    assert.deepEqual(await read(asThird), [...forThird, 'by former'])
+    assert.deepEqual(await read(asFormer), [
+      ...both(toEveryone, managed, 'to former'),
+      ...['old, repaid by former', 'by former', 'by former to guest'],
+    ])
+    assert.deepEqual(await read(other.asGuest), ['other to everyone', 'other to guest'])
+
+    // They keep only what they added or recorded, for when they return
+    await leave(asFormer)
+    await compare()
+    assert.deepEqual(await read(asFormer), [
+      ...['old, repaid by former', 'by former', 'by former to guest'],
+    ])
+    // Those they shared stay shared
+    assert.deepEqual(await read(asGuest), forTheGuest)
+    assert.deepEqual(await read(asThird), [...forThird, 'by former'])
+
+    // The rest shows with the account, but not one from before the app
+    await giveAccess(purse, asThird, { view: true })
+    await compare()
+    assert.deepEqual(await read(asThird), [
+      ...['private', 'to guest', 'managed by guest', toEveryone, managed, 'to former'],
+      ...[`old ${toEveryone}`, `old ${managed}`, 'by former'],
+    ])
+
+    // Whoever joins later sees those for everyone
+    const late = await createPerson()
+    people.push(late)
+    await compare()
+    assert.deepEqual(await read(memberFor(late)), [...forThird, 'by former'])
   })
 
   test('a loan someone sees comes with all its entries and only such loans are totalled', async ({

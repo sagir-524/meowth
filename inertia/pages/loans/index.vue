@@ -5,6 +5,7 @@ import { router } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
+import { formerLabel } from '~/lib/entries'
 import { directionLabel, outstandingLabel, repaidShare } from '~/lib/loans'
 import { taka } from '~/lib/money'
 import { longDate } from '~/lib/scheduled'
@@ -96,6 +97,9 @@ function openForm() {
                   <span class="font-medium wrap-anywhere">{{ loan.person }}</span>
                   <span class="text-muted-foreground text-sm">
                     {{ directionLabel(loan.direction) }} on {{ longDate(loan.date) }}
+                  </span>
+                  <span v-if="!loan.own" class="text-muted-foreground text-sm wrap-anywhere">
+                    Added by {{ formerLabel(loan.createdBy, loan.createdByFormer) }}
                   </span>
                 </span>
                 <span class="ml-auto grid min-w-0 justify-items-end text-right">

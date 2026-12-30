@@ -6,8 +6,9 @@ import type { BelongsTo } from '@adonisjs/lucid/types/relations'
 
 /**
  * An expense that reached a limit (app/services/limit_checks.ts), a reminder of a
- * payment that is due (app/services/reminders.ts), or something about an
- * invitation (app/services/invitation_alerts.ts). "kind" says which columns it has.
+ * payment that is due (app/services/reminders.ts), something about an invitation
+ * (app/services/invitation_alerts.ts) or about a loan (app/services/loan_alerts.ts).
+ * "kind" says which columns it has.
  */
 export default class Notification extends NotificationSchema {
   @belongsTo(() => User, { foreignKey: 'createdBy' })

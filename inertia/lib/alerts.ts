@@ -1,5 +1,5 @@
 /**
- * Limit alerts, reminders and news of invitations on an open screen: the live
+ * Limit alerts, reminders and news of invitations and loans on an open screen: the live
  * stream, their toasts and the unread count behind the bell. The signed-in layout
  * starts it once; it survives page visits and stops when the layout goes away, as
  * on logout.

@@ -109,7 +109,8 @@ const contents = [
       <p>
         Other members of your household see what the rules say: all expenses of the household and
         the names of accounts, and balances, income, transfers and loans only where the owner of the
-        account shares them or where they recorded them. The
+        account shares them or where they recorded them. A loan is also seen by those it is shared
+        with. The
         <a :href="urlFor('legal.privacy')">privacy page</a> has the details. Only invite people whom
         you trust with that. Only the owner of a household can invite.
       </p>

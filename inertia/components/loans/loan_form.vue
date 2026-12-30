@@ -19,11 +19,16 @@ import { Checkbox } from '~/components/ui/checkbox'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 
-const props = defineProps<{
-  loan?: Data.Loan
-  /** The loan's opening entry, which one from before the app does not have */
-  opening?: Data.Transaction
-}>()
+const props = withDefaults(
+  defineProps<{
+    loan?: Data.Loan
+    /** The loan's opening entry, which one from before the app does not have */
+    opening?: Data.Transaction
+    /** Whether the amount, date, direction, account and files can be changed */
+    money?: boolean
+  }>(),
+  { loan: undefined, opening: undefined, money: true }
+)
 const emit = defineEmits<{ saved: [] }>()
 
 const page = usePage<Data.SharedProps>()
@@ -60,7 +65,8 @@ watch(
 watch(
   () => options.value.today,
   (now, before) => {
-    if (form.date === before) form.date = now
+    // A date that cannot be changed stays as it was saved
+    if (props.money && form.date === before) form.date = now
   }
 )
 
@@ -126,10 +132,17 @@ const segment =
   <form class="grid gap-4" novalidate @submit.prevent="save">
     <p v-if="errors.loan" role="alert" class="text-destructive text-sm">{{ errors.loan }}</p>
 
+    <p v-if="!money" id="loan-money-hint" class="bg-muted rounded-md px-3 py-2 text-sm">
+      Changing the amount, date, direction, account or files needs Add expenses on the loan's
+      account.
+    </p>
+
     <fieldset
       class="grid min-w-0 gap-2"
-      :disabled="hasRepayments"
-      :aria-describedby="hasRepayments ? 'loan-direction-hint' : undefined"
+      :disabled="hasRepayments || !money"
+      :aria-describedby="
+        !money ? 'loan-money-hint' : hasRepayments ? 'loan-direction-hint' : undefined
+      "
     >
       <legend class="sr-only">Lent or borrowed</legend>
       <div class="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1">
@@ -144,7 +157,11 @@ const segment =
           <span :class="segment">{{ option.label }}</span>
         </label>
       </div>
-      <p v-if="hasRepayments" id="loan-direction-hint" class="text-muted-foreground text-sm">
+      <p
+        v-if="hasRepayments && money"
+        id="loan-direction-hint"
+        class="text-muted-foreground text-sm"
+      >
         There are repayments, so lent and borrowed cannot be swapped.
       </p>
       <p v-if="errors.direction" role="alert" class="text-destructive text-sm">
@@ -186,7 +203,12 @@ const segment =
       "
       :error="errors.amount"
     >
-      <MoneyInput v-bind="attrs" v-model="form.amount" class="text-lg font-semibold" />
+      <MoneyInput
+        v-bind="attrs"
+        v-model="form.amount"
+        :disabled="!money"
+        class="text-lg font-semibold"
+      />
     </FormField>
     <FormField id="loan-date" v-slot="{ attrs }" label="Date of the loan" :error="errors.date">
       <Input
@@ -194,6 +216,7 @@ const segment =
         v-model="form.date"
         type="date"
         :max="options.today"
+        :disabled="!money"
         class="h-11 md:h-9"
       />
     </FormField>
@@ -207,7 +230,12 @@ const segment =
       :label="form.direction === 'lent' ? 'Paid from' : 'Received in'"
       :error="errors.accountId"
     >
-      <AccountSelect v-bind="attrs" v-model="form.accountId" :accounts="accounts" />
+      <AccountSelect
+        v-bind="attrs"
+        v-model="form.accountId"
+        :accounts="accounts"
+        :disabled="!money"
+      />
     </FormField>
     <FormField id="loan-note" v-slot="{ attrs }" label="Note (optional)" :error="errors.note">
       <Input
@@ -220,7 +248,7 @@ const segment =
     </FormField>
 
     <AttachmentField
-      v-if="!form.predatesApp"
+      v-if="!form.predatesApp && money"
       v-model:files="form.attachments"
       v-model:removed="form.removeAttachmentIds"
       :existing="opening?.attachments ?? []"

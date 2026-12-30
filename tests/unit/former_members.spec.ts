@@ -458,9 +458,11 @@ test.group('Someone leaves a household', (group) => {
       const found = (await findLoan(asAnn, loan.id))!
       return loanActions(found, await changeableEntries(asAnn, found.entries))
     }
-    assert.deepEqual(await may(), { change: true, delete: true })
+    const all = { change: true, money: true, delete: true, share: true }
+    assert.deepEqual(await may(), all)
     await leave(ben)
-    assert.deepEqual(await may(), { change: false, delete: false })
+    // Who sees it is still theirs to say
+    assert.deepEqual(await may(), { change: false, money: false, delete: false, share: true })
 
     for (const write of [
       () => updateLoan(loan.id, { ...lending(annBank), note: 'New' }, asAnn),

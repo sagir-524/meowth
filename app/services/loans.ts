@@ -3,12 +3,15 @@ import Loan from '#models/loan'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import {
+  accountInCharge,
+  canManageLoan,
   canSeeLoan,
   hasFormerAccount,
   onlyLoansLostWith,
   onlyLostLoans,
   onlyVisibleLoans,
 } from '#services/account_access'
+import { retryDeadlocks } from '#services/deadlocks'
 import { addDays, dateText, isDate, today } from '#services/dates'
 import {
   checkAccounts,
@@ -19,7 +22,7 @@ import {
   LedgerError,
   lockAccounts,
 } from '#services/ledger'
-import { isFormer } from '#services/household_members'
+import { isFormer, lockMembers, withFormer } from '#services/household_members'
 import { formatTaka } from '#services/money'
 import { entriesWithDetails } from '#services/transactions'
 import type { HouseholdRef, Member } from '#services/households'
@@ -43,16 +46,20 @@ import type { QueryClientContract, TransactionClientContract } from '@adonisjs/l
  * they are read after that lock, in a query of their own, which sees what the
  * lock waited for.
  *
- * Rights: writing a loan entry needs "Add expenses" on its account, whichever way
- * the money goes, and deleting a loan needs it on the accounts of all its entries.
+ * Rights: changing or deleting a loan needs the right to manage it ("canManageLoan").
+ * Writing a loan entry needs "Add expenses" on its account, whichever way the money
+ * goes. So changing the amount, date, direction or account of a loan needs both, as
+ * that changes its opening entry, and deleting it needs that right on the accounts of
+ * all its entries. Whoever sees a loan can repay it.
  * A loan with an entry on an account of someone who has left the household can no
  * longer be changed or deleted, and neither can that entry. It can still be repaid.
  * "deleteLostRepayment" is for a loan that nobody will ever see again.
  *
- * Who sees it: whoever added it and, unless it predates the app, those who can view
- * an account that one of its entries is on. They see all of it. For anyone else it
- * does not exist: it is in no list or total, and every write refuses it like one
- * that is gone, before anything that would tell an amount ("checkIsThere").
+ * Who sees it: whoever added it, those it is shared with ("loan_sharing.ts") and,
+ * unless it predates the app, those who can view an account that one of its entries is
+ * on ("canSeeLoan"). They see all of it. For anyone else it does not exist: it is in no
+ * list or total, and every write refuses it like one that is gone, before anything that
+ * would tell an amount ("checkIsThere").
  *
  * Households: a loan belongs to the household it was made in, for good, with all
  * its entries. One of another household does not exist here. Every query says so
@@ -65,11 +72,21 @@ export type LoanDirection = Loan['direction']
 const MAX_DAYS_AHEAD = 10 * 366
 
 export type LoanField =
-  'loan' | 'repayment' | 'person' | 'direction' | 'amount' | 'date' | 'dueOn' | 'note' | 'accountId'
+  | 'loan'
+  | 'repayment'
+  | 'person'
+  | 'direction'
+  | 'amount'
+  | 'date'
+  | 'dueOn'
+  | 'note'
+  | 'accountId'
+  | 'people'
 
 /**
  * Thrown for input that breaks a business rule. The message can be shown to
- * people, next to the field. "loan" and "repayment" mean the thing itself.
+ * people, next to the field. "loan" and "repayment" mean the thing itself, and
+ * "people" those it is shared with.
  */
 export class LoanError extends Error {
   name = 'LoanError'
@@ -127,6 +144,7 @@ export type DeletedLoan = SavedLoan & {
 }
 
 export type LoanSummary = {
+  /** With its creator, loaded "withFormer" */
   loan: Loan
   /** Paisa */
   repaid: number
@@ -137,6 +155,8 @@ export type LoanSummary = {
 export type LoanDetails = LoanSummary & {
   /** Newest first, with all that "TransactionTransformer" needs */
   entries: Transaction[]
+  /** Whether the member may manage it, for "loanActions" */
+  manage: boolean
 }
 
 export type LoanTotals = {
@@ -186,7 +206,10 @@ export async function createLoan(
     }
 
     const loan = await Loan.create(
-      { ...details, predatesApp, householdId: member.householdId, createdBy: member.id },
+      {
+        ...{ ...details, predatesApp, sharedWithEveryone: false },
+        ...{ householdId: member.householdId, createdBy: member.id },
+      },
       { client }
     )
     if (predatesApp) return { loan, opening: null }
@@ -208,6 +231,10 @@ export async function createLoan(
 /**
  * Changes a loan and its opening entry together. To change that entry's files,
  * use "saveWithAttachments" as with "createLoan".
+ *
+ * Without a change of the amount, date, direction or account, the opening entry only gets
+ * the new note, and nothing is asked about its account. The account always has to be
+ * given, as one that is missing could also be a mistake.
  */
 export async function updateLoan(
   id: number,
@@ -221,12 +248,16 @@ export async function updateLoan(
     const opening = await lockOpening(id, member, client)
     const loan = await lockLoan(id, member, client)
     const { entries } = await checkIsThere(member, loan, input.accountId, client)
+    await checkCanManage(member, loan, client)
     await checkNoFormer(member, entries, client)
 
     let owners = null
-    if (opening) {
+    if (opening && movesMoney(opening, loan, details, checkAccountId(input.accountId))) {
       const row = sides(details.direction, 'opening', checkAccountId(input.accountId))
       owners = await fromLedger(() => checkAccounts(member, row, opening, client), 'loan')
+    } else {
+      // Asked here, as "checkAccounts" would have refused someone who has just left
+      await checkIsMember(member, client)
     }
 
     const { total, first } = await repaymentsOf(loan.id, client)
@@ -265,16 +296,19 @@ export async function deleteLoan(
   member: Member,
   options: WriteOptions = {}
 ): Promise<DeletedLoan> {
-  return inTransaction(options, async (client) => {
+  const write = async (client: TransactionClientContract) => {
     const opening = await lockOpening(id, member, client)
     const loan = await lockLoan(id, member, client)
 
     // Holding the loan, no other entry can be added to it
     const { entries, accounts } = await checkIsThere(member, loan, null, client)
+    await checkCanManage(member, loan, client)
     await checkNoFormer(member, entries, client)
     for (const entry of entries) {
       await fromLedger(() => checkCanChange(member, entry, accounts, client), 'loan')
     }
+    // One from before the app has no entry that would tell that they have just left
+    await checkIsMember(member, client)
 
     const { total } = await repaymentsOf(loan.id, client)
     if (total > 0) {
@@ -290,7 +324,10 @@ export async function deleteLoan(
     await loan.delete()
 
     return { loan, opening, storagePaths }
-  })
+  }
+
+  // Its notifications go with it, which "markAllRead" locks in no order
+  return options.client ? write(options.client) : retryDeadlocks(() => db.transaction(write))
 }
 
 /**
@@ -410,6 +447,7 @@ export async function deleteLostRepayment(entryId: number, member: Member): Prom
  */
 export async function listLoans(member: Member, options: ReadOptions = {}): Promise<LoanSummary[]> {
   const loans = await onlyVisibleLoans(withRepaid(options.client), member)
+    .preload('creator', creatorOf(member))
     .orderBy('date', 'desc')
     .orderBy('id', 'desc')
 
@@ -434,29 +472,39 @@ export async function countLoansLostWith(member: Member): Promise<number> {
  * or null if the household has no such loan or the member cannot see it
  */
 export async function findLoan(member: Member, id: number): Promise<LoanDetails | null> {
-  const loan = isId(id) ? await onlyVisibleLoans(withRepaid(), member).where({ id }).first() : null
+  if (!isId(id)) return null
+  const loan = await onlyVisibleLoans(withRepaid(), member)
+    .preload('creator', creatorOf(member))
+    .where({ id })
+    .first()
   if (!loan) return null
 
   const entries = await entriesWithDetails(member).where('loanId', loan.id)
 
-  return { ...toSummary(loan), entries }
+  return { ...toSummary(loan), entries, manage: await canManageLoan(member, loan) }
 }
 
 /**
- * What the member can do with a loan that they see, going by which of its entries
- * they can change (see "changeableEntries"). One from before the app has no
- * opening entry, and only the person who added it sees it.
+ * What the member can do with a loan that "findLoan" gave them, going by which of its
+ * entries they can change (see "changeableEntries"). One from before the app has no
+ * opening entry, so changing it needs no right on an account.
  */
-export function loanActions({ entries }: LoanDetails, changeable: Set<number>) {
+export function loanActions({ entries, manage }: LoanDetails, changeable: Set<number>) {
   const opening = entries.find((entry) => entry.loanPart === 'opening')
   const isOfFormer = (account: Account | null) => account !== null && isFormer(account.user)
+  const change =
+    manage &&
+    !entries.some(({ fromAccount, toAccount }) => [fromAccount, toAccount].some(isOfFormer))
 
   return {
-    change:
-      (!opening || changeable.has(opening.id)) &&
-      !entries.some(({ fromAccount, toAccount }) => [fromAccount, toAccount].some(isOfFormer)),
+    /** Who it is with, when it is due, and the note */
+    change,
+    /** The amount, date, direction and account too, and the files of its opening entry */
+    money: change && (!opening || changeable.has(opening.id)),
     /** Its repayments have to be deleted first in any case */
-    delete: entries.every((entry) => changeable.has(entry.id)),
+    delete: manage && entries.every((entry) => changeable.has(entry.id)),
+    /** Who it is shared with, also when it cannot be changed any more */
+    share: manage,
   }
 }
 
@@ -540,6 +588,21 @@ function openingRow(loan: Loan, accountId: number | null) {
   }
 }
 
+/** Whether a change of the loan is also one of the money that its opening entry moved */
+function movesMoney(
+  opening: Transaction,
+  loan: Loan,
+  { amount, date, direction }: Pick<LoanInput, 'amount' | 'date' | 'direction'>,
+  accountId: number
+) {
+  return (
+    amount !== loan.amount ||
+    date !== loan.date ||
+    direction !== loan.direction ||
+    accountId !== accountInCharge(opening)
+  )
+}
+
 /** Checks a repayment against its loan. "room" is what it may be at most. */
 function repaymentRow(loan: Loan, input: RepaymentInput, room: number) {
   const { amount, date } = input
@@ -574,6 +637,9 @@ function checkAccountId(accountId: number | null): number {
   return accountId
 }
 
+export const NO_LONGER_MEMBER = 'You are no longer in this household'
+const CANNOT_MANAGE = 'You cannot change this loan. Whoever added it can let you manage it'
+
 const GONE = {
   loan: 'This loan no longer exists',
   repayment: 'This repayment no longer exists',
@@ -585,7 +651,7 @@ const GONE = {
  * about it. It first locks the accounts of all its entries, which decide that, with
  * the one that the change is about, so that the order is by id. Returns both.
  */
-async function checkIsThere(
+export async function checkIsThere(
   member: Member,
   loan: Loan,
   accountId: number | null,
@@ -601,6 +667,25 @@ async function checkIsThere(
   if (!(await canSeeLoan(member, loan, client))) throw new LoanError(whole, GONE[whole])
 
   return { entries, accounts }
+}
+
+/** Call it with the loan locked, and once the member may know of it ("checkIsThere") */
+export async function checkCanManage(
+  member: Member,
+  loan: Loan,
+  client: TransactionClientContract
+) {
+  if (!(await canManageLoan(member, loan, client))) throw new LoanError('loan', CANNOT_MANAGE)
+}
+
+/**
+ * Refuses whoever has left the household while this waited. Whoever added a loan can
+ * manage it without anything that ends with their membership, so nothing else would.
+ * Call it with the loan and the accounts locked.
+ */
+async function checkIsMember(member: Member, client: TransactionClientContract) {
+  const members = await lockMembers(member, [member.id], client)
+  if (!members.has(member.id)) throw new LoanError('loan', NO_LONGER_MEMBER)
 }
 
 /** Call it with the accounts of the entries locked, and once the member may know of the loan */
@@ -646,7 +731,7 @@ async function lockRepayment(
   return entry
 }
 
-async function lockLoan(
+export async function lockLoan(
   id: number,
   { householdId }: HouseholdRef,
   client: TransactionClientContract
@@ -660,7 +745,7 @@ async function lockLoan(
 }
 
 /** The total repaid and the date of the first repayment. Call it with the loan locked. */
-async function repaymentsOf(loanId: number, client: TransactionClientContract) {
+export async function repaymentsOf(loanId: number, client: TransactionClientContract) {
   const [row] = await client
     .from('transactions')
     .where({ loan_id: loanId, loan_part: 'repayment' })
@@ -669,6 +754,10 @@ async function repaymentsOf(loanId: number, client: TransactionClientContract) {
 
   return { total, first }
 }
+
+/** Whoever added a loan can have left since */
+const creatorOf = (household: HouseholdRef) => (creator: Parameters<typeof withFormer>[0]) =>
+  void withFormer(creator, household)
 
 /** In one query, so that the amount and the repayments belong together */
 function withRepaid(client?: QueryClientContract) {

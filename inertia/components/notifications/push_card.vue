@@ -21,8 +21,8 @@ const status = usePushStatus()
 const busy = ref(false)
 
 const texts: Record<PushStatus, string> = {
-  'on': 'Limit alerts and reminders reach this device even when Meowth is closed.',
-  'off': 'Get limit alerts and reminders on this device even when Meowth is closed.',
+  'on': 'Limit alerts, reminders and loan news reach this device even when Meowth is closed.',
+  'off': 'Get limit alerts, reminders and loan news on this device even when Meowth is closed.',
   'blocked': isAppleMobile
     ? 'Blocked on this device. Open the Settings app, choose Notifications, then Meowth, and allow them.'
     : 'Blocked in this browser. Open the site settings from the icon beside the address, allow notifications, then reload this page.',

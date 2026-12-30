@@ -17,10 +17,13 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import {
   AccessError,
   accessTo,
+  canManageLoan,
   canSeeEntry,
   canSeeLoan,
   setAccess,
+  changeableEntries,
   viewableAccountIds,
+  viewersOfLoan,
   type Rights,
 } from '#services/account_access'
 import {
@@ -31,7 +34,7 @@ import {
   type AccountInput,
 } from '#services/accounts'
 import { attachmentsPath, saveWithAttachments } from '#services/attachments'
-import { today } from '#services/dates'
+import { addDays, today } from '#services/dates'
 import type { Member } from '#services/households'
 import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger'
 import {
@@ -39,9 +42,12 @@ import {
   createLoan,
   deleteLoan,
   deleteRepayment,
+  findLoan,
+  loanActions,
   updateLoan,
   updateRepayment,
 } from '#services/loans'
+import { setSharing, sharingOf } from '#services/loan_sharing'
 import {
   createScheduledItem,
   deleteScheduledItem,
@@ -119,6 +125,14 @@ const costing = (category: Category, account: Account | null): ScheduledItemInpu
   nextDueOn: today(),
   note: null,
 })
+/** With one person */
+const sharing = ({ id }: { id: number }, manage = false) => ({
+  everyone: false,
+  people: [{ userId: id, shared: true, manage }],
+})
+
+const CANNOT_MANAGE = 'You cannot change this loan. Whoever added it can let you manage it'
+
 const paying = (account: Account) => ({
   dueOn: today(),
   amount: 500,
@@ -147,7 +161,7 @@ async function messageOf(write: () => Promise<unknown>) {
 async function stored() {
   const tables = [
     ...['transactions', 'loans', 'attachments', 'accounts', 'account_permissions'],
-    ...['scheduled_items', 'scheduled_payments'],
+    ...['scheduled_items', 'scheduled_payments', 'loan_shares'],
   ]
   const rows = []
   for (const table of tables) rows.push(await db.from(table).select('*').orderBy('id'))
@@ -312,17 +326,18 @@ const ACTIONS: [title: string, needs: Needs, run: (scene: Scene) => Promise<unkn
     'spend',
     ({ cash, by }) => createLoan({ ...lending(cash, 'borrowed'), predatesApp: false }, by),
   ],
+  // No right on an account is enough for these, see "Loans, every action"
   [
     'change who its loan is with',
-    'spend and view',
+    'owner',
     ({ cash, lent, by }) => updateLoan(lent.id, { ...lending(cash), person: 'Karim' }, by),
   ],
   [
     'move its loan to an own account',
-    'spend and view',
+    'owner',
     ({ own, lent, by }) => updateLoan(lent.id, lending(own), by),
   ],
-  ['delete its loan', 'spend and view', ({ unpaid, by }) => deleteLoan(unpaid.id, by)],
+  ['delete its loan', 'owner', ({ unpaid, by }) => deleteLoan(unpaid.id, by)],
   [
     'receive a repayment on it',
     'spend and view',
@@ -553,6 +568,9 @@ test.group('Account access, every action', (group) => {
         [lent.id, (it: number) => updateLoan(it, lending(own), by)],
         [lent.id, (it: number) => updateLoan(it, lending(null), by)],
         [lent.id, (it: number) => deleteLoan(it, by)],
+        [lent.id, (it: number) => setSharing(it, { everyone: true, people: [] }, by)],
+        // Also when the people are wrong
+        [lent.id, (it: number) => setSharing(it, sharing({ id: 0 }), by)],
         [lent.id, (it: number) => addRepayment(it, repaying(own, 991), by)],
         [borrowed.id, (it: number) => addRepayment(it, repaying(cash, 1), by)],
         [repayment.id, (it: number) => updateRepayment(it, repaying(own), by)],
@@ -605,6 +623,225 @@ test.group('Account access, every action', (group) => {
       }
     }
   })
+})
+
+/** How someone stands to a loan that was made from the account of the owner */
+type Standing =
+  | 'nothing'
+  | 'shared'
+  | 'manage'
+  | 'everyone'
+  | 'everyone, and manage'
+  | 'added it'
+  | 'owner of the account'
+
+const STANDINGS: Standing[] = [
+  ...(['nothing', 'shared', 'manage', 'everyone', 'everyone, and manage'] as const),
+  ...(['added it', 'owner of the account'] as const),
+]
+
+type LoanScene = {
+  by: Member
+  loan: Loan
+  /** With a repayment on the account, by whoever did not add the loan */
+  repaid: Loan
+  repayment: Transaction
+  /** The account of the loans, null if they are from before the app */
+  account: Account | null
+  /** Of whoever acts */
+  own: Account
+  cash: Account
+}
+
+type LoanNeeds = { manage?: boolean; spend?: boolean }
+
+/** Every action on a loan. All of them need to see it, and "spend" is on its account. */
+const LOAN_ACTIONS: [
+  title: string,
+  needs: LoanNeeds,
+  run: (scene: LoanScene) => Promise<unknown>,
+][] = [
+  [
+    'change its details',
+    { manage: true },
+    ({ loan, account, by }) =>
+      updateLoan(
+        loan.id,
+        { ...lending(account), person: 'Karim', dueOn: today(), note: 'New' },
+        by
+      ),
+  ],
+  [
+    'change its amount',
+    { manage: true, spend: true },
+    ({ loan, account, by }) => updateLoan(loan.id, { ...lending(account), amount: 900 }, by),
+  ],
+  [
+    'change its date',
+    { manage: true, spend: true },
+    ({ loan, account, by }) =>
+      updateLoan(loan.id, { ...lending(account), date: addDays(today(), -1) }, by),
+  ],
+  [
+    'change its direction',
+    { manage: true, spend: true },
+    ({ loan, account, by }) => updateLoan(loan.id, lending(account, 'borrowed'), by),
+  ],
+  ['delete it', { manage: true, spend: true }, ({ loan, by }) => deleteLoan(loan.id, by)],
+  [
+    'change who it is shared with',
+    { manage: true },
+    async ({ loan, by }) => {
+      const { sharedWithEveryone } = await Loan.findOrFail(loan.id)
+      const other = await createPerson()
+      await setSharing(loan.id, { ...sharing(other), everyone: !sharedWithEveryone }, by)
+    },
+  ],
+  [
+    'repay it on an own account',
+    {},
+    ({ loan, own, by }) => addRepayment(loan.id, repaying(own), by),
+  ],
+  [
+    'repay it on the account',
+    { spend: true },
+    ({ loan, cash, by }) => addRepayment(loan.id, repaying(cash), by),
+  ],
+  [
+    'change a repayment on the account',
+    { spend: true },
+    ({ repayment, cash, by }) => updateRepayment(repayment.id, repaying(cash, 20), by),
+  ],
+  [
+    'delete a repayment on the account',
+    { spend: true },
+    ({ repayment, by }) => deleteRepayment(repayment.id, by),
+  ],
+]
+
+/** Only for a loan with an opening entry, which could have files */
+const OPENING_ACTIONS: typeof LOAN_ACTIONS = [
+  [
+    'move it to an own account',
+    { manage: true, spend: true },
+    ({ loan, own, by }) => updateLoan(loan.id, lending(own), by),
+  ],
+  [
+    'attach a file to it',
+    { manage: true, spend: true },
+    ({ loan, account, by }) =>
+      saveWithAttachments(
+        async (client) => {
+          const saved = await updateLoan(loan.id, lending(account), by, { client })
+          return saved.opening!
+        },
+        attach([receipt()], []),
+        by
+      ),
+  ],
+]
+
+test.group('Loans, every action', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.timeout(60_000)
+  group.teardown(removeStored)
+
+  /** Two loans of one kind, which "by" stands to in this way, with these rights on "cash" */
+  async function loansFor(
+    { owner, guest, cash }: Home,
+    standing: Standing,
+    rights: Rights,
+    predatesApp: boolean
+  ): Promise<LoanScene> {
+    const isOwner = standing === 'owner of the account'
+    const guestAdds = isOwner || standing === 'added it'
+    const [adder, other] = guestAdds ? [guest, owner] : [owner, guest]
+    const account = predatesApp ? null : cash
+    await giveAccess(cash, guest, { spend: true })
+    const add = async () => {
+      const { loan } = await createLoan({ ...lending(account), predatesApp }, memberFor(adder))
+      if (!guestAdds && standing !== 'nothing') {
+        const people = sharing(guest, standing.endsWith('manage'))
+        await setSharing(
+          loan.id,
+          { ...people, everyone: standing.startsWith('everyone') },
+          memberFor(adder)
+        )
+      }
+      return loan
+    }
+    const [loan, repaid] = [await add(), await add()]
+    const repayment = await addRepayment(repaid.id, repaying(cash), memberFor(adder))
+    await giveAccess(cash, guest, rights)
+    const by = isOwner ? other : guest
+
+    return {
+      ...{ by: memberFor(by), loan, repaid, repayment, account, cash },
+      own: await createAccount({ name: 'Own', userId: by.id, openingBalance: 5_000 }),
+    }
+  }
+
+  for (const predatesApp of [false, true]) {
+    const actions = predatesApp ? LOAN_ACTIONS : [...LOAN_ACTIONS, ...OPENING_ACTIONS]
+    // Nobody owns the account of a loan that has none
+    const standings = STANDINGS.filter((one) => !predatesApp || one !== 'owner of the account')
+
+    for (const standing of standings) {
+      const kind = predatesApp ? 'a loan from before the app' : 'a loan'
+      test(`on ${kind}, for someone with: ${standing}`, async ({ assert }) => {
+        const all = await home()
+        const isOwner = standing === 'owner of the account'
+        const mayManage = ['manage', 'added it', 'owner'].some((one) => standing.includes(one))
+
+        for (const rights of isOwner ? [NOTHING] : COMBINATIONS) {
+          const [canView, canSpend] = [isOwner || rights.view, isOwner || rights.spend]
+          const sees = standing !== 'nothing' || (canView && !predatesApp)
+          const allowed = ({ manage, spend: spends }: LoanNeeds) =>
+            sees && (!manage || mayManage) && (!spends || canSpend)
+
+          await takingBack(async () => {
+            const scene = await loansFor(all, standing, rights, predatesApp)
+            const { by, loan } = scene
+            const saved = await Loan.findOrFail(loan.id)
+            assert.equal(await canSeeLoan(by, saved), sees)
+            assert.equal(await canManageLoan(by, saved), mayManage)
+            const found = await findLoan(by, loan.id)
+            assert.equal(found !== null, sees)
+            const viewers = await viewersOfLoan(saved, db.connection())
+            assert.equal(viewers.includes(by.id), sees)
+            // Only those who can manage it learn who it is shared with
+            assert.equal((await sharingOf(by, saved)) !== null, mayManage)
+            const may = found && loanActions(found, await changeableEntries(by, found.entries))
+            const money = allowed({ manage: true, spend: !predatesApp })
+            if (may) {
+              const manage = allowed({ manage: true })
+              assert.deepEqual(may, { change: manage, money, delete: money, share: manage })
+            }
+
+            for (const [title, needs, run] of actions) {
+              const who = `${title}: ${standing}, ${named(rights)}`
+              // One from before the app is itself on no account, but its repayments are
+              const isFree = predatesApp && needs.manage
+              await takingBack(async () => {
+                const before = await stored()
+                if (allowed(isFree ? { manage: true } : needs)) {
+                  await run(scene)
+                  assert.notDeepEqual(await stored(), before, who)
+                  return
+                }
+
+                const { message } = await refusal(() => run(scene))
+                if (!sees) assert.match(message, /^This (loan|repayment) no longer exists$/, who)
+                else if (needs.manage && !mayManage) assert.equal(message, CANNOT_MANAGE, who)
+                else assert.match(message, /^You cannot .*("Shared"|files of this entry)/, who)
+                assert.deepEqual(await stored(), before, who)
+              })
+            }
+          })
+        }
+      })
+    }
+  }
 })
 
 test.group('Account access', (group) => {
@@ -738,7 +975,7 @@ test.group('Account access', (group) => {
     for (const write of [
       () => updateEntry(entry.id, spend(cash, food), by),
       () => deleteEntry(entry.id, by),
-      () => updateLoan(loan.id, lending(cash), by),
+      () => updateLoan(loan.id, { ...lending(cash), amount: 900 }, by),
       () => deleteLoan(loan.id, by),
       () => updateRepayment(repayment.id, repaying(cash), by),
       () => deleteRepayment(repayment.id, by),
@@ -749,6 +986,8 @@ test.group('Account access', (group) => {
       assert.match(error.message, /^You cannot/)
     }
     assert.deepEqual(await stored(), before)
+    // But the loan is theirs, and this changes no balance
+    await updateLoan(loan.id, { ...lending(cash), person: 'Karim' }, by)
     // The owner can, whoever recorded it
     await deleteEntry(entry.id, memberFor(owner))
   })
@@ -758,6 +997,7 @@ test.group('Account access', (group) => {
     const other = await createAccount({ name: 'Other', userId: owner.id })
     const { loan } = await createLoan({ ...lending(cash), predatesApp: false }, memberFor(owner))
     await addRepayment(loan.id, repaying(other), memberFor(owner))
+    await setSharing(loan.id, sharing(guest, true), memberFor(owner))
     await giveAccess(cash, guest, { spend: true, view: true })
 
     const hidden = await refusal(() => deleteLoan(loan.id, memberFor(guest)))
@@ -768,7 +1008,9 @@ test.group('Account access', (group) => {
     assert.equal(message, 'Delete the repayments first')
   })
 
-  test('a loan from before the app is only for whoever added it', async ({ assert }) => {
+  test('a loan from before the app is only for whoever added it until it is shared', async ({
+    assert,
+  }) => {
     const { owner, guest, cash } = await home()
     const old = { ...lending(null), predatesApp: true }
     const { loan } = await createLoan(old, memberFor(owner))
@@ -787,6 +1029,8 @@ test.group('Account access', (group) => {
       assert.equal(error.field, field)
       assert.equal(error.message, `This ${field} no longer exists`)
     }
+    await setSharing(loan.id, sharing(guest, true), memberFor(owner))
+    await updateLoan(loan.id, { ...lending(null), amount: 900 }, memberFor(guest))
     await deleteRepayment(entry.id, memberFor(owner))
     await updateLoan(loan.id, { ...lending(null), person: 'Karim' }, memberFor(owner))
     await deleteLoan(loan.id, memberFor(owner))
@@ -884,7 +1128,7 @@ test.group('Account access, what stays hidden', (group) => {
   test('a loan does not exist for people who may not see it, whatever they try', async ({
     assert,
   }) => {
-    const { guest, cash, lent } = await home()
+    const { owner, guest, cash, lent } = await home()
     const by = memberFor(guest)
     // 1,000 lent and 10 repaid
     const tooMuch = () => addRepayment(lent.id, repaying(cash, 991), memberFor(guest))
@@ -902,6 +1146,9 @@ test.group('Account access, what stays hidden', (group) => {
     assert.match(await messageOf(tooMuch), /^Only ৳9\.90 is still owed/)
     await addRepayment(lent.id, repaying(cash, 990), by)
     assert.match(await messageOf(tooMuch), /already repaid in full/)
+    // Said before anything about the amount
+    assert.equal(await messageOf(tooLittle), CANNOT_MANAGE)
+    await setSharing(lent.id, sharing(guest, true), memberFor(owner))
     assert.match(await messageOf(tooLittle), /^৳10\.00 has been repaid already/)
   })
 
@@ -1102,6 +1349,32 @@ test.group('Account access, taken away during a write', (group) => {
         const after = await stored()
         assert.lengthOf(after[4], 0)
         assert.deepEqual(after.toSpliced(4, 1), before.toSpliced(4, 1))
+      } finally {
+        if (!removal.isCompleted) await removal.rollback()
+      }
+    })
+  }
+
+  // They still see the loan, so it is their right on the account that is missing
+  for (const [title, write] of [
+    [
+      'a new amount',
+      ({ cash, unpaid }, m) => updateLoan(unpaid.id, { ...lending(cash), amount: 9 }, m),
+    ],
+    ['a deletion', ({ unpaid }, m) => deleteLoan(unpaid.id, m)],
+  ] as typeof WRITES) {
+    test(`refuses ${title} of a loan they manage that waited for it`, async ({ assert }) => {
+      await setSharing(all.unpaid.id, sharing(all.guest, true), memberFor(all.owner))
+      const removal = await db.transaction()
+      try {
+        await takeAway(removal)
+        const writing = messageOf(() => write(all, by))
+        await waitForLocks(1)
+        await removal.commit()
+
+        assert.match(await writing, /^You cannot change or delete this entry/)
+        const { amount } = await Loan.findOrFail(all.unpaid.id)
+        assert.equal(amount, 1_000)
       } finally {
         if (!removal.isCompleted) await removal.rollback()
       }

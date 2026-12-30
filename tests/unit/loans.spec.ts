@@ -29,6 +29,7 @@ import {
   type NewLoanInput,
   type RepaymentInput,
 } from '#services/loans'
+import { setSharing } from '#services/loan_sharing'
 import { categoryTotals, compareMonths, monthSeries, monthTotals } from '#services/reports'
 import {
   createAccount,
@@ -279,6 +280,51 @@ test.group('Loans', (group) => {
       [null, cash.id, 20_000, '2026-01-05', 'Roof']
     )
     assert.deepEqual(await balances(home), [100_000, 70_000])
+  })
+
+  test('changing only its details needs no right on the account', async ({ assert }) => {
+    const { person, bank, cash } = home
+    const { loan, opening } = await createLoan(loanInput(home), memberFor(person))
+    const manager = await createPerson()
+    const people = [{ userId: manager.id, shared: true, manage: true }]
+    await setSharing(loan.id, { everyone: false, people }, memberFor(person))
+    await giveAccess(bank, person, {})
+    // The entry keeps an account that nobody could choose now
+    await bank.merge({ archivedAt: DateTime.now() }).save()
+    const change = (by: User, fields: Partial<NewLoanInput>) =>
+      updateLoan(loan.id, loanInput(home, fields), memberFor(by))
+    const details = { person: 'Karim', dueOn: '2026-03-01' }
+
+    for (const [by, note] of [
+      [manager, 'Roof'],
+      [person, 'Floor'],
+    ] as const) {
+      await change(by, { ...details, note })
+
+      const saved = await Loan.findOrFail(loan.id)
+      assert.deepEqual([saved.person, saved.dueOn, saved.note], ['Karim', '2026-03-01', note])
+      const entry = await Transaction.findOrFail(opening!.id)
+      assert.deepEqual(
+        [entry.fromAccountId, entry.fromOwnerId, entry.toAccountId, entry.amount, entry.note],
+        [bank.id, bank.userId, null, 30_000, note]
+      )
+    }
+
+    const cannot = /^You cannot change or delete this entry, because you cannot add expenses/
+    for (const fields of [
+      { amount: 1 },
+      { date: '2026-01-09' },
+      { direction: 'borrowed' as const },
+      { accountId: cash.id },
+    ]) {
+      await assertRefused(assert, 'loan', cannot, () => change(manager, fields))
+    }
+    // Not taken for "as it was"
+    await assertRefused(assert, 'accountId', /Choose an account/, () =>
+      change(manager, { accountId: null })
+    )
+    const entry = await Transaction.findOrFail(opening!.id)
+    assert.deepEqual([entry.amount, entry.date, entry.note], [30_000, '2026-01-10', 'Floor'])
   })
 
   test('repayments limit what a loan can be changed to', async ({ assert }) => {

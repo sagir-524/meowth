@@ -1,5 +1,6 @@
 import Account from '#models/account'
 import Category from '#models/category'
+import Loan from '#models/loan'
 import ScheduledItem from '#models/scheduled_item'
 import { test } from '@japa/runner'
 import { setAccess } from '#services/account_access'
@@ -9,6 +10,7 @@ import { currentMonth, today } from '#services/dates'
 import { createScheduledItem, updateScheduledItem } from '#services/scheduled_items'
 import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger'
 import type { Member } from '#services/households'
+import { setSharing } from '#services/loan_sharing'
 import {
   addRepayment,
   deleteLoan,
@@ -84,6 +86,8 @@ const loanBefore = { person: 'New', direction: 'lent', ...money, amount: '19' }
 const loan = { ...loanBefore, accountId: id('bank') }
 const repayment = { ...money, amount: '2', accountId: id('bank') }
 
+const manager = (userId: ReturnType<typeof id>) => ({ userId, shared: true, manage: true })
+
 const goes = 'It only leads to the page of what the notification is about'
 
 const CASES: Record<string, Case | Case[]> = {
@@ -116,12 +120,15 @@ const CASES: Record<string, Case | Case[]> = {
     { path: { id: id('limitAlert') }, silent: goes },
     { path: { id: id('costAlert') }, silent: goes },
     { path: { id: id('cardAlert') }, silent: goes },
+    { path: { id: id('sharedAlert') }, silent: goes },
+    { path: { id: id('repaidAlert') }, silent: goes },
     { path: { id: id('invitedAlert') }, silent: goes },
     { path: { id: id('answerAlert') }, silent: goes },
   ],
   'POST /notifications/:id/read': [
     { path: { id: id('limitAlert') } },
     { path: { id: id('invitedAlert') } },
+    { path: { id: id('sharedAlert') } },
   ],
   'GET /push/key': {},
   // An endpoint is a secret of the browser that has it, so whoever sends it is
@@ -218,15 +225,29 @@ const CASES: Record<string, Case | Case[]> = {
       refused: 'Such a loan has no entry, and so no files',
     },
   ],
-  'GET /loans/:id': [{ path: { id: id('loan') } }, { path: { id: id('oldLoan') } }],
+  'GET /loans/:id': [
+    { path: { id: id('loan') } },
+    { path: { id: id('oldLoan') } },
+    { path: { id: id('sharedLoan') } },
+  ],
   'PUT /loans/:id': [
     { path: { id: id('loan') }, body: { ...loan, removeAttachmentIds: [id('openingFile')] } },
     { path: { id: id('oldLoan') }, body: loanBefore },
+  ],
+  'PUT /loans/:id/sharing': [
+    {
+      path: { id: id('loan') },
+      body: { everyone: false, people: [manager(id('relative'))] },
+    },
+    { path: { id: id('oldLoan') }, body: { everyone: true, people: [manager(id('relative'))] } },
+    // Added by the relative, and shared with them so that they can do this
+    { path: { id: id('sharedLoan') }, body: { everyone: true, people: [manager(id('person'))] } },
   ],
   'DELETE /loans/:id': [{ path: { id: id('unpaidLoan') } }, { path: { id: id('oldLoan') } }],
   'POST /loans/:id/repayments': [
     { path: { id: id('loan') }, body: repayment },
     { path: { id: id('oldLoan') }, body: repayment, upload: true },
+    { path: { id: id('sharedLoan') }, body: repayment },
   ],
   'PUT /loans/:id/repayments/:entryId': {
     path: { id: id('loan'), entryId: id('repayment') },
@@ -359,6 +380,17 @@ const SERVICES: Record<string, ServiceCall> = {
   'updateRepayment': ({ repayment: entry, bank: accountId }, member) =>
     updateRepayment(entry, { ...repaid, accountId }, member),
   'deleteRepayment': ({ repayment: entry }, member) => deleteRepayment(entry, member),
+  'setSharing': ({ loan: lent, relative: userId }, member) =>
+    setSharing(lent, { everyone: true, people: [{ userId, shared: true, manage: true }] }, member),
+  // The loan is one's own here, so only the person can be the reason
+  'setSharing, for a person of theirs': async ({ relative: userId }, member) => {
+    const own = await Loan.query()
+      .where({ householdId: member.householdId, createdBy: member.id })
+      .orderBy('id')
+      .firstOrFail()
+    const people = [{ userId, shared: true, manage: false }]
+    return setSharing(own.id, { everyone: false, people }, member)
+  },
   'setAccess': ({ bank: account, relative }, member) =>
     setAccess(account, relative, { view: true, spend: true, manage: true }, member),
   // The account is one's own here, so only the person can be the reason
@@ -459,9 +491,9 @@ for (const { title, inBoth, left } of SETTINGS) {
         return [props.unreadNotifications, props.currentTarget]
       }
 
-      // Five alerts each, and the targets that "fillHousehold" sets
-      assert.deepEqual(await seenBy(visit), [5, 600])
-      assert.deepEqual(await seenBy(them), [5, 6_000_000_037])
+      // Seven alerts each, and the targets that "fillHousehold" sets
+      assert.deepEqual(await seenBy(visit), [7, 600])
+      assert.deepEqual(await seenBy(them), [7, 6_000_000_037])
     })
 
     for (const [name, work] of Object.entries(SERVICES)) {

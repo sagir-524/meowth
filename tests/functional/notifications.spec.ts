@@ -9,6 +9,8 @@ import { alertChannel } from '#services/alert_text'
 import { setMonthLimit } from '#services/budgets'
 import { currentMonth, today } from '#services/dates'
 import { createEntry, deleteEntry } from '#services/ledger'
+import { setSharing } from '#services/loan_sharing'
+import { createLoan } from '#services/loans'
 import { closeOutdatedStreams } from '#services/live_streams'
 import { sweepLimitChecks } from '#services/limit_checks'
 import { listNotifications, markRead, PER_PAGE, unreadCount } from '#services/notifications'
@@ -23,7 +25,12 @@ import {
   giveAccess,
 } from '#tests/helpers/ledger'
 import { addItem } from '#tests/helpers/scheduled'
-import { memberFor, inDefaultHousehold } from '#tests/helpers/households'
+import {
+  createOtherHousehold,
+  enter,
+  inDefaultHousehold,
+  memberFor,
+} from '#tests/helpers/households'
 import type { HouseholdRef } from '#services/households'
 
 /** The household that "createCategory" and "createPerson" use. Set before each test. */
@@ -413,5 +420,84 @@ test.group('Notifications page', (group) => {
     const [item] = items
     check.equal(item.alert.categoryName, 'Groceries')
     check.isNull(item.alert.categoryId)
+  })
+})
+
+test.group('Notifications of a loan', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
+
+  const LIST = '/notifications'
+  const open = (visit: Browser, { id }: { id: number }) =>
+    visit(`${LIST}/${id}/open`, {}, 'POST', LIST)
+
+  /** Ann shares a loan with Ben */
+  async function sharedLoan() {
+    const ann = await createPerson({ fullName: 'Ann' })
+    const ben = await createPerson({ fullName: 'Ben' })
+    const { loan } = await createLoan(
+      {
+        ...{ person: 'Rahim', direction: 'lent', amount: 5_000_00, date: today() },
+        ...{ dueOn: null, note: null, accountId: null, predatesApp: true },
+      },
+      memberFor(ann)
+    )
+    const share = (shared: boolean) =>
+      setSharing(
+        loan.id,
+        { everyone: false, people: [{ userId: ben.id, shared, manage: false }] },
+        memberFor(ann)
+      )
+    const { alert } = await share(true)
+
+    return { ann, ben, loan, alert: alert!, share }
+  }
+
+  test('lists it, and opens the loan', async ({ assert }) => {
+    const { ben, loan, alert } = await sharedLoan()
+    const { visit } = await signedIn(ben)
+
+    const { props } = await inertiaPage(visit, LIST)
+    const [{ alert: listed }] = props.notifications as { alert: object }[]
+    assert.deepEqual(listed, {
+      ...{ kind: 'loan_shared', id: alert.id, householdName: null, loanId: loan.id },
+      ...{ person: 'Rahim', amount: 5_000_00, outstanding: 5_000_00, creatorName: 'Ann' },
+    })
+
+    const response = await open(visit, alert)
+
+    assert.equal(response.headers.get('location'), `/loans/${loan.id}`)
+    const page = await inertiaPage(visit, `/loans/${loan.id}`)
+    assert.equal(page.component, 'loans/show')
+  })
+
+  test('opens its household before the loan', async ({ assert }) => {
+    const { ben, loan, alert } = await sharedLoan()
+    const { household } = await createOtherHousehold('Office')
+    // Which also opens it
+    await enter(ben, household)
+    const { visit } = await signedIn(ben)
+
+    const response = await open(visit, alert)
+
+    assert.equal(response.headers.get('location'), `/loans/${loan.id}`)
+    const page = await inertiaPage(visit, `/loans/${loan.id}`)
+    assert.equal(page.component, 'loans/show')
+    assert.equal(page.props.householdId, loan.householdId)
+    assert.include(page.flash?.success as string, 'Opened')
+  })
+
+  test('is not theirs to open once the loan is no longer shared', async ({ assert }) => {
+    const { ben, alert, share } = await sharedLoan()
+    const { visit } = await signedIn(ben)
+    await share(false)
+
+    const response = await open(visit, alert)
+
+    assert.equal(response.headers.get('location'), LIST)
+    const { flash, props } = await inertiaPage(visit, LIST)
+    assert.equal(flash?.error, 'What this notification is about no longer exists')
+    assert.lengthOf(props.notifications as object[], 0)
+    assert.equal(props.unreadNotifications, 0)
   })
 })

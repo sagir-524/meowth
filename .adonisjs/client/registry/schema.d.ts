@@ -905,6 +905,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['update']>>>
     }
   }
+  'loans.update_sharing': {
+    methods: ["PUT"]
+    pattern: '/loans/:id/sharing'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/loan').loanSharingValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/loan').loanSharingValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['updateSharing']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['updateSharing']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/loans_controller').default['updateSharing']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'loans.destroy': {
     methods: ["DELETE"]
     pattern: '/loans/:id'

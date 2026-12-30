@@ -1,10 +1,13 @@
 import Loan from '#models/loan'
+import LoanShare from '#models/loan_share'
+import Notification from '#models/notification'
 import type Transaction from '#models/transaction'
 import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { createAccount, createCategory, createPerson, insertEntry } from '#tests/helpers/ledger'
+import { createOtherHousehold, enter, leave } from '#tests/helpers/households'
 
 /** Runs in a savepoint, because a failed statement would end the transaction of the test */
 async function assertRefused(assert: Assert, constraint: string, write: () => Promise<unknown>) {
@@ -107,5 +110,119 @@ test.group('Loan tables', (group) => {
     const other = await createPerson()
     await loan({ createdBy: other.id })
     await assertRefused(assert, 'loans_created_by_foreign', () => other.delete())
+  })
+
+  test('start every loan shared with nobody', async ({ assert }) => {
+    const { loan } = await setup()
+    const made = await loan()
+    await made.refresh()
+
+    assert.isFalse(made.sharedWithEveryone)
+  })
+
+  test('refuse shares that break the rules', async ({ assert }) => {
+    const { person, loan } = await setup()
+    const other = await createPerson()
+    const { id: loanId } = await loan()
+    const { household, owner: stranger } = await createOtherHousehold()
+    const share = (fields: Partial<LoanShare> = {}) =>
+      LoanShare.create({
+        loanId,
+        householdId: person.currentHouseholdId!,
+        userId: other.id,
+        canManage: false,
+        ...fields,
+      })
+    await share()
+
+    await assertRefused(assert, 'loan_shares_loan_id_user_id_unique', () => share())
+    // Neither someone of another household, nor a loan of another one
+    await assertRefused(assert, 'loan_shares_user_member_foreign', () =>
+      share({ userId: stranger.id })
+    )
+    await assertRefused(assert, 'loan_shares_loan_foreign', () =>
+      share({ householdId: household.id, userId: stranger.id })
+    )
+  })
+
+  test('refuse to share with someone who has left', async ({ assert }) => {
+    const { person, loan } = await setup()
+    const [gone, other] = [await createPerson(), await createPerson()]
+    const { id: loanId } = await loan()
+    const householdId = person.currentHouseholdId!
+    const share = (userId: number) =>
+      LoanShare.create({ loanId, householdId, userId, canManage: false })
+    await leave(gone)
+
+    await assertRefused(assert, 'household_members_not_former', () => share(gone.id))
+    const kept = await share(other.id)
+    await assertRefused(assert, 'household_members_not_former', () =>
+      kept.merge({ userId: gone.id }).save()
+    )
+  })
+
+  test('end the shares of someone who leaves, and no others', async ({ assert }) => {
+    const { person, loan } = await setup()
+    const [leaving, other] = [await createPerson(), await createPerson()]
+    const householdId = person.currentHouseholdId!
+    const elsewhere = await createOtherHousehold()
+    await enter(leaving, elsewhere.household)
+    const shared = await loan()
+    const theirs = await loan({ createdBy: leaving.id, sharedWithEveryone: true })
+    const far = await loan({ householdId: elsewhere.household.id, createdBy: elsewhere.owner.id })
+    const share = (of: Loan, userId: number) =>
+      LoanShare.create({ loanId: of.id, householdId: of.householdId, userId, canManage: true })
+    await share(shared, leaving.id)
+    await share(shared, other.id)
+    await share(theirs, other.id)
+    await share(far, leaving.id)
+
+    await leave({ id: leaving.id, householdId })
+
+    const left = await LoanShare.query().orderBy('id')
+    assert.deepEqual(
+      left.map(({ loanId, userId }) => [loanId, userId]),
+      [
+        [shared.id, other.id],
+        [theirs.id, other.id],
+        [far.id, leaving.id],
+      ]
+    )
+    await theirs.refresh()
+    assert.isTrue(theirs.sharedWithEveryone)
+  })
+
+  test('delete the shares and alerts of a loan with it', async ({ assert }) => {
+    const { person, loan } = await setup()
+    const other = await createPerson()
+    const [gone, stays] = [await loan(), await loan()]
+    for (const { id: loanId, householdId } of [gone, stays]) {
+      await LoanShare.create({ loanId, householdId, userId: other.id, canManage: false })
+      await Notification.create({
+        ...{ kind: 'loan_shared', householdId, loanId, name: 'Rahim' },
+        ...{ amount: 1, outstanding: 1, createdBy: person.id },
+      })
+    }
+
+    const { household: elsewhere } = await createOtherHousehold()
+    await assertRefused(assert, 'notifications_loan_id_foreign', () =>
+      Notification.create({
+        ...{ kind: 'loan_shared', householdId: elsewhere.id, loanId: stays.id, name: 'Rahim' },
+        ...{ amount: 1, outstanding: 1, createdBy: person.id },
+      })
+    )
+
+    await gone.delete()
+
+    const shares = await LoanShare.all()
+    const alerts = await Notification.all()
+    assert.deepEqual(
+      shares.map(({ loanId }) => loanId),
+      [stays.id]
+    )
+    assert.deepEqual(
+      alerts.map(({ loanId }) => loanId),
+      [stays.id]
+    )
   })
 })

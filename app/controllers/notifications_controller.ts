@@ -57,7 +57,9 @@ export default class NotificationsController {
       }
     }
 
-    response.redirect().withQs(false).withQs(target.query).toRoute(target.route)
+    const redirect = response.redirect().withQs(false).withQs(target.query)
+    if (target.route === 'loans.show') redirect.toRoute(target.route, target.params)
+    else redirect.toRoute(target.route)
   }
 
   async markRead({ auth, params, response }: HttpContext) {
@@ -73,7 +75,11 @@ export default class NotificationsController {
 }
 
 /** The page that shows what a notification is about, or null if that is gone */
-function targetOf({ kind, categoryId, month, scheduledItemId, accountId }: Notification) {
+function targetOf(notification: Notification) {
+  const { kind, categoryId, month, scheduledItemId, accountId, loanId } = notification
+  if ((kind === 'loan_shared' || kind === 'loan_repaid') && loanId !== null) {
+    return { route: 'loans.show', params: { id: loanId }, query: {} } as const
+  }
   if (kind === 'limit' && categoryId !== null) {
     return { route: 'transactions.index', query: { category: categoryId, month } } as const
   }

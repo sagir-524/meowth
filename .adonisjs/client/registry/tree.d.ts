@@ -106,6 +106,7 @@ export interface ApiDefinition {
     store: typeof routes['loans.store']
     show: typeof routes['loans.show']
     update: typeof routes['loans.update']
+    updateSharing: typeof routes['loans.update_sharing']
     destroy: typeof routes['loans.destroy']
     storeRepayment: typeof routes['loans.store_repayment']
     updateRepayment: typeof routes['loans.update_repayment']

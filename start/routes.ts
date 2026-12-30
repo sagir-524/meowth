@@ -174,6 +174,9 @@ router
       .put('loans/:id', [controllers.Loans, 'update'])
       .where('id', router.matchers.number())
       .use(middleware.entryUploads())
+    router
+      .put('loans/:id/sharing', [controllers.Loans, 'updateSharing'])
+      .where('id', router.matchers.number())
     router.delete('loans/:id', [controllers.Loans, 'destroy']).where('id', router.matchers.number())
     router
       .post('loans/:id/repayments', [controllers.Loans, 'storeRepayment'])

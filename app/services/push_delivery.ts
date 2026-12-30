@@ -116,7 +116,7 @@ export async function sendTestPush(
 
   const push = {
     title: 'Test notification',
-    body: 'Limit alerts and reminders will look like this.',
+    body: 'Limit alerts, reminders and loan news will look like this.',
     tag: `test-${Date.now()}`,
   }
   return send(subscription, push, 60, keys).then(({ outcome }) => outcome)

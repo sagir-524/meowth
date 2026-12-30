@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { ChevronLeft, Paperclip, Pencil, Plus, Trash2 } from '@lucide/vue'
+import { computed, ref, watch } from 'vue'
+import { ChevronLeft, Paperclip, Pencil, Plus, Trash2, Users } from '@lucide/vue'
 import { router, usePage } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
-import { usableAccounts, useAccountNames } from '~/lib/accounts'
+import { personName, usableAccounts, useAccountNames } from '~/lib/accounts'
 import { formerLabel } from '~/lib/entries'
 import { directionLabel, outstandingLabel, repaidShare } from '~/lib/loans'
 import { taka } from '~/lib/money'
@@ -17,6 +17,7 @@ import ResponsiveDialog from '~/components/responsive_dialog.vue'
 import LoanForm from '~/components/loans/loan_form.vue'
 import LoanStatus from '~/components/loans/loan_status.vue'
 import RepaymentForm from '~/components/loans/repayment_form.vue'
+import SharingForm from '~/components/loans/sharing_form.vue'
 import { Button } from '~/components/ui/button'
 import { Card, CardContent } from '~/components/ui/card'
 import {
@@ -37,7 +38,10 @@ const props = defineProps<{
   /** By entry id, the most that each repayment can be changed to */
   rooms: Record<number, number>
   /** What the server would not refuse */
-  may: { change: boolean; delete: boolean }
+  may: { change: boolean; money: boolean; delete: boolean; share: boolean }
+  /** Who it is shared with, and whom it can be. Null for whoever cannot manage it. */
+  sharing: { everyone: boolean; people: { userId: number; manage: boolean }[] } | null
+  members: Data.User[] | null
   today: string
 }>()
 
@@ -51,6 +55,26 @@ const onFormerAccount = computed(() =>
 
 const opening = computed(() => props.entries.find((entry) => entry.loan?.part === 'opening'))
 const hasRepayments = computed(() => props.loan.repaid > 0)
+
+const accountOwnerId = computed(
+  () => (opening.value?.fromAccount ?? opening.value?.toAccount)?.userId
+)
+
+/** Who it is shared with, in words, for those who may know */
+const sharedText = computed(() => {
+  if (!props.sharing) return ''
+  if (props.sharing.everyone) return 'Shared with everyone'
+
+  const names = props.sharing.people.flatMap(({ userId }) => {
+    if (userId === page.props.user?.id) return ['you']
+    const member = props.members?.find((item) => item.id === userId)
+    return member ? [personName(member)] : []
+  })
+  if (!names.length) return 'Not shared with anyone'
+
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
+  return `Shared with ${list}`
+})
 
 const figures = computed(() => [
   { label: 'Amount', paisa: props.loan.amount },
@@ -85,6 +109,21 @@ function openLoan() {
   loanOpen.value = true
   refreshChoices()
 }
+
+const shareOpen = ref(false)
+
+function openSharing() {
+  session.value++
+  shareOpen.value = true
+}
+
+// Someone who gave up managing it has nothing left to do in the dialog
+watch(
+  () => props.sharing,
+  (sharing) => {
+    if (!sharing) shareOpen.value = false
+  }
+)
 
 function openRepayment(entry?: Data.Transaction) {
   editing.value = entry
@@ -151,6 +190,10 @@ const action = 'h-11 md:h-9'
           <Pencil />
           Edit loan
         </Button>
+        <Button v-if="may.share" variant="outline" :class="action" @click="openSharing">
+          <Users />
+          Share
+        </Button>
         <Button
           v-if="!hasRepayments && may.delete"
           variant="ghost"
@@ -163,13 +206,23 @@ const action = 'h-11 md:h-9'
         </Button>
       </template>
 
+      <p v-if="sharedText" class="text-muted-foreground -mt-3 text-sm wrap-anywhere">
+        {{ sharedText }}
+      </p>
       <p v-if="!may.change" class="text-muted-foreground -mt-3 text-sm">
         <template v-if="onFormerAccount">
           This loan cannot be changed, because it has an entry on an account of a former member.
         </template>
-        <template v-else>
-          You cannot change this loan, because you cannot add expenses to its account.
+        <template v-else-if="loan.createdByFormer">
+          You cannot change this loan. Someone who manages it can let you manage it.
         </template>
+        <template v-else>
+          You cannot change this loan. Whoever added it can let you manage it.
+        </template>
+      </p>
+      <p v-else-if="!may.money" class="text-muted-foreground -mt-3 text-sm">
+        You cannot change the money of this loan or delete it, because you cannot add expenses to
+        its account.
       </p>
       <p v-else-if="hasRepayments && may.delete" class="text-muted-foreground -mt-3 text-sm">
         To delete this loan, delete its repayments first.
@@ -204,6 +257,12 @@ const action = 'h-11 md:h-9'
             <div class="flex flex-wrap justify-between gap-x-4">
               <dt class="text-muted-foreground">Due date</dt>
               <dd>{{ loan.dueOn ? longDate(loan.dueOn) : 'None' }}</dd>
+            </div>
+            <div v-if="!loan.own" class="flex flex-wrap justify-between gap-x-4">
+              <dt class="text-muted-foreground">Added by</dt>
+              <dd class="min-w-0 wrap-anywhere">
+                {{ formerLabel(loan.createdBy, loan.createdByFormer) }}
+              </dd>
             </div>
             <div v-if="loan.note" class="grid gap-0.5">
               <dt class="text-muted-foreground">Note</dt>
@@ -284,7 +343,25 @@ const action = 'h-11 md:h-9'
     </Page>
 
     <ResponsiveDialog v-model:open="loanOpen" title="Edit loan">
-      <LoanForm :key="session" :loan="loan" :opening="opening" @saved="loanOpen = false" />
+      <LoanForm
+        :key="session"
+        :loan="loan"
+        :opening="opening"
+        :money="may.money"
+        @saved="loanOpen = false"
+      />
+    </ResponsiveDialog>
+
+    <ResponsiveDialog v-model:open="shareOpen" title="Share loan" :description="loan.person">
+      <SharingForm
+        v-if="sharing && members"
+        :key="session"
+        :loan="loan"
+        :sharing="sharing"
+        :members="members"
+        :account-owner-id="accountOwnerId"
+        @saved="shareOpen = false"
+      />
     </ResponsiveDialog>
 
     <ResponsiveDialog

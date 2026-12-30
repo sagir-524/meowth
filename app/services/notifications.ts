@@ -5,18 +5,19 @@ import type Notification from '#models/notification'
 import NotificationRecipient from '#models/notification_recipient'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
-import { viewableAnywhere } from '#services/account_access'
+import { loansVisibleTo, viewableAnywhere } from '#services/account_access'
 import { isId } from '#services/ledger'
 import type { AlertMessage } from '#services/alert_text'
 
 /**
- * Saved limit alerts, reminders and news of invitations, as one person sees them, whichever household
- * they have open. Whoever got one when it was saved has their own "read" state
+ * Saved limit alerts, reminders and news of invitations and loans, as one person sees them,
+ * whichever household they have open. Whoever got one when it was saved has their own "read" state
  * for it (see "saveAlert" in app/services/alert_delivery.ts).
  *
  * The reminder of a card says what is owed on it. So whoever may no longer see that
  * in any household has lost it, until they may again ("currentCopies"). So has whoever
- * is not a member of the household that a notification is of, as someone who left.
+ * is not a member of the household that a notification is of, as someone who left. And
+ * news of a loan says its amounts, so it is lost with sight of the loan.
  */
 
 export const PER_PAGE = 20
@@ -140,7 +141,7 @@ async function householdNames(copies: Copy[]): Promise<(copy: Copy) => string | 
     people.has(userId) ? (names.get(notification.householdId ?? 0) ?? null) : null
 }
 
-/** "creator" is who entered the expense. Reminders have none. */
+/** "creator" is who entered the expense, or did what a loan alert tells. Reminders have none. */
 export function alertMessage(
   alert: Notification,
   { creator, householdName }: { creator: User | null; householdName: string | null }
@@ -162,6 +163,19 @@ export function alertMessage(
   }
 
   const amount = alert.amount!
+  const creatorName = creator ? creator.displayName : 'Someone'
+  if (kind === 'loan_shared' || kind === 'loan_repaid') {
+    return {
+      kind,
+      id,
+      householdName,
+      loanId: alert.loanId!,
+      person: alert.name!,
+      amount,
+      outstanding: alert.outstanding!,
+      creatorName,
+    }
+  }
   if (kind !== 'limit') {
     return {
       kind,
@@ -187,13 +201,14 @@ export function alertMessage(
     total: alert.total!,
     limitAmount: alert.limitAmount!,
     month: alert.month!,
-    creatorName: creator ? creator.displayName : 'Someone',
+    creatorName,
   }
 }
 
 /**
  * What people were sent, but for the reminders of cards whose balance they can no
- * longer see, and for whatever is of a household that they do not belong to now
+ * longer see, for news of loans that they cannot see now, and for whatever is of a
+ * household that they do not belong to now
  */
 export function currentCopies() {
   return NotificationRecipient.query().whereDoesntHave('notification', (notification) =>
@@ -203,6 +218,17 @@ export function currentCopies() {
           .where('kind', 'card_due')
           .whereNotIn('accountId', viewableAnywhere('notification_recipients.user_id'))
       )
+      .orWhere((loan) =>
+        loan
+          .whereNotNull('loanId')
+          .whereNotExists(
+            loansVisibleTo('notification_recipients.user_id').whereColumn(
+              'loans.id',
+              'notifications.loan_id'
+            )
+          )
+      )
+      // Also for loans: whoever added one sees it, but not from outside its household
       .orWhere((other) =>
         other
           .whereNotNull('householdId')

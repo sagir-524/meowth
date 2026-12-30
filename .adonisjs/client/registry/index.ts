@@ -422,6 +422,12 @@ const routes = {
     tokens: [[0,"loans"],[1,"id"]],
     types: placeholder as Registry['loans.update']['types'],
   },
+  'loans.update_sharing': {
+    methods: ["PUT"],
+    pattern: '/loans/:id/sharing',
+    tokens: [[0,"loans"],[1,"id"],[0,"sharing"]],
+    types: placeholder as Registry['loans.update_sharing']['types'],
+  },
   'loans.destroy': {
     methods: ["DELETE"],
     pattern: '/loans/:id',

@@ -7,6 +7,7 @@ import {
   onlyEntriesGoingWith,
   onlyLoansGoingWith,
   onlyVisibleEntries,
+  onlyVisibleLoans,
 } from '#services/account_access'
 import { storagePathsOfEntries } from '#services/attachments'
 import { retryDeadlocks } from '#services/deadlocks'
@@ -131,8 +132,20 @@ export async function beforeDeletingLogin({ id }: Pick<User, 'id'>): Promise<Bef
     } else if (ownerId === id) {
       plan.blockedBy.push({ id: householdId, name })
     } else {
-      const going = onlyEntriesGoingWith(db.from('transactions'), { id }, [householdId])
-      const [{ total }] = await onlyVisibleEntries(going, member).count('* as total')
+      // A loan that they can see comes with all its entries, also those not in their list
+      const [{ total }] = await onlyEntriesGoingWith(db.from('transactions'), { id }, [householdId])
+        .where((seen) =>
+          seen
+            .whereIn(
+              'transactions.id',
+              onlyVisibleEntries(db.from('transactions'), member).select('transactions.id')
+            )
+            .orWhereIn(
+              'transactions.loan_id',
+              onlyVisibleLoans(db.from('loans'), member).select('loans.id')
+            )
+        )
+        .count('* as total')
       plan.leaves.push({ id: householdId, name, entries: total, ...(await beforeLeaving(member)) })
     }
   }

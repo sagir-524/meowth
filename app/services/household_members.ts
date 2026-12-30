@@ -56,6 +56,32 @@ export async function isMember(
   return member !== null
 }
 
+/**
+ * "isMember" for several people at once, also about whoever acts. Gives the ids of those
+ * who belong to the household. All of them, former members too, stay what they are until
+ * the transaction ends.
+ *
+ * It locks the people and then their memberships, each by id, as "endMembership" does
+ * (app/services/leaving.ts). The other way round, the two would wait for each other. So
+ * hold no membership when you call it, and every account that the write needs. The ids
+ * have to fit the column.
+ */
+export async function lockMembers(
+  { householdId }: HouseholdRef,
+  userIds: number[],
+  client: TransactionClientContract
+): Promise<Set<number>> {
+  await client.rawQuery('select id from users where id = any(?) order by id for share', [userIds])
+  const members = await HouseholdMember.query({ client })
+    .where({ householdId })
+    .whereIn('userId', userIds)
+    .whereNull('leftAt')
+    .orderBy('userId')
+    .forShare()
+
+  return new Set(members.map(({ userId }) => userId))
+}
+
 /** Their ids at this moment, for whom an alert of the household is saved */
 export async function findMemberIds(
   { householdId }: HouseholdRef,

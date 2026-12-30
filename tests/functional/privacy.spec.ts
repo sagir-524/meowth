@@ -1,12 +1,16 @@
 import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import { rm } from 'node:fs/promises'
+import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type { Rights } from '#services/account_access'
 import { alertChannel } from '#services/alert_text'
 import { attachmentsPath } from '#services/attachments'
 import { today } from '#services/dates'
-import { addRepayment } from '#services/loans'
+import { deliverAlerts } from '#services/alert_delivery'
+import { saveRepaidAlert } from '#services/loan_alerts'
+import { setSharing } from '#services/loan_sharing'
+import { addRepayment, createLoan, listLoans } from '#services/loans'
 import { formatTaka } from '#services/money'
 import { pushesSettled } from '#services/push_delivery'
 import { runReminders } from '#services/reminders'
@@ -15,7 +19,7 @@ import Notification from '#models/notification'
 import type User from '#models/user'
 import { baseUrl, browser, inertiaPage, readPage, type Browser } from '#tests/helpers/browser'
 import { createHousehold } from '#services/households'
-import { leave, memberFor } from '#tests/helpers/households'
+import { createPerson, leave, memberFor } from '#tests/helpers/households'
 import { registeredRoutes } from '#tests/helpers/isolation'
 import { giveAccess } from '#tests/helpers/ledger'
 import { listen } from '#tests/helpers/live'
@@ -180,6 +184,11 @@ const CHANGES: Record<string, ((home: PrivateHome) => Change[]) | string> = {
         { ...small, ...lending, accountId: `${account.id}` },
       ])
     ),
+  // They try to give themselves everything, and it to everyone, and whoever added it less
+  'PUT /loans/:id/sharing': ({ loan, oldLoan, own, owner }) =>
+    [loan, oldLoan].flatMap(({ id }) =>
+      sharingForms(own.userId, owner.id).map((form): Change => [`${id}`, form])
+    ),
   'DELETE /loans/:id': ({ loan, oldLoan }) => [loan, oldLoan].map(({ id }) => [`${id}`, {}]),
   'POST /loans/:id/repayments': ({ loan, oldLoan, accounts, own }) =>
     [loan, oldLoan].flatMap(({ id }) =>
@@ -205,6 +214,14 @@ const everything = (userId: number) => ({
 })
 
 const lending = { person: 'Someone', direction: 'lent' }
+
+const sharingForms = (self: number, creator: number): Record<string, unknown>[] => [
+  { everyone: false, people: [{ userId: self, shared: true, manage: true }] },
+  { everyone: true, people: [] },
+  { everyone: false, people: [{ userId: creator, shared: false, manage: false }] },
+  // Not even what is wrong with it
+  { everyone: 'x', people: 'x' },
+]
 
 const costForm = (accountId: number, categoryId: number) => ({
   ...{ name: 'Milk', amount: '1', frequency: 'monthly', nextDueOn: date },
@@ -302,6 +319,11 @@ async function open(visit: Browser, path: string) {
     'x-inertia-partial-data': Object.keys(props).join(','),
   })
   return [content, await contentOf(partial)]
+}
+
+async function statusOf(visit: Browser, path: string) {
+  const { status } = await visit(path)
+  return status
 }
 
 const pathsOf = (home: PrivateHome) =>
@@ -572,13 +594,185 @@ test.group('Private accounts', (group) => {
     assert.isTrue(loans.every(({ loan }) => loan !== null))
   })
 
+  /** A loan of the owner, shared with the guest, who has no right on any account */
+  async function sharedHome({ manage = false } = {}) {
+    const all = await setup()
+    const { home, person } = all
+    const owner = memberFor(home.owner)
+    const share = (shared: boolean) =>
+      setSharing(
+        home.loan.id,
+        { everyone: false, people: shared ? [{ userId: person.id, shared, manage }] : [] },
+        owner
+      )
+    const { alert } = await share(true)
+    // One more, so that they are told of a repayment too
+    const repaid = await db.transaction(async (client) => {
+      const input = { amount: 1, date, accountId: home.accounts.bank.id, note: `${MARK} note` }
+      const entry = await addRepayment(home.loan.id, input, owner, { client })
+      return saveRepaidAlert(entry, owner, client)
+    })
+
+    return { ...all, share, alerts: [alert!, repaid!] }
+  }
+
+  test('someone a loan is shared with sees that loan and nothing else', async ({ assert }) => {
+    const { visit, home } = await sharedHome()
+    const { loan, oldLoan, files } = home
+    const seen: unknown[] = []
+    for (const path of pathsOf(home)) seen.push(...(await open(visit, path)))
+
+    const { loan: amount, repayment, ...others } = SECRETS
+    assert.deepEqual(notIn(seen, { amount, repayment }), [])
+    assert.sameMembers(notIn(seen, { ...others, OLD_LOAN }), [...Object.keys(others), 'OLD_LOAN'])
+    // Nor any figure that has one of those in it. Of the loan there are what is repaid and
+    // owed, now and in the older alert, and what the large repayment could be changed to
+    const known = [amount, repayment, amount - repayment, repayment + 1, amount - repayment - 1]
+    known.push(amount - 1)
+    assert.sameMembers([...new Set(privateIn(seen))].sort(), [MARK, ...known.map(String)].sort())
+
+    const list = await inertiaPage(visit, '/loans')
+    assert.deepEqual(
+      (list.props.loans as { id: number }[]).map(({ id }) => id),
+      [loan.id]
+    )
+    assert.deepEqual(list.props.totals, { owedToUs: amount - repayment - 1, owedByUs: 0 })
+    assert.equal(await statusOf(visit, `/loans/${oldLoan.id}`), 404)
+    // The file on the income is not of the loan
+    const statuses = []
+    for (const id of files) statuses.push(await statusOf(visit, `/attachments/${id}`))
+    assert.deepEqual(statuses, [404, 200, 200])
+    const accounts = await inertiaPage(visit, '/accounts')
+    assert.equal(accounts.props.hiddenAccounts, 4)
+  })
+
+  test('only those who can manage a loan are told who it is shared with, or that it is', async ({
+    assert,
+  }) => {
+    const { visit, home, person } = await sharedHome()
+    const third = await createPerson({ fullName: 'Third' })
+    await setSharing(
+      home.loan.id,
+      {
+        everyone: true,
+        people: [{ userId: third.id, shared: true, manage: true }],
+      },
+      memberFor(home.owner)
+    )
+    const show = async (one: Browser) => {
+      const { props } = await inertiaPage(one, `/loans/${home.loan.id}`)
+      return props
+    }
+    const everyKey = (value: unknown): string[] =>
+      typeof value === 'object' && value !== null
+        ? Object.entries(value).flatMap(([key, item]) => [key, ...everyKey(item)])
+        : []
+
+    const shown = await show(visit)
+    assert.isNull(shown.sharing)
+    assert.isNull(shown.members)
+    assert.deepEqual(shown.may, { change: false, money: false, delete: false, share: false })
+    const list = await inertiaPage(visit, '/loans')
+    for (const value of [shown.loan, list.props.loans]) {
+      const hints = everyKey(value).filter((key) => /shar|everyone|manage/i.test(key))
+      assert.deepEqual(hints, [])
+    }
+    // The account shows them the loan too, and no more of who else sees it
+    await giveAccess(home.accounts.bank, person, ALL)
+    const viewed = await show(visit)
+    assert.isNull(viewed.sharing)
+
+    const managed = await show(await login(third))
+    assert.deepEqual(managed.sharing, {
+      everyone: true,
+      people: [{ userId: third.id, manage: true }],
+    })
+  })
+
+  test('a loan that is not theirs to see is like none on the sharing route', async ({ assert }) => {
+    const { visit, home, person } = await setup({ here: { ...ALL, view: false } })
+    const answer = async (id: number, body: Record<string, unknown>) => {
+      const response = await visit(`/loans/${id}/sharing`, body as never, 'PUT', '/household')
+      const { status, headers } = response
+      return { status, location: headers.get('location'), content: await contentOf(response) }
+    }
+
+    for (const body of sharingForms(person.id, home.owner.id)) {
+      const missing = await answer(2_000_000_000, body)
+      assert.equal(missing.status, 404)
+      for (const { id } of [home.loan, home.oldLoan]) {
+        assert.deepEqual(await answer(id, body), missing)
+      }
+    }
+    assert.deepEqual(await listLoans(memberFor(person)), [])
+  })
+
+  test('nothing of a loan is left anywhere once it is no longer shared', async ({
+    assert,
+    cleanup,
+  }) => {
+    const push = await fakePushService(cleanup)
+    const { visit, home, person, share, alerts } = await sharedHome({ manage: true })
+    const device = push.device()
+    await device.saveFor(person)
+    const search = async () => {
+      const seen: unknown[] = []
+      for (const path of pathsOf(home)) seen.push(...(await open(visit, path)))
+      return privateIn(seen)
+    }
+    const unread = async () => {
+      const { props } = await inertiaPage(visit, '/notifications')
+      return props.unreadNotifications
+    }
+    assert.include(await search(), String(SECRETS.loan))
+    assert.equal(await unread(), 2)
+
+    await share(false)
+
+    assert.deepEqual(await search(), [])
+    assert.equal(await unread(), 0)
+    assert.equal(await statusOf(visit, `/loans/${home.loan.id}`), 404)
+    for (const id of home.files) {
+      assert.equal(await statusOf(visit, `/attachments/${id}`), 404)
+    }
+    for (const { id } of alerts) {
+      await visit(`/notifications/${id}/open`, {}, 'POST')
+      const { flash } = await inertiaPage(visit, '/notifications')
+      assert.equal(flash?.error, 'What this notification is about no longer exists')
+    }
+    // Nor does an answer to a change tell of it
+    for (const route of Object.keys(CHANGES).filter((one) => one.includes('/loans'))) {
+      for (const { method, path, body } of requestsOf(route, home)) {
+        const seen = privateIn(await send(visit, method, path, body))
+        assert.deepEqual(
+          seen.filter((found) => found !== '9000000000'),
+          [],
+          `${method} ${path}`
+        )
+      }
+    }
+    // One that was on its way when that happened
+    const stream = await listen(visit, 'guest', alertChannel(person.id))
+    await deliverAlerts(alerts)
+    await pushesSettled()
+    await stream.close()
+    assert.deepEqual(stream.messages, [])
+    assert.deepEqual(device.messages(), [])
+  })
+
   test('goes to the list when a change makes the loan private', async ({ assert }) => {
     const { visit, home, person } = await setup()
-    await giveAccess(home.accounts.bank, person, ALL)
     await giveAccess(home.accounts.wallet, person, { spend: true })
-    const { loan, repayment, accounts } = home
-    // The only account of it that they see
-    await visit(`/loans/${loan.id}/repayments/${repayment.id}`, {}, 'DELETE', '/loans')
+    const { accounts, own, owner } = home
+    // Made from an account of theirs, so they may change it, but not added by them
+    await giveAccess(own, owner, { spend: true })
+    const { loan } = await createLoan(
+      {
+        ...{ person: 'Someone', direction: 'lent', amount: 100, date, dueOn: null, note: null },
+        ...{ accountId: own.id, predatesApp: false },
+      },
+      memberFor(owner)
+    )
     const moved = { ...lending, amount: '1', date, note: '', accountId: String(accounts.wallet.id) }
     const response = await visit(`/loans/${loan.id}`, moved, 'PUT', '/loans')
 

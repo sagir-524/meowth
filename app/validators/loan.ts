@@ -40,6 +40,21 @@ export const repaymentValidator = vine.create({
   note: note(),
 })
 
-for (const validator of [loanValidator, repaymentValidator]) {
+/** Who a loan is shared with. Whoever is not among the people loses their share. */
+export const loanSharingValidator = vine.create({
+  everyone: vine.boolean(),
+  people: vine
+    .array(
+      vine.object({
+        userId: id(),
+        shared: vine.boolean(),
+        manage: vine.boolean(),
+      })
+    )
+    .maxLength(500)
+    .distinct('userId'),
+})
+
+for (const validator of [loanValidator, repaymentValidator, loanSharingValidator]) {
   validator.messagesProvider = messagesProvider
 }

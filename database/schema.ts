@@ -238,8 +238,27 @@ export class LimitCheckSchema extends BaseModel {
   declare transactionId: number
 }
 
+export class LoanShareSchema extends BaseModel {
+  static $columns = ['canManage', 'createdAt', 'householdId', 'id', 'loanId', 'updatedAt', 'userId'] as const
+  $columns = LoanShareSchema.$columns
+  @column()
+  declare canManage: boolean
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare householdId: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare loanId: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare userId: number
+}
+
 export class LoanSchema extends BaseModel {
-  static $columns = ['amount', 'createdAt', 'createdBy', 'date', 'direction', 'dueOn', 'householdId', 'id', 'note', 'person', 'predatesApp', 'updatedAt'] as const
+  static $columns = ['amount', 'createdAt', 'createdBy', 'date', 'direction', 'dueOn', 'householdId', 'id', 'note', 'person', 'predatesApp', 'sharedWithEveryone', 'updatedAt'] as const
   $columns = LoanSchema.$columns
   @column()
   declare amount: number
@@ -263,6 +282,8 @@ export class LoanSchema extends BaseModel {
   declare person: string
   @column()
   declare predatesApp: boolean
+  @column()
+  declare sharedWithEveryone: boolean
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime
 }
@@ -281,7 +302,7 @@ export class NotificationRecipientSchema extends BaseModel {
 }
 
 export class NotificationSchema extends BaseModel {
-  static $columns = ['accountId', 'amount', 'categoryId', 'categoryName', 'createdAt', 'createdBy', 'dueOn', 'expenseCategoryName', 'householdId', 'householdName', 'id', 'invitationId', 'kind', 'limitAmount', 'limitCheckId', 'madeOn', 'month', 'name', 'personEmail', 'personName', 'scheduledItemId', 'total', 'transactionId'] as const
+  static $columns = ['accountId', 'amount', 'categoryId', 'categoryName', 'createdAt', 'createdBy', 'dueOn', 'expenseCategoryName', 'householdId', 'householdName', 'id', 'invitationId', 'kind', 'limitAmount', 'limitCheckId', 'loanId', 'madeOn', 'month', 'name', 'outstanding', 'personEmail', 'personName', 'scheduledItemId', 'total', 'transactionId'] as const
   $columns = NotificationSchema.$columns
   @column()
   declare accountId: number | null
@@ -308,17 +329,21 @@ export class NotificationSchema extends BaseModel {
   @column()
   declare invitationId: number | null
   @column()
-  declare kind: 'limit' | 'cost_due' | 'card_due' | 'invited' | 'invite_accepted' | 'invite_declined'
+  declare kind: 'limit' | 'cost_due' | 'card_due' | 'invited' | 'invite_accepted' | 'invite_declined' | 'loan_shared' | 'loan_repaid'
   @column()
   declare limitAmount: number | null
   @column()
   declare limitCheckId: number | null
+  @column()
+  declare loanId: number | null
   @column()
   declare madeOn: string | null
   @column()
   declare month: string | null
   @column()
   declare name: string | null
+  @column()
+  declare outstanding: number | null
   @column()
   declare personEmail: string | null
   @column()

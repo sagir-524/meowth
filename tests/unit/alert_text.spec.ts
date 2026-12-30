@@ -4,6 +4,7 @@ import {
   alertTitle,
   type InvitationAlert,
   type LimitAlert,
+  type LoanAlert,
   type ReminderAlert,
 } from '#services/alert_text'
 
@@ -159,6 +160,57 @@ test.group('Alert text', () => {
     assert.equal(
       alertBody({ ...reminder, kind: 'card_due' }),
       '৳15,000.00 of the bill due on 31 December 2026 is still unpaid.'
+    )
+  })
+})
+
+const loan: LoanAlert = {
+  kind: 'loan_shared',
+  id: 4,
+  householdName: null,
+  loanId: 1,
+  person: 'Rahim',
+  amount: 5_000_00,
+  outstanding: 4_500_00,
+  creatorName: 'Rina',
+}
+
+test.group('Alert text of a loan', () => {
+  test('says who shared it, and what is still owed', ({ assert }) => {
+    assert.equal(alertTitle(loan), 'Loan with Rahim shared with you')
+    assert.equal(alertBody(loan), 'Rina shared it. ৳4,500.00 of ৳5,000.00 is still owed.')
+    assert.equal(alertBody({ ...loan, outstanding: 0 }), 'Rina shared it. It is repaid in full.')
+  })
+
+  test('says who recorded a repayment, and what is still owed', ({ assert }) => {
+    const repaid = { ...loan, kind: 'loan_repaid' as const, amount: 500_00 }
+
+    assert.equal(alertTitle(repaid), 'Repayment on the loan with Rahim')
+    assert.equal(alertBody(repaid), 'Rina recorded ৳500.00. ৳4,500.00 is still owed.')
+    assert.equal(
+      alertBody({ ...repaid, outstanding: 0 }),
+      'Rina recorded ৳500.00. It is repaid in full.'
+    )
+  })
+
+  test('names the household for someone in several', ({ assert }) => {
+    assert.equal(
+      alertTitle({ ...loan, householdName: 'Home' }),
+      'Loan with Rahim shared with you (Home)'
+    )
+  })
+
+  test('cuts both names and keeps them on one line', ({ assert }) => {
+    const long = `Ra\nhim\u202E ${'x'.repeat(60)}`
+    const odd = { ...loan, person: long, creatorName: long }
+    const cut = `Ra him ${'x'.repeat(32)}…`
+
+    assert.equal(alertTitle(odd), `Loan with ${cut} shared with you`)
+    assert.equal(alertBody({ ...odd, outstanding: 0 }), `${cut} shared it. It is repaid in full.`)
+    assert.equal(alertTitle({ ...loan, person: '\u200B' }), 'Loan with Unnamed shared with you')
+    assert.equal(
+      alertBody({ ...loan, creatorName: '\u200B', outstanding: 0 }),
+      'Someone shared it. It is repaid in full.'
     )
   })
 })

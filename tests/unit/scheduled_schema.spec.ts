@@ -1,3 +1,4 @@
+import Loan from '#models/loan'
 import Notification from '#models/notification'
 import ScheduledItem from '#models/scheduled_item'
 import ScheduledPayment from '#models/scheduled_payment'
@@ -109,7 +110,26 @@ test.group('Scheduled tables', (group) => {
       scheduledItemId: item.id,
     } as const
     const bill = { ...reminder, kind: 'card_due', accountId: card.id } as const
-    for (const columns of [limit, cost, bill]) await Notification.create(columns)
+    const { id: loanId } = await Loan.create({
+      person: 'Rahim',
+      direction: 'lent',
+      amount: 1,
+      date: '2026-03-01',
+      householdId: item.householdId,
+      createdBy: home.person.id,
+    })
+    const shared = {
+      kind: 'loan_shared',
+      householdId: item.householdId,
+      loanId,
+      name: 'Rahim',
+      amount: 1,
+      outstanding: 1,
+      createdBy: home.person.id,
+    } as const
+    // Nothing is left to pay after the last repayment
+    const repaid = { ...shared, kind: 'loan_repaid', outstanding: 0 } as const
+    for (const columns of [limit, cost, bill, shared, repaid]) await Notification.create(columns)
 
     const wrong: Partial<Notification>[] = [
       { ...limit, kind: 'other' as any },
@@ -138,6 +158,23 @@ test.group('Scheduled tables', (group) => {
       { ...bill, householdId: item.householdId },
       { ...bill, dueOn: null },
       { ...bill, month: '2026-03' },
+      ...[limit, cost, bill].flatMap((columns) => [
+        { ...columns, loanId },
+        { ...columns, outstanding: 1 },
+      ]),
+      ...[shared, repaid].flatMap((columns) => [
+        ...(['householdId', 'loanId', 'name', 'amount', 'outstanding', 'createdBy'] as const).map(
+          (column) => ({ ...columns, [column]: null })
+        ),
+        { ...columns, dueOn: '2026-03-31' },
+        { ...columns, madeOn: '2026-03-28' },
+        { ...columns, month: '2026-03' },
+        { ...columns, categoryName: 'Food' },
+        { ...columns, scheduledItemId: item.id },
+        { ...columns, accountId: card.id },
+        { ...columns, householdName: 'Home' },
+        { ...columns, personName: 'Ann' },
+      ]),
     ]
     for (const columns of wrong) {
       await assertRefused(assert, 'notifications_shape_check', () => Notification.create(columns))

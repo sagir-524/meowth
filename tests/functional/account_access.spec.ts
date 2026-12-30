@@ -23,6 +23,7 @@ import {
   updateLoan,
   updateRepayment,
 } from '#services/loans'
+import { setSharing } from '#services/loan_sharing'
 import { createScheduledItem } from '#services/scheduled_items'
 import { inertiaPage, type Browser } from '#tests/helpers/browser'
 import {
@@ -46,6 +47,7 @@ const date = today()
 const CANNOT_USE = 'You cannot add expenses to "Shared cash". Its owner can allow it'
 const CANNOT_CHANGE =
   'You cannot change or delete this entry, because you cannot add expenses to "Shared cash"'
+const CANNOT_MANAGE_LOAN = 'You cannot change this loan. Whoever added it can let you manage it'
 const CANNOT_MANAGE = 'You cannot change "Shared cash". Its owner can let you manage it'
 
 /** "owner" has entries of each kind on their cash, and someone else is signed in */
@@ -109,6 +111,13 @@ async function setup() {
       by
     ),
     give: (rights: Partial<Rights>) => giveAccess(cash, person, rights),
+    /** Lets them manage a loan, which is more than the rights on its account */
+    letManage: ({ id }: { id: number }) =>
+      setSharing(
+        id,
+        { everyone: false, people: [{ userId: person.id, shared: true, manage: true }] },
+        by
+      ),
   }
 }
 
@@ -204,7 +213,7 @@ const REFUSED: [
     (s) => `/loans/${s.lent.id}`,
     (s) => ({ ...money, person: 'A', direction: 'lent', accountId: s.own.id }),
     'loan',
-    CANNOT_CHANGE,
+    CANNOT_MANAGE_LOAN,
     SEEN,
   ],
   [
@@ -213,7 +222,7 @@ const REFUSED: [
     (s) => `/loans/${s.unpaid.id}`,
     () => ({}),
     null,
-    CANNOT_CHANGE,
+    CANNOT_MANAGE_LOAN,
     SEEN,
   ],
   [
@@ -400,7 +409,7 @@ test.group('Account access, over HTTP', (group) => {
   })
 
   test('names no hidden amount after a deletion or a refused count', async ({ assert }) => {
-    const { visit, cash, income, expense, unpaid, repayment, lent, give } = await setup()
+    const { visit, cash, income, expense, unpaid, repayment, lent, give, letManage } = await setup()
     const flashAfter = async (path: string) => {
       await visit(path, {}, 'DELETE', '/household')
       const { flash } = await inertiaPage(visit, '/household')
@@ -436,6 +445,7 @@ test.group('Account access, over HTTP', (group) => {
     assert.deepEqual(await flashAfter(`/loans/${lent.id}/repayments/${repayment.id}`), {
       success: 'Deleted repayment of ৳3.00',
     })
+    await letManage(lent)
     assert.deepEqual(await flashAfter(`/loans/${lent.id}`), {
       success: 'Deleted the loan of ৳10.00',
     })
@@ -699,10 +709,10 @@ test.group('What the screens offer', (group) => {
       }
       assert.isNotEmpty(entries)
 
-      // Lent by the owner, so the loans are theirs to see only with the balance
-      if (!rights.view) return
+      // Lent by the owner, who lets them manage the loans, so they see them in any case
+      for (const loan of [all.lent, all.unpaid]) await all.letManage(loan)
       const page = await inertiaPage(visit, `/loans/${all.lent.id}`)
-      const may = page.props.may as { change: boolean; delete: boolean }
+      const may = page.props.may as Record<'change' | 'money' | 'delete' | 'share', boolean>
       const loan = {
         person: 'Rahim',
         direction: 'lent' as const,
@@ -712,7 +722,14 @@ test.group('What the screens offer', (group) => {
         note: null,
         accountId: cash.id,
       }
-      assert.equal(may.change, await accepts(() => updateLoan(all.lent.id, loan, me)))
+      const input = { ...loan, person: 'Karim', note: 'New' }
+      assert.equal(may.change, await accepts(() => updateLoan(all.lent.id, input, me)))
+      const more = { ...loan, amount: 2_000 }
+      assert.equal(may.money, await accepts(() => updateLoan(all.lent.id, more, me)))
+      assert.equal(
+        may.share,
+        await accepts(() => setSharing(all.lent.id, { everyone: true, people: [] }, me))
+      )
       const unpaid = await inertiaPage(visit, `/loans/${all.unpaid.id}`)
       assert.equal(
         (unpaid.props.may as typeof may).delete,
@@ -742,7 +759,7 @@ test.group('What the screens offer', (group) => {
 
     const { props } = await inertiaPage(all.visit, `/loans/${all.unpaid.id}`)
 
-    assert.deepEqual(props.may, { change: false, delete: false })
+    assert.deepEqual(props.may, { change: false, money: false, delete: false, share: false })
     const entries = props.entries as (ShownEntry & { loan: { part: string } })[]
     assert.sameDeepMembers(
       entries.map(({ canChange, loan }) => [loan.part, canChange]),
@@ -771,6 +788,6 @@ test.group('What the screens offer', (group) => {
 
     const { props } = await inertiaPage(visit, `/loans/${loan.id}`)
 
-    assert.deepEqual(props.may, { change: true, delete: true })
+    assert.deepEqual(props.may, { change: true, money: true, delete: true, share: true })
   })
 })

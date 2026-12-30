@@ -9,6 +9,8 @@ their email address, and then create a household or accept an invitation to one.
   household see which accounts there are and every expense of the household, but no
   balance, income, transfer or loan, and they cannot use the account. The owner can
   give each of them "See balance", "Add expenses" and "Manage", in that household only.
+- **Shared loans.** A loan starts private. Whoever added it can share it with chosen
+  members or with everyone, who then see it, record repayments and are notified.
 - **Household and personal costs.** An expense can be the household's or one
   person's, and the reports show who paid what.
 - **Safe to spend and savings** are personal: they cover your own accounts in all

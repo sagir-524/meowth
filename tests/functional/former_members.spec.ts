@@ -219,7 +219,7 @@ test.group('Former members', (group) => {
       [false, false, true]
     )
     const { props: loan } = await inertiaPage(visit, `/loans/${home.loan.id}`)
-    assert.deepEqual(loan.may, { change: false, delete: false })
+    assert.deepEqual(loan.may, { change: false, money: false, delete: false, share: true })
 
     const refused = await answerTo(visit, ['DELETE', `/transactions/${home.toBen.id}`, {}])
     assert.include(refused.flash?.error, 'someone who has left the household')

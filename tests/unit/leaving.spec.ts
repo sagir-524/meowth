@@ -2,6 +2,8 @@ import type Account from '#models/account'
 import Household from '#models/household'
 import HouseholdMember from '#models/household_member'
 import Invitation from '#models/invitation'
+import Loan from '#models/loan'
+import LoanShare from '#models/loan_share'
 import Notification from '#models/notification'
 import type User from '#models/user'
 import { test } from '@japa/runner'
@@ -15,6 +17,7 @@ import { currentMonth, today } from '#services/dates'
 import {
   createHousehold,
   findMember,
+  joinHousehold,
   MAX_HOUSEHOLDS,
   switchHousehold,
   type Member,
@@ -35,7 +38,18 @@ import {
   removeMember,
 } from '#services/leaving'
 import { createEntry } from '#services/ledger'
-import { addRepayment, createLoan, listLoans } from '#services/loans'
+import { setSharing, sharingOf } from '#services/loan_sharing'
+import {
+  addRepayment,
+  createLoan,
+  deleteLoan,
+  deleteLostRepayment,
+  deleteRepayment,
+  findLoan,
+  listLoans,
+  updateLoan,
+  updateRepayment,
+} from '#services/loans'
 import { passOnHousehold } from '#services/passing_on'
 import { categoryTotals, contributions, monthSeries } from '#services/reports'
 import { markPaid, updateScheduledItem } from '#services/scheduled_items'
@@ -46,12 +60,15 @@ import {
   LAST_MONTH,
   lending,
   move,
+  PRIVATE,
   repaying,
+  sharing,
   spend,
   type Family,
 } from '#tests/helpers/former_member'
 import { createOtherHousehold, createPerson, enter } from '#tests/helpers/households'
 import { invitationsSettled, inviteTo, IP, memberIn } from '#tests/helpers/invitations'
+import { everyRow } from '#tests/helpers/household_to_delete'
 import { createAccount, giveAccess } from '#tests/helpers/ledger'
 import { forgetMails, invitationMails } from '#tests/helpers/mail'
 
@@ -219,6 +236,237 @@ test.group('Leaving and removing', (group) => {
     await leaveHousehold(asCat)
     assert.deepEqual(await figures(), before)
     assert.isFalse(await isCurrent(asBen))
+  })
+})
+
+test.group('Leaving with loans that are shared', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  let home: Family
+  group.each.setup(async () => {
+    home = await family()
+  })
+
+  const seenBy = async (member: Member) => {
+    const loans = await listLoans(member)
+    return loans.map(({ loan }) => loan.id).sort((a, b) => a - b)
+  }
+  const loanRefusal = async (work: () => Promise<unknown>) => {
+    const error = await work().then(
+      () => null,
+      (reason: Error) => reason
+    )
+    if (error && !['LoanError', 'LedgerError'].includes(error.name)) throw error
+    return error?.message ?? 'It was done'
+  }
+
+  test('those of whoever leaves stay with the others, who go on with them', async ({ assert }) => {
+    const { asAnn, asBen, asCat, cat, annBank, loan, loanOfBen, oldLoan } = home
+    const catBank = await createAccount({ userId: cat.id })
+    await setSharing(oldLoan.id, sharing({ managedBy: [cat] }), asBen)
+    await setSharing(loanOfBen.id, sharing({ managedBy: [cat] }, true), asBen)
+    const { loan: onAnn } = await createLoan(lending(annBank, 'From Ann'), asBen)
+    await setSharing(onAnn.id, sharing({ managedBy: [cat] }), asBen)
+    await addRepayment(oldLoan.id, repaying(catBank, 100), asCat)
+
+    await leaveHousehold(asBen)
+
+    assert.deepEqual(await seenBy(asCat), [loanOfBen.id, oldLoan.id, onAnn.id])
+    // Ann sees the one of everyone, and hers. The old one is no business of hers
+    assert.deepEqual(await seenBy(asAnn), [loan.id, loanOfBen.id, onAnn.id])
+    for (const { id } of [oldLoan, loanOfBen, onAnn]) {
+      await addRepayment(id, repaying(catBank, 10), asCat)
+    }
+    await addRepayment(loanOfBen.id, repaying(annBank, 20), asAnn)
+    const owed = await Promise.all(
+      [oldLoan, loanOfBen, onAnn].map(async ({ id }) => (await findLoan(asCat, id))!.outstanding)
+    )
+    assert.deepEqual(owed, [890, 970, 990])
+
+    // One on an account of the person who left stays as it is, but for who sees it
+    const details = { ...lending(annBank, 'Changed'), amount: 1_000 }
+    await updateLoan(oldLoan.id, { ...details, amount: 700 }, asCat)
+    await updateLoan(onAnn.id, details, asCat)
+    assert.match(
+      await loanRefusal(() => updateLoan(loanOfBen.id, details, asCat)),
+      /^This loan cannot be changed or deleted, because an entry of it is on/
+    )
+    await setSharing(loanOfBen.id, sharing({ managedBy: [cat] }), asCat)
+    assert.deepEqual(await seenBy(asCat), [loanOfBen.id, oldLoan.id, onAnn.id])
+    // It still used her account, and the creator is still not one of the people
+    assert.include(await seenBy(asAnn), loanOfBen.id)
+    const now = await Loan.findOrFail(loanOfBen.id)
+    assert.deepEqual(await sharingOf(asCat, now), {
+      everyone: false,
+      people: [{ userId: cat.id, manage: true }],
+    })
+
+    for (const entry of (await findLoan(asCat, oldLoan.id))!.entries) {
+      await deleteRepayment(entry.id, asCat)
+    }
+    await deleteLoan(oldLoan.id, asCat)
+    assert.isNull(await Loan.find(oldLoan.id))
+  })
+
+  test('only those that nobody who stays can see count as hidden', async ({ assert }) => {
+    const { asAnn, asBen, asCat, ann, ben, cat, household, annBank, benBank } = home
+    const dan = await createPerson({ household, fullName: 'Dan' })
+    const asDan = memberIn(dan, household)
+    const [catBank, danBank] = [
+      await createAccount({ userId: cat.id }),
+      await createAccount({ userId: dan.id }),
+    ]
+    await giveAccess(annBank, cat, { spend: true })
+    await giveAccess(annBank, dan, { spend: true })
+    const names = new Map<number, string>()
+    const add = async (name: string, account: Account | null, with_ = PRIVATE) => {
+      const { loan } = await createLoan(lending(account, name), asBen)
+      await setSharing(loan.id, with_, asBen)
+      names.set(loan.id, name)
+      return loan
+    }
+    await db
+      .from('loans')
+      .where('created_by', ben.id)
+      .whereNotExists(db.from('transactions').whereColumn('loan_id', 'loans.id'))
+      .delete()
+    names.set(home.loanOfBen.id, 'of the family, private')
+
+    for (const [kind, account] of [
+      ['', benBank],
+      ['old, ', null],
+    ] as const) {
+      await add(`${kind}private`, account)
+      await add(`${kind}to everyone`, account, sharing({}, true))
+      await add(`${kind}to Cat`, account, sharing({ to: [cat] }))
+      await add(`${kind}to Dan`, account, sharing({ to: [dan] }))
+      await add(`${kind}to Dan, who manages`, account, sharing({ managedBy: [dan] }))
+      await add(`${kind}to Dan and Cat`, account, sharing({ to: [dan, cat] }))
+      // Each of these was shared until they had repaid it
+      for (const [title, by, bank] of [
+        ['by Cat on her account', asCat, catBank],
+        ['by Cat on the one of Ann', asCat, annBank],
+        ['by Ann on that of Ben', asAnn, benBank],
+        ['by Ben on that of Ann', asBen, annBank],
+        ['by Dan on his', asDan, danBank],
+      ] as const) {
+        const { id } = await add(
+          `${kind}repaid ${title}`,
+          account,
+          sharing({ to: [ann, cat, dan] })
+        )
+        await addRepayment(id, repaying(bank), by)
+        await setSharing(id, PRIVATE, asBen)
+      }
+    }
+    // Shared with him, or on his account, which is worth nothing any more
+    await leaveHousehold(asDan)
+    const { hiddenLoans } = await beforeLeaving(asBen)
+
+    await leaveHousehold(asBen)
+
+    const seen = new Set([...(await seenBy(asAnn)), ...(await seenBy(asCat))])
+    const hidden = [...names].filter(([id]) => !seen.has(id)).map(([, name]) => name)
+    assert.deepEqual(hidden, [
+      ...['of the family, private', 'private', 'to Dan', 'to Dan, who manages'],
+      ...['repaid by Ann on that of Ben', 'repaid by Dan on his'],
+      ...['old, private', 'old, to Dan', 'old, to Dan, who manages'],
+      ...['old, repaid by Cat on the one of Ann', 'old, repaid by Ann on that of Ben'],
+      ...['old, repaid by Ben on that of Ann', 'old, repaid by Dan on his'],
+    ])
+    assert.equal(hiddenLoans, hidden.length)
+  })
+
+  test('a share ends with the membership, and only "everyone" covers them again', async ({
+    assert,
+  }) => {
+    const { asAnn, asBen, asCat, ann, cat, household, loan, loanOfBen, oldLoan } = home
+    const { household: office, owner: boss } = await createOtherHousehold('Office')
+    await enter(cat, office)
+    const asBoss = memberIn(boss, office)
+    const { loan: elsewhere } = await createLoan(lending(null, 'Elsewhere'), asBoss)
+    await setSharing(elsewhere.id, sharing({ managedBy: [cat] }), asBoss)
+    await setSharing(loan.id, sharing({ managedBy: [cat] }), asAnn)
+    await setSharing(loanOfBen.id, sharing({ managedBy: [cat] }, true), asBen)
+    await setSharing(oldLoan.id, sharing({ to: [cat, ann] }), asBen)
+
+    for (const end of [() => leaveHousehold(asCat), () => removeMember(cat.id, asAnn)]) {
+      await end()
+      const shares = await LoanShare.query().orderBy('id')
+      assert.deepEqual(
+        shares.map(({ loanId, userId }) => [loanId, userId]),
+        [
+          [elsewhere.id, cat.id],
+          [oldLoan.id, ann.id],
+        ]
+      )
+      assert.deepEqual(await seenBy(asCat), [])
+
+      await joinHousehold(household.id, cat)
+      assert.deepEqual(await seenBy(asCat), [loanOfBen.id])
+      const found = (await findLoan(asCat, loanOfBen.id))!
+      assert.isFalse(found.manage)
+      assert.isNull(await sharingOf(asCat, found.loan))
+    }
+    const there = memberIn(cat, office)
+    assert.isTrue((await findLoan(there, elsewhere.id))!.manage)
+  })
+
+  test('someone who has left can do nothing with a loan, also not with their own', async ({
+    assert,
+  }) => {
+    const { asAnn, asBen, asCat, ann, cat, annBank, benBank, loan } = home
+    const catBank = await createAccount({ userId: cat.id })
+    const all = sharing({ to: [ann], managedBy: [cat] })
+    // Of Ben, without any entry, and repaid by those who will have left. And one of Ann
+    const { loan: untouched } = await createLoan(lending(null, 'Untouched'), asBen)
+    const { loan: repaid } = await createLoan(lending(null, 'Repaid'), asBen)
+    const { loan: onAnn } = await createLoan(lending(annBank, 'On Ann'), asBen)
+    for (const { id } of [untouched, repaid, onAnn]) await setSharing(id, all, asBen)
+    await setSharing(loan.id, sharing({ managedBy: [cat] }, true), asAnn)
+    const byCat = await addRepayment(repaid.id, repaying(catBank), asCat)
+    const byBen = await addRepayment(repaid.id, repaying(benBank), asBen)
+    // Ann keeps all of them
+    for (const { id } of [untouched, repaid, onAnn]) {
+      await setSharing(id, sharing({ managedBy: [cat, ann] }), asBen)
+    }
+    for (const member of [asCat, asBen]) await leaveHousehold(member)
+    const before = await everyRow()
+    const done: string[] = []
+
+    for (const [name, member, bank] of [
+      ['Ben', asBen, benBank],
+      ['Cat', asCat, catBank],
+    ] as const) {
+      for (const { id, person } of [untouched, repaid, onAnn, loan]) {
+        for (const [title, work] of Object.entries({
+          'change': () => updateLoan(id, lending(annBank, 'Changed'), member),
+          'change the money of': () =>
+            updateLoan(id, { ...lending(bank, 'Changed'), amount: 5_000 }, member),
+          'share': () => setSharing(id, sharing({ to: [ann] }, true), member),
+          'hide': () => setSharing(id, PRIVATE, member),
+          'repay': () => addRepayment(id, repaying(bank), member),
+          'repay on the account of Ann': () => addRepayment(id, repaying(annBank), member),
+          'delete': () => deleteLoan(id, member),
+        })) {
+          if ((await loanRefusal(work)) === 'It was done') {
+            done.push(`${name} could ${title} "${person}"`)
+          }
+        }
+      }
+      for (const { id } of [byCat, byBen]) {
+        for (const work of [
+          () => updateRepayment(id, repaying(bank, 5), member),
+          () => deleteRepayment(id, member),
+          () => deleteLostRepayment(id, member),
+        ]) {
+          if ((await loanRefusal(work)) === 'It was done') done.push(`${name}: a repayment`)
+        }
+      }
+    }
+    assert.deepEqual(done, [])
+    assert.deepEqual(await everyRow(), before)
+    assert.includeMembers(await seenBy(asAnn), [untouched.id, repaid.id, onAnn.id])
   })
 })
 

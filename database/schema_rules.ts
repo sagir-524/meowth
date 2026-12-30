@@ -60,7 +60,9 @@ export default {
           'card_due',
           'invited',
           'invite_accepted',
-          'invite_declined'
+          'invite_declined',
+          'loan_shared',
+          'loan_repaid'
         ),
       },
     },

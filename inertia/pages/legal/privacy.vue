@@ -94,7 +94,7 @@ const contents = [
         <li>
           Entries: amount, date, category, accounts, note, who entered it and who it was for.
           Categories, limits, your savings target, scheduled costs and loans, with the name of the
-          other person as you type it.
+          other person as you type it and who the loan is shared with.
         </li>
         <li>Notifications, which hold copies of names and amounts.</li>
         <li>The files you attach.</li>
@@ -149,6 +149,16 @@ const contents = [
           Balances, card debt, income, transfers and loans on your accounts. You can let another
           member see them, account by account. A transfer or loan is also seen by those who can see
           the other account in it, and an entry or loan by whoever recorded it.
+        </li>
+        <li>
+          A loan can also be shared, with members you choose or with everyone, including people who
+          join later. Those see all of it, also its repayments, notes and files and the names of the
+          accounts, and can record repayments. Whoever added it can let them change it and who it is
+          shared with. Those who see a loan are notified when a repayment is recorded.
+        </li>
+        <li>
+          Whoever added a loan can share it, also when another member's account is used in it. The
+          owner of the account it was made from can change it and who it is shared with, too.
         </li>
         <li>
           Whoever may see an account's balance also sees what you did with it in your other
@@ -305,7 +315,11 @@ const contents = [
         </li>
         <li>
           Those who stay can no longer see income, transfers and loans on your accounts, unless they
-          recorded them or can see another account in them.
+          recorded them or can see another account in them, or a loan is shared with them.
+        </li>
+        <li>
+          Loans are no longer shared with you by name, and that does not come back by itself. If you
+          return, you see loans shared with everyone again. Loans that you shared stay shared.
         </li>
         <li>
           Your accounts leave with you, with the same balances. Nobody left in the household can
@@ -313,7 +327,8 @@ const contents = [
         </li>
         <li>
           The household cannot change or delete an entry that has your account on either side, or a
-          loan with such an entry. A loan can still be repaid on other accounts.
+          loan with such an entry. A loan can still be repaid on other accounts, and who it is
+          shared with can still be changed.
         </li>
         <li>
           Rights on accounts, given to you or by you in that household, end. They do not come back
@@ -349,7 +364,8 @@ const contents = [
           and that only touch your accounts are deleted, with their files. So are those between you
           and someone who has deleted their login before. All others stay, including what you wrote
           in their notes and attached to them. A loan goes or stays with all its entries: if
-          somebody who stays recorded one of them, all of them stay. Scheduled costs stay.
+          somebody who stays recorded one of them, or the loan is shared with somebody who stays,
+          all of them stay. Scheduled costs stay.
         </li>
         <li>
           Your sessions, "Remember me" sign-ins, links, devices, savings target and notifications

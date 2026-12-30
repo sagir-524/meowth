@@ -749,6 +749,8 @@ test.group('The table of notifications', (group) => {
       await assert.rejects(() => add({ ...accepted, [missing]: null }), shape)
     }
     await assert.rejects(() => add({ ...invited, amount: 1 }), shape)
+    await assert.rejects(() => add({ ...invited, outstanding: 1 }), shape)
+    await assert.rejects(() => add({ ...accepted, outstanding: 1 }), shape)
     const cost = {
       kind: 'cost_due' as const,
       householdId,

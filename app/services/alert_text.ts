@@ -2,7 +2,7 @@ import { formatTaka } from '#services/money'
 
 /**
  * What a notification says: a limit that was reached, a payment that is due, or
- * something about an invitation.
+ * something about an invitation or a loan.
  * The toast, the notification list and web push all use it, on both sides, so
  * keep it free of server imports.
  */
@@ -66,11 +66,28 @@ export type InvitationAlert = Alert & {
   personEmail: string | null
 }
 
+export type LoanAlert = Alert & {
+  /** Someone shared a loan with this person, or recorded a repayment of one they see */
+  kind: 'loan_shared' | 'loan_repaid'
+  loanId: number
+  /** Who the loan is with, as typed */
+  person: string
+  /** Paisa: of the loan when shared, of the repayment when repaid */
+  amount: number
+  /** Paisa still owed when the alert was made */
+  outstanding: number
+  /** Who shared it, or recorded the repayment */
+  creatorName: string
+}
+
 /** One notification, as one person gets it. They may see all of it. */
-export type AlertMessage = LimitAlert | ReminderAlert | InvitationAlert
+export type AlertMessage = LimitAlert | ReminderAlert | InvitationAlert | LoanAlert
 
 export const isInvitation = (alert: AlertMessage): alert is InvitationAlert =>
   alert.kind === 'invited' || alert.kind === 'invite_accepted' || alert.kind === 'invite_declined'
+
+export const isLoan = (alert: AlertMessage): alert is LoanAlert =>
+  alert.kind === 'loan_shared' || alert.kind === 'loan_repaid'
 
 export function alertTitle(alert: AlertMessage): string {
   const title = titleOf(alert)
@@ -88,6 +105,14 @@ function titleOf(alert: AlertMessage): string {
     return alert.kind === 'invite_accepted'
       ? `${nameOf(alert)} joined ${household}`
       : `Invitation to ${household} declined`
+  }
+
+  if (isLoan(alert)) {
+    // Never who owes whom: the alert does not know which way the money went
+    const person = typed(alert.person) || 'Unnamed'
+    return alert.kind === 'loan_shared'
+      ? `Loan with ${person} shared with you`
+      : `Repayment on the loan with ${person}`
   }
 
   const { kind, name, dueOn, madeOn } = alert
@@ -110,6 +135,19 @@ export function alertBody(alert: AlertMessage): string {
     const name = nameOf(alert)
     const from = name === email ? email : `${name} (${email})`
     return `${from} invites you to share this household.`
+  }
+  if (isLoan(alert)) {
+    const actor = typed(alert.creatorName) || 'Someone'
+    const { amount, outstanding } = alert
+    if (alert.kind === 'loan_shared') {
+      const owed =
+        outstanding === 0
+          ? 'It is repaid in full.'
+          : `${taka(outstanding)} of ${taka(amount)} is still owed.`
+      return `${actor} shared it. ${owed}`
+    }
+    const owed = outstanding === 0 ? 'It is repaid in full.' : `${taka(outstanding)} is still owed.`
+    return `${actor} recorded ${taka(amount)}. ${owed}`
   }
   if (alert.kind !== 'limit') {
     const date = format(alert.dueOn, { day: 'numeric', month: 'long', year: 'numeric' })

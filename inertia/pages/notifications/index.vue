@@ -52,6 +52,7 @@ function linkOf(alert: AlertMessage) {
   if (alert.kind === 'limit' && alert.categoryId) return 'View entries'
   if (alert.kind === 'cost_due' && alert.scheduledItemId) return 'View scheduled costs'
   if (alert.kind === 'card_due' && alert.accountId) return 'View accounts'
+  if (alert.kind === 'loan_shared' || alert.kind === 'loan_repaid') return 'View loan'
   // One that this person got has its own buttons, or its status
   if (isInvitation(alert) && alert.kind !== 'invited') return 'View household'
   return null
@@ -81,7 +82,7 @@ const action = 'h-11 md:h-9'
 <template>
   <Page
     title="Notifications"
-    description="Limits that were reached, payments that are due, and invitations."
+    description="Limits that were reached, payments that are due, loans, and invitations."
   >
     <template v-if="pagination.total" #actions>
       <Button variant="outline" :class="action" :disabled="!unreadCount" @click="markAllRead">
@@ -94,7 +95,8 @@ const action = 'h-11 md:h-9'
     <Card v-if="!pagination.total">
       <CardContent class="text-muted-foreground text-center text-sm">
         No notifications yet. One appears here when an expense reaches a limit, a scheduled cost or
-        card payment is due, or someone invites you to a household.
+        card payment is due, a loan is shared with you or repaid, or someone invites you to a
+        household.
       </CardContent>
     </Card>
 
