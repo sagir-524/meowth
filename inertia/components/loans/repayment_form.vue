@@ -6,6 +6,7 @@ import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { usableAccounts } from '~/lib/accounts'
 import { formatTaka, taka } from '~/lib/money'
+import DatePicker from '~/components/date_picker.vue'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
 import AccountSelect from '~/components/transactions/account_select.vue'
@@ -124,13 +125,12 @@ function save() {
       </Button>
     </div>
     <FormField id="repayment-date" v-slot="{ attrs }" label="Date" :error="errors.date">
-      <Input
+      <DatePicker
         v-bind="attrs"
         v-model="form.date"
-        type="date"
+        :today="options.today"
         :min="loan.date"
         :max="options.today"
-        class="h-11 md:h-9"
       />
     </FormField>
     <FormField

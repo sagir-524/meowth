@@ -10,6 +10,7 @@ import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { usableAccounts } from '~/lib/accounts'
 import { formatTaka } from '~/lib/money'
+import DatePicker from '~/components/date_picker.vue'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
 import AccountSelect from '~/components/transactions/account_select.vue'
@@ -211,17 +212,22 @@ const segment =
       />
     </FormField>
     <FormField id="loan-date" v-slot="{ attrs }" label="Date of the loan" :error="errors.date">
-      <Input
+      <DatePicker
         v-bind="attrs"
         v-model="form.date"
-        type="date"
+        :today="options.today"
         :max="options.today"
         :disabled="!money"
-        class="h-11 md:h-9"
       />
     </FormField>
     <FormField id="loan-due" v-slot="{ attrs }" label="Due date (optional)" :error="errors.dueOn">
-      <Input v-bind="attrs" v-model="form.dueOn" type="date" :min="form.date" class="h-11 md:h-9" />
+      <DatePicker
+        v-bind="attrs"
+        v-model="form.dueOn"
+        :today="options.today"
+        :min="form.date"
+        clearable
+      />
     </FormField>
     <FormField
       v-if="!form.predatesApp"

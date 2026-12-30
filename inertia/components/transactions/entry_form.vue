@@ -11,6 +11,7 @@ import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { formatTaka } from '~/lib/money'
 import { usableAccounts } from '~/lib/accounts'
+import DatePicker from '~/components/date_picker.vue'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
 import Segmented from '~/components/segmented.vue'
@@ -330,12 +331,12 @@ function remove() {
           >
             {{ choice.label }}
           </Button>
-          <Input
+          <DatePicker
             v-bind="attrs"
             v-model="form.date"
-            type="date"
+            :today="options.today"
             :max="options.today"
-            class="h-11 min-w-36 flex-1 md:h-9"
+            class="w-auto min-w-36 flex-1"
           />
         </div>
       </FormField>

@@ -14,6 +14,8 @@ npm uninstall cn
 
 The last two lines are required: the registry imports from the `cn` package, which this project does not use. Also check `git diff package.json` for dependencies you did not expect.
 
+Dates are chosen with `inertia/components/date_picker.vue` (shadcn's calendar in a popover), never `<Input type="date">`. It takes and gives `YYYY-MM-DD` text, "" for none. Give it the server's `today`: the calendar's own mark for today follows the browser's time zone, so the picker hides it while that is another day than in Dhaka.
+
 The theme preference (`light`, `dark` or `system`, the default) is in the `app_theme` cookie. The server validates it (`app/services/theme.ts`), an inline script in `inertia_layout.edge` (with the policy's nonce) sets the `.dark` class before first paint, and `inertia/composables/use_theme.ts` handles changes.
 
 A button that cannot be taken back is `destructive`, at least 44 px high on a phone, never focused first, and disabled while it sends. Its dialog returns focus to the button (`components/households/confirm_action.vue`). A person who has left a household is marked in words, never by colour alone (see [households.md](households.md)).

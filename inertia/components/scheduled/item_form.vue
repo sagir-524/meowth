@@ -11,6 +11,7 @@ import { urlFor } from '~/client'
 import { formatTaka } from '~/lib/money'
 import { usableAccounts } from '~/lib/accounts'
 import { frequencies, type Frequency } from '~/lib/scheduled'
+import DatePicker from '~/components/date_picker.vue'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
 import AccountSelect from '~/components/transactions/account_select.vue'
@@ -178,7 +179,12 @@ function save() {
       :hint="paid ? 'It is paid. Leave this empty to keep it so.' : undefined"
       :error="errors.nextDueOn"
     >
-      <Input v-bind="attrs" v-model="form.nextDueOn" type="date" class="h-11 md:h-9" />
+      <DatePicker
+        v-bind="attrs"
+        v-model="form.nextDueOn"
+        :today="options.today"
+        :clearable="paid"
+      />
     </FormField>
     <FormField id="cost-note" v-slot="{ attrs }" label="Note (optional)" :error="errors.note">
       <Input

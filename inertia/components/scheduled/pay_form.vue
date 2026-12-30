@@ -7,11 +7,11 @@ import { urlFor } from '~/client'
 import { formatTaka } from '~/lib/money'
 import { usableAccounts, usePersonalLabel } from '~/lib/accounts'
 import { longDate } from '~/lib/scheduled'
+import DatePicker from '~/components/date_picker.vue'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
 import AccountSelect from '~/components/transactions/account_select.vue'
 import { Button } from '~/components/ui/button'
-import { Input } from '~/components/ui/input'
 
 const props = defineProps<{ item: Data.ScheduledItem; dueOn: string }>()
 const emit = defineEmits<{ saved: [] }>()
@@ -79,13 +79,7 @@ function pay() {
       <MoneyInput v-bind="attrs" v-model="form.amount" class="text-lg font-semibold" />
     </FormField>
     <FormField id="pay-date" v-slot="{ attrs }" label="Date paid" :error="errors.date">
-      <Input
-        v-bind="attrs"
-        v-model="form.date"
-        type="date"
-        :max="options.today"
-        class="h-11 md:h-9"
-      />
+      <DatePicker v-bind="attrs" v-model="form.date" :today="options.today" :max="options.today" />
     </FormField>
     <FormField id="pay-account" v-slot="{ attrs }" label="Paid from" :error="errors.fromAccountId">
       <AccountSelect v-bind="attrs" v-model="form.fromAccountId" :accounts="accounts" />
