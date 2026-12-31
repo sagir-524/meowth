@@ -4,7 +4,7 @@
  * send a mail, as the worker has no other way to be asked for one.
  */
 
-import { STOP } from '#services/system/stopping_service'
+import { STOP } from '#services/workflows/stopping_service'
 
 STOP.work = Number(process.env.TEST_STOP_WORK || STOP.work)
 STOP.closing = Number(process.env.TEST_STOP_CLOSING || STOP.closing)

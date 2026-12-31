@@ -3,7 +3,7 @@ import logger from '@adonisjs/core/services/logger'
 import testUtils from '@adonisjs/core/services/test_utils'
 import limiter from '@adonisjs/limiter/services/main'
 import { listNotifications } from '#services/alerts/notification_service'
-import { sweepOnce, type Sweep } from '#services/system/sweep_service'
+import { sweepOnce, type Sweep } from '#services/workflows/sweep_service'
 import { createOtherHousehold, createPerson } from '#tests/helpers/households'
 import { invitationsSettled, inviteTo } from '#tests/helpers/invitations'
 

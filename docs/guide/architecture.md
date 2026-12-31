@@ -28,6 +28,7 @@
 **Services.** They are in `app/services/<area>/` and are exported functions, not the classes that `node ace make:service` creates. This is a decision, not a step on the way: nearly all of them are rules and database work without state, and the tests run them against a real PostgreSQL, so injection would add code and gain nothing.
 
 - A file that does work ends in `_service`. One with only rules, texts, a driver or a transport does not.
+- `workflows/` is for work that puts steps of several areas in order, such as deleting an entry with its files, deleting a login, or what the worker does every minute. The rules of each step stay in its area. Controllers, commands and providers call it, and no other area does.
 - `member` and `client` are arguments of each call, never kept in a module. The worker and the commands work for many people, and a write joins the transaction of its caller.
 - `access/access_sql.ts` and `loans/loan_rules.ts` are only for their own folders. `ledger/entry_rules.ts` is also for the loans and scheduled costs, which write entries too, and never imports `ledger_service.ts`.
 - State for the whole process, such as mails being sent and open live streams, stays in a variable of its module that is not exported.

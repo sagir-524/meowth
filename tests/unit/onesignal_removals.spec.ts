@@ -11,7 +11,7 @@ import limiter from '@adonisjs/limiter/services/main'
 import logger from '@adonisjs/core/services/logger'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { laterWorkSettled } from '#services/system/after_answer_service'
-import { deleteLogin } from '#services/auth/login_deletion_service'
+import { deleteLogin } from '#services/workflows/login_deletion_service'
 import { forgetAddress } from '#services/mail/onesignal_forget'
 import {
   queueRemoval,

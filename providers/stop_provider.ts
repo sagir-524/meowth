@@ -12,7 +12,7 @@ export default class StopProvider {
   /** Hooks run newest first, so this one runs before the server's own, which closes it */
   async ready() {
     this.app.terminating(async () => {
-      const { beginStop, hurryRequests } = await import('#services/system/stopping_service')
+      const { beginStop, hurryRequests } = await import('#services/workflows/stopping_service')
       beginStop()
       if (this.app.getEnvironment() === 'web') await hurryRequests()
     })
@@ -22,7 +22,7 @@ export default class StopProvider {
     // It never started, so there is no work, and the services may not even load
     if (!this.app.isReady) return
 
-    const { finishWork } = await import('#services/system/stopping_service')
+    const { finishWork } = await import('#services/workflows/stopping_service')
     const { leaveClosings } = await import('#services/system/stream_messages')
     await finishWork()
     await leaveClosings()

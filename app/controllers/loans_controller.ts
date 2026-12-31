@@ -6,7 +6,7 @@ import { today } from '#utils/dates'
 import { membersOf } from '#services/members/household_member_service'
 import { sharingOf } from '#services/loans/loan_sharing_service'
 import { formatWithSign } from '#utils/money'
-import { warnOfArchived } from '#services/ledger/entry_workflow_service'
+import { warnOfArchived } from '#services/workflows/entry_workflow_service'
 import {
   changeLoan,
   changeRepayment,
@@ -15,7 +15,7 @@ import {
   removeLoan,
   removeRepayment,
   shareLoan,
-} from '#services/loans/loan_workflow_service'
+} from '#services/workflows/loan_workflow_service'
 import {
   findLoan,
   listLoans,

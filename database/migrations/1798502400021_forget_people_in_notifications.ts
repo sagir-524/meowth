@@ -1,6 +1,6 @@
 import { BaseSchema } from '@adonisjs/lucid/schema'
 
-/** The name that replaces theirs, as in "app/services/auth/login_deletion_service.ts" */
+/** The name that replaces theirs, as in "app/services/workflows/login_deletion_service.ts" */
 const GONE = "person_name = 'Deleted person'"
 
 /** The columns of the kinds before, from "add_invitations_to_notifications" */

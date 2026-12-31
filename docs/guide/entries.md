@@ -12,7 +12,7 @@
 - With only an account (and month or period) as filter, and "See balance" on it, `listEntries` also returns `otherEntries`: what other households did with that account. They have a date, direction and amount, and the household's name only for its current members. Never select more there. They count in the paging, not in the totals.
 - Flash `warning` is a second toast that does not replace `success`.
 - A drawer's swipe gesture swallows taps on elements that are not buttons or inputs: put `data-reka-swipe-ignore` on custom lists inside `ResponsiveDialog`.
-- `deleteEntry` returns the entry with its attachments loaded; their `storagePath`s go to `removeFiles` after the commit. A screen calls `removeEntry` (`app/services/ledger/entry_workflow_service.ts`), which does that.
+- `deleteEntry` returns the entry with its attachments loaded; their `storagePath`s go to `removeFiles` after the commit. A screen calls `removeEntry` (`app/services/workflows/entry_workflow_service.ts`), which does that.
 
 ## Attachments
 

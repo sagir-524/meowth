@@ -2,7 +2,7 @@ import QueueWork from '@adonisjs/queue/commands/queue_work'
 
 /**
  * The package's own worker, "queue:work", plus a sweep that needs no Redis
- * (app/services/system/sweep_service.ts). So run this one: "queue:work" is left out of
+ * (app/services/workflows/sweep_service.ts). So run this one: "queue:work" is left out of
  * adonisrc.ts on purpose.
  */
 export default class Worker extends QueueWork {
@@ -11,7 +11,7 @@ export default class Worker extends QueueWork {
 
   async run() {
     await import('#start/logging')
-    const { beginStop, doneInTime } = await import('#services/system/stopping_service')
+    const { beginStop, doneInTime } = await import('#services/workflows/stopping_service')
     // The time limit counts from the signal, not from the end of the running jobs
     process.once('SIGTERM', beginStop)
     process.once('SIGINT', beginStop)
@@ -30,7 +30,7 @@ export default class Worker extends QueueWork {
 
   async #sweep(signal: AbortSignal) {
     // Imported here because models and services need the booted app
-    const { keepSweeping } = await import('#services/system/sweep_service')
+    const { keepSweeping } = await import('#services/workflows/sweep_service')
     const { pushKeys } = await import('#services/alerts/push_keys')
     const logger = await this.app.container.make('logger')
 

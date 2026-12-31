@@ -14,7 +14,7 @@ x-app: &app
     - path: app.env
       format: raw
   restart: unless-stopped
-  # Longer than a stop may take (app/services/system/stopping_service.ts)
+  # Longer than a stop may take (app/services/workflows/stopping_service.ts)
   stop_grace_period: 25s
   logging:
     driver: json-file
