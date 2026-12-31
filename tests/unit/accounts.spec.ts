@@ -8,7 +8,6 @@ import { countCash, createEntry } from '#services/ledger'
 import { findBalance } from '#services/balances'
 import { today } from '#utils/dates'
 import {
-  AccountError,
   accountOverview,
   archiveAccount,
   createAccount,
@@ -27,22 +26,23 @@ import {
 import { createHousehold, joinHousehold } from '#services/households'
 import { createOtherHousehold, firstMember, memberFor } from '#tests/helpers/households'
 import type User from '#models/user'
+import AccountException from '#exceptions/account_exception'
 
 async function assertRefused(
   assert: Assert,
-  field: AccountError['field'],
+  field: AccountException['field'],
   message: RegExp,
   write: () => Promise<unknown>
 ) {
   try {
     await write()
   } catch (error) {
-    if (!(error instanceof AccountError)) throw error
+    if (!(error instanceof AccountException)) throw error
     assert.equal(error.field, field)
     assert.match(error.message, message)
     return
   }
-  assert.fail('Expected an AccountError')
+  assert.fail('Expected an AccountException')
 }
 
 async function spend(accountId: number, amount: number) {
@@ -342,7 +342,7 @@ test.group('Account service locking', (group) => {
       ['fulfilled', 'rejected']
     )
     const refused = results.find((result) => result.status === 'rejected')!
-    assert.instanceOf((refused as PromiseRejectedResult).reason, AccountError)
+    assert.instanceOf((refused as PromiseRejectedResult).reason, AccountException)
     assert.equal(await accountsOf(person), MAX_ACCOUNTS)
   })
 })

@@ -6,9 +6,10 @@ import {
   markRead,
   unreadCount,
 } from '#services/notifications'
-import { findMember, HouseholdError, switchHousehold } from '#services/households'
+import { findMember, switchHousehold } from '#services/households'
 import type Notification from '#models/notification'
 import type { HttpContext } from '@adonisjs/core/http'
+import { toastRefusal } from '#utils/refusals'
 
 export default class NotificationsController {
   /** Looking at the list marks nothing as read */
@@ -35,7 +36,8 @@ export default class NotificationsController {
    * Goes to what a notification is about, in its household. Where that is comes
    * from the notification alone, never from the browser.
    */
-  async open({ auth, params, response, session }: HttpContext) {
+  async open(ctx: HttpContext) {
+    const { auth, params, response, session } = ctx
     const user = auth.getUserOrFail()
     const notification = await findNotification(user, Number(params.id))
     const target = notification && targetOf(notification)
@@ -47,14 +49,11 @@ export default class NotificationsController {
     const { householdId } = notification
     const open = await findMember(user)
     if (householdId !== null && householdId !== open?.householdId) {
-      try {
+      const opened = await toastRefusal(ctx, async () => {
         const household = await switchHousehold(householdId, user)
         session.flash('success', `Opened "${household.name}"`)
-      } catch (error) {
-        if (!(error instanceof HouseholdError)) throw error
-        session.flash('error', error.message)
-        return response.redirect().toRoute('notifications.index')
-      }
+      })
+      if (!opened) return response.redirect().toRoute('notifications.index')
     }
 
     const redirect = response.redirect().withQs(false).withQs(target.query)

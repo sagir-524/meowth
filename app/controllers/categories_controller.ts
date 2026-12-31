@@ -1,6 +1,5 @@
 import CategoryTransformer from '#transformers/category_transformer'
 import {
-  CategoryError,
   addStarterCategories,
   archiveCategory,
   categoryOverview,
@@ -11,23 +10,9 @@ import {
   updateCategory,
 } from '#services/categories'
 import { validateCategory } from '#validators/category'
-import { errors as vineErrors } from '@vinejs/vine'
 import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'
-
-function fieldError(field: string, message: string) {
-  return new vineErrors.E_VALIDATION_ERROR([{ field, message, rule: 'category' }])
-}
-
-/** For forms: shows a business rule error next to its field */
-async function asFieldError<T>(write: () => Promise<T>): Promise<T> {
-  try {
-    return await write()
-  } catch (error) {
-    if (error instanceof CategoryError) throw fieldError(error.field, error.message)
-    throw error
-  }
-}
+import { toastRefusal } from '#utils/refusals'
 
 export default class CategoriesController {
   async index(ctx: HttpContext) {
@@ -43,7 +28,7 @@ export default class CategoriesController {
     const { request, response, session } = ctx
     const input = await validateCategory(request, 'create')
 
-    const category = await asFieldError(() => createCategory(memberOf(ctx), input))
+    const category = await createCategory(memberOf(ctx), input)
 
     session.flash('success', `Added "${category.name}"`)
     response.redirect().toRoute('categories.index')
@@ -55,7 +40,7 @@ export default class CategoriesController {
     await findCategoryOrFail(member, params.id)
     const input = await validateCategory(request, 'update')
 
-    const category = await asFieldError(() => updateCategory(member, params.id, input))
+    const category = await updateCategory(member, params.id, input)
 
     session.flash('success', `Saved "${category.name}"`)
     response.redirect().toRoute('categories.index')
@@ -77,13 +62,10 @@ export default class CategoriesController {
   async starter(ctx: HttpContext) {
     const { response, session } = ctx
 
-    try {
+    await toastRefusal(ctx, async () => {
       const count = await addStarterCategories(memberOf(ctx))
       session.flash('success', `Added ${count} starter categories`)
-    } catch (error) {
-      if (!(error instanceof CategoryError)) throw error
-      session.flash('error', error.message)
-    }
+    })
 
     response.redirect().toRoute('categories.index')
   }
@@ -93,13 +75,11 @@ export default class CategoriesController {
     const { params, response, session } = ctx
     const member = memberOf(ctx)
     await findCategoryOrFail(member, params.id)
-    try {
+
+    await toastRefusal(ctx, async () => {
       const category = await action(member, params.id)
       session.flash('success', done(category.name))
-    } catch (error) {
-      if (!(error instanceof CategoryError)) throw error
-      session.flash('error', error.message)
-    }
+    })
 
     response.redirect().toRoute('categories.index')
   }

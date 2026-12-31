@@ -18,6 +18,7 @@ import { statusOf } from '#services/invitation_status'
 import { sendMail } from '#services/mails'
 import { addressKey, clientNetwork, countTowards, isTooMany } from '#services/rate_limits'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import InvitationException from '#exceptions/invitation_exception'
 
 /**
  * Invitations to a household. Its owner invites an email address, and whoever
@@ -53,20 +54,6 @@ export const INVITE_MAILS_PER_EMAIL_WEEK = 10
 export { statusOf }
 export type InvitationAnswer = 'accepted' | 'declined'
 
-export type InvitationField = 'email' | 'invitation'
-
-/** Thrown for input that breaks a business rule. The message can be shown to people. */
-export class InvitationError extends Error {
-  name = 'InvitationError'
-
-  constructor(
-    readonly field: InvitationField,
-    message: string
-  ) {
-    super(message)
-  }
-}
-
 const NOT_OWNER = 'Only the owner of this household can invite others'
 const IS_MEMBER = 'This person is already in this household'
 const IS_INVITED = 'This person is already invited. You can send the mail again'
@@ -101,7 +88,8 @@ export async function invite(
         .forUpdate()
         .first()
       await refuseMembers(email, member, client)
-      if (waiting && statusOf(waiting) === 'open') throw new InvitationError('email', IS_INVITED)
+      if (waiting && statusOf(waiting) === 'open')
+        throw new InvitationException('email', IS_INVITED)
       await countInvite(email, member, ip)
 
       const fresh = waiting ?? new Invitation().useTransaction(client)
@@ -112,7 +100,7 @@ export async function invite(
     .catch((error) => {
       // Another request has just invited them
       if (error.constraint !== 'invitations_open_unique') throw error
-      throw new InvitationError('email', IS_INVITED)
+      throw new InvitationException('email', IS_INVITED)
     })
 
   tellAfter(answered, invitation, token)
@@ -133,7 +121,7 @@ export async function resendInvitation(
     const found = await lockOwn(id, member, client)
     const status = statusOf(found)
     if (status !== 'open' && status !== 'expired') {
-      throw new InvitationError('invitation', CLOSED[status])
+      throw new InvitationException('form', CLOSED[status])
     }
     await refuseMembers(found.email, member, client)
     await countInvite(found.email, member, ip)
@@ -153,7 +141,7 @@ export async function cancelInvitation(id: number, member: Member): Promise<Invi
     const status = statusOf(found)
     if (status === 'cancelled') return found
     if (status === 'accepted' || status === 'declined') {
-      throw new InvitationError('invitation', CLOSED[status])
+      throw new InvitationException('form', CLOSED[status])
     }
 
     return found.merge({ outcome: 'cancelled', closedAt: DateTime.now() }).save()
@@ -194,13 +182,13 @@ export async function answerInvitation(
       .forUpdate()
       .first()
     if (!invitation || !(person.emailVerifiedAt || invitation.hash === linkHash)) {
-      throw new InvitationError('invitation', MISSING)
+      throw new InvitationException('form', MISSING)
     }
     const household = await Household.findOrFail(invitation.householdId, { client })
 
     const status = statusOf(invitation)
     if (status === answer) return { invitation, household, repeated: true, alerts: [] }
-    if (status !== 'open') throw new InvitationError('invitation', CLOSED[status])
+    if (status !== 'open') throw new InvitationException('form', CLOSED[status])
 
     if (!person.emailVerifiedAt) {
       await confirm(person)
@@ -322,13 +310,13 @@ function keepOwner({ householdId }: HouseholdRef, client: TransactionClientContr
 
 async function requireOwner(member: Member, client: TransactionClientContract) {
   await keepOwner(member, client)
-  if (!(await canInvite(member, client))) throw new InvitationError('invitation', NOT_OWNER)
+  if (!(await canInvite(member, client))) throw new InvitationException('form', NOT_OWNER)
 }
 
 /** Reads all members, so that it takes the same time whoever has an account */
 async function refuseMembers(email: string, member: Member, client: TransactionClientContract) {
   const members = await membersOf(member, client)
-  if (members.some((one) => one.email === email)) throw new InvitationError('email', IS_MEMBER)
+  if (members.some((one) => one.email === email)) throw new InvitationException('email', IS_MEMBER)
 }
 
 /** Locks an invitation of this household. One of another does not exist. */
@@ -337,7 +325,7 @@ async function lockOwn(id: number, { householdId }: Member, client: TransactionC
     .where({ id: safeId(id), householdId })
     .forUpdate()
     .first()
-  if (!found) throw new InvitationError('invitation', MISSING)
+  if (!found) throw new InvitationException('form', MISSING)
 
   return found
 }

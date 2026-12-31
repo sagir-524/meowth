@@ -6,7 +6,6 @@ import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import {
-  CategoryError,
   STARTER_EXPENSE,
   STARTER_INCOME,
   addStarterCategories,
@@ -19,7 +18,6 @@ import {
   updateCategory,
 } from '#services/categories'
 import {
-  BudgetError,
   budgetOverview,
   clearMonthLimit,
   limitStatuses,
@@ -27,14 +25,9 @@ import {
   setMonthLimit,
 } from '#services/budgets'
 import { createHousehold } from '#services/households'
-import { countCash, createEntry, LedgerError, updateEntry } from '#services/ledger'
+import { countCash, createEntry, updateEntry } from '#services/ledger'
 import { runLimitCheck } from '#services/limit_checks'
-import {
-  createScheduledItem,
-  markPaid,
-  ScheduledItemError,
-  updateScheduledItem,
-} from '#services/scheduled_items'
+import { createScheduledItem, markPaid, updateScheduledItem } from '#services/scheduled_items'
 import { entryFormOptions, filterOptions } from '#services/transactions'
 import { currentMonth, today } from '#utils/dates'
 import LimitCheck from '#models/limit_check'
@@ -45,6 +38,10 @@ import {
   removePeople,
 } from '#tests/helpers/households'
 import { createAccount, createCategory } from '#tests/helpers/ledger'
+import BudgetException from '#exceptions/budget_exception'
+import CategoryException from '#exceptions/category_exception'
+import LedgerException from '#exceptions/ledger_exception'
+import ScheduledItemException from '#exceptions/scheduled_item_exception'
 
 const BUILT_IN = ['bank_charges', 'unrecorded_cash_expense', 'unrecorded_cash_income']
 
@@ -180,7 +177,7 @@ test.group('Categories of two households', (group) => {
       () => updateCategory(mine, spare.id, { name: 'Spare', parentId: otherFood.id }),
     ]) {
       const error = await refused(write)
-      assert.instanceOf(error, CategoryError)
+      assert.instanceOf(error, CategoryException)
       assert.equal(error.field, 'parentId')
       assert.equal(error.message, 'This category does not exist')
     }
@@ -240,7 +237,7 @@ test.group('Categories of two households', (group) => {
       () => clearMonthLimit(mine, otherFood.id, month),
     ]) {
       const error = await refused(write)
-      assert.instanceOf(error, BudgetError)
+      assert.instanceOf(error, BudgetException)
       assert.equal(error.field, 'categoryId')
       assert.equal(error.message, 'This category does not exist')
     }
@@ -259,7 +256,7 @@ test.group('Categories of two households', (group) => {
       () => updateEntry(entry.id, spend(cash.id, otherFood.id), mine),
     ]) {
       const error = await refused(write)
-      assert.instanceOf(error, LedgerError)
+      assert.instanceOf(error, LedgerException)
       assert.equal(error.field, 'categoryId')
       assert.equal(error.message, 'This category does not exist')
     }
@@ -305,7 +302,7 @@ test.group('Categories of two households', (group) => {
       () => updateScheduledItem(item.id, { ...input, categoryId: otherFood.id }, mine),
     ]) {
       const error = await refused(write)
-      assert.instanceOf(error, ScheduledItemError)
+      assert.instanceOf(error, ScheduledItemException)
       assert.equal(error.field, 'categoryId')
       assert.equal(error.message, 'This category does not exist')
     }
@@ -319,7 +316,7 @@ test.group('Categories of two households', (group) => {
         theirs
       )
     )
-    assert.instanceOf(error, ScheduledItemError)
+    assert.instanceOf(error, ScheduledItemException)
     assert.lengthOf(await Transaction.all(), 0)
   })
 

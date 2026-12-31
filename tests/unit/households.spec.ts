@@ -11,7 +11,6 @@ import { deleteHousehold } from '#services/deleting_household'
 import {
   createHousehold,
   findMember,
-  HouseholdError,
   householdsOf,
   joinHousehold,
   MAX_HOUSEHOLDS,
@@ -19,6 +18,7 @@ import {
 } from '#services/households'
 import { createOtherHousehold, createPerson, removePeople } from '#tests/helpers/households'
 import { waitForLocks } from '#tests/helpers/ledger'
+import HouseholdException from '#exceptions/household_exception'
 
 const newcomer = (fullName = 'Sagir Ahmed Khan') => createPerson({ household: null, fullName })
 
@@ -42,7 +42,7 @@ async function assertRefused(assert: Assert, message: string, write: () => Promi
     () => null,
     (reason) => reason
   )
-  assert.instanceOf(error, HouseholdError)
+  assert.instanceOf(error, HouseholdException)
   assert.equal(error.message, message)
 }
 
@@ -334,7 +334,7 @@ test.group('Households, committed', () => {
       ['fulfilled', 'rejected']
     )
     const refused = results.find((result) => result.status === 'rejected')!
-    assert.instanceOf((refused as PromiseRejectedResult).reason, HouseholdError)
+    assert.instanceOf((refused as PromiseRejectedResult).reason, HouseholdException)
     assert.lengthOf(await Household.query().where('ownerId', person.id), MAX_HOUSEHOLDS)
   })
 

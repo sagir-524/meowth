@@ -3,13 +3,13 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { invitationLink, keepInvitationLink } from '#services/invitation_links'
 import {
   answerInvitation,
-  InvitationError,
   invitationOfLink,
   statusOf,
   type InvitationAnswer,
 } from '#services/invitations'
 import { returnAfterSignIn } from '#services/sign_in'
 import ReceivedInvitationTransformer from '#transformers/received_invitation_transformer'
+import { toastRefusal } from '#utils/refusals'
 
 type Found = NonNullable<Awaited<ReturnType<typeof invitationOfLink>>>
 
@@ -65,7 +65,7 @@ export default class InvitationAnswersController {
   async #answer(ctx: HttpContext, answer: InvitationAnswer) {
     const { auth, inertia, params, response, session } = ctx
 
-    try {
+    const answered = await toastRefusal(ctx, async () => {
       const { household, repeated } = await answerInvitation(
         Number(params.id),
         answer,
@@ -76,11 +76,8 @@ export default class InvitationAnswersController {
       session.flash('success', `You ${repeated ? 'already ' : ''}${done} "${household.name}"`)
       // Another household is open now, whose pages are not those before it
       if (answer === 'accepted' && !repeated) inertia.clearHistory()
-    } catch (error) {
-      if (!(error instanceof InvitationError)) throw error
-      session.flash('error', error.message)
-      return response.redirect().withQs(false).back()
-    }
+    })
+    if (!answered) return response.redirect().withQs(false).back()
 
     response.redirect().withQs(false).toRoute('dashboard')
   }

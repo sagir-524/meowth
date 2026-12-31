@@ -25,7 +25,14 @@
 - On the client, forms and links reference routes by name via `@adonisjs/inertia/vue` (`<Form route="session.store">`, `<Link route=...>`); `inertia/client.ts` exposes the Tuyau client and `urlFor`. Pages pick a layout with `defineOptions({ layout: ... })` from `inertia/layouts/`.
 - SSR is off (`config/inertia.ts`); `inertia/ssr.ts` exists if it's enabled.
 
-**A form sent after its session ended** fails the CSRF check, and one from a page of another household is refused by the `household` middleware. `app/exceptions/handler.ts` answers both with an entry in `inputErrorsBag`, not only a toast: Inertia takes empty `errors` for a success, so the form would close and lose what was typed. Do the same for any other refusal that redirects back to a form.
+**Refusals.** Input that breaks a rule of the app throws an exception of its area (`app/exceptions/loan_exception.ts` and the like), which extends `BusinessRuleException` and names the `field` it belongs next to. Its messages are always written for people.
+
+- A form needs no code for it: thrown from a controller, the exception goes back to the form with the message at the field, or answers JSON with a 422, like a validation error.
+- A button without a form has no field, so its action runs in `toastRefusal(ctx, ...)` (`app/utils/refusals.ts`). That shows a refusal as a toast, and returns false for an action that then goes to another page. It catches nothing else.
+- Catch one yourself only to say it in the words or the field of another form, as `fromLedger` does for loans and scheduled costs.
+- An exception that always gets the same answer has its own `handle()`. `app/exceptions/handler.ts` is only for what is not an exception of ours, such as the CSRF check and the constraints of PostgreSQL.
+
+**A form sent after its session ended** fails the CSRF check, and one from a page of another household is refused by the `household` middleware. Both are answered by `backWithToast` (`app/utils/refusals.ts`), with an entry in `inputErrorsBag` and not only a toast: Inertia takes empty `errors` for a success, so the form would close and lose what was typed. Do the same for any other refusal that redirects back to a form.
 
 **Imports.** Server code uses Node subpath aliases from `package.json` (`#models/*`, `#controllers/*`, `#validators/*`, `#start/*`, `#generated/*`, etc.) and imports with `.js` extensions resolved to `.ts`. Frontend code uses `~/` → `inertia/` and `@generated/` → `.adonisjs/client/`.
 

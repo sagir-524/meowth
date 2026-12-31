@@ -2,10 +2,10 @@ import app from '@adonisjs/core/services/app'
 import logger from '@adonisjs/core/services/logger'
 import { Disk } from '@adonisjs/drive'
 import { STORE_LIMITS, type Listing } from '#services/attachment_disks'
-import { StoreUnavailableException } from '#exceptions/store_unavailable_exception'
 import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { Readable } from 'node:stream'
+import StoreUnavailableException from '#exceptions/store_unavailable_exception'
 
 /**
  * Puts attached files in their store, a folder or an S3 bucket, and gets and removes

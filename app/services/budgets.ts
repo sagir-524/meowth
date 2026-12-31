@@ -9,6 +9,7 @@ import { categoryTotals, personalMonthTotals } from '#services/reports'
 import type { HouseholdRef, Member, PersonRef } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { inTransaction, type ReadOptions, type WriteOptions } from '#utils/in_transaction'
+import BudgetException from '#exceptions/budget_exception'
 
 /**
  * Limits of expense categories, and savings targets. Amounts are
@@ -29,23 +30,6 @@ import { inTransaction, type ReadOptions, type WriteOptions } from '#utils/in_tr
  * limit, or the same person's target, meet at a unique constraint, and the last
  * one wins.
  */
-
-export type BudgetField = 'categoryId' | 'month' | 'amount'
-
-/**
- * Thrown for input that breaks a business rule. The message can be shown to
- * people, next to the field.
- */
-export class BudgetError extends Error {
-  name = 'BudgetError'
-
-  constructor(
-    readonly field: BudgetField,
-    message: string
-  ) {
-    super(message)
-  }
-}
 
 /** Tests pass their own "now", which decides the current month */
 type DefaultOptions = WriteOptions & { now?: Date }
@@ -374,15 +358,15 @@ function addUp(categories: TopBudgetCategory[], expense: number): BudgetTotals {
 }
 
 function checkMonth(month: string) {
-  if (!isMonth(month)) throw new BudgetError('month', 'Choose a valid month')
+  if (!isMonth(month)) throw new BudgetException('month', 'Choose a valid month')
 }
 
 function checkAmount(amount: number | null, what: 'limit' | 'target') {
   if (amount === null) return
   if (!Number.isSafeInteger(amount) || amount <= 0) {
-    throw new BudgetError('amount', `Enter a ${what} greater than zero`)
+    throw new BudgetException('amount', `Enter a ${what} greater than zero`)
   }
-  if (amount > MAX_AMOUNT) throw new BudgetError('amount', 'The amount is too large')
+  if (amount > MAX_AMOUNT) throw new BudgetException('amount', 'The amount is too large')
 }
 
 /**
@@ -399,13 +383,13 @@ async function lockCategory(
     ? await Category.query({ client }).where({ id, householdId }).forShare().first()
     : null
   if (!category) {
-    throw new BudgetError('categoryId', 'This category does not exist')
+    throw new BudgetException('categoryId', 'This category does not exist')
   }
   if (category.kind !== 'expense') {
-    throw new BudgetError('categoryId', 'Only expense categories can have a limit')
+    throw new BudgetException('categoryId', 'Only expense categories can have a limit')
   }
   if (category.archivedAt && amount !== null) {
-    throw new BudgetError(
+    throw new BudgetException(
       'categoryId',
       `"${category.name}" is archived. Restore it before setting a limit`
     )

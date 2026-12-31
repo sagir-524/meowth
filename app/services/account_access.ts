@@ -11,6 +11,7 @@ import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybuilder'
 import { isId, safeId } from '#utils/ids'
 import { inTransaction } from '#utils/in_transaction'
+import AccessException from '#exceptions/access_exception'
 
 /**
  * Who may do what with an account. The only place that decides. The owner may do
@@ -45,20 +46,6 @@ export type Rights = {
 }
 
 export type Access = Rights & { owner: boolean }
-
-export type AccessField = 'account' | 'person'
-
-/** Thrown for input that breaks a business rule. The message can be shown to people. */
-export class AccessError extends Error {
-  name = 'AccessError'
-
-  constructor(
-    readonly field: AccessField,
-    message: string
-  ) {
-    super(message)
-  }
-}
 
 /**
  * What the member may do with each of these accounts. One that no member of the
@@ -620,17 +607,20 @@ export async function setAccess(
       .forUpdate()
       .firstOrFail()
     if (account.userId !== member.id) {
-      throw new AccessError('account', `Only its owner can change who may use "${account.name}"`)
+      throw new AccessException(
+        'account',
+        `Only its owner can change who may use "${account.name}"`
+      )
     }
     if (userId === member.id) {
-      throw new AccessError('person', 'You can do everything with your own account')
+      throw new AccessException('person', 'You can do everything with your own account')
     }
     // Asked again, as they may have left while this waited for the account
     if (!(await isMember(member, member.id, trx))) {
-      throw new AccessError('account', 'You are no longer in this household')
+      throw new AccessException('account', 'You are no longer in this household')
     }
     if (!isId(userId) || !(await isMember(member, userId, trx))) {
-      throw new AccessError('person', 'This person is not in this household')
+      throw new AccessException('person', 'This person is not in this household')
     }
 
     const key = { accountId: account.id, householdId, userId }

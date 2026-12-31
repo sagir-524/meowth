@@ -4,7 +4,7 @@
 
 A person can belong to several households and has one open (`users.current_household_id`), on all their devices. PostgreSQL makes sure that it is one of theirs. Entries, loans, scheduled costs, and categories with the limits on them, belong to a household. Accounts belong to a person, who uses them in all their households: the accounts of a household are those its current members own (`memberIds` in `app/services/household_members.ts`). The savings target and Safe to spend are personal: they cover the person's own accounts in all their households. Limit alerts and reminders of costs go to the members of their household, and reminders of a card to everyone who can see its balance.
 
-- `app/services/households.ts` is the only place that creates, joins and opens households; it throws `HouseholdError` with a `field`. Creating or joining opens the household, a new one gets its built-in categories, and someone without any account, archived ones included, gets a cash account. Both take `{ client }` and lock the person's row first.
+- `app/services/households.ts` is the only place that creates, joins and opens households; it throws `HouseholdException` with a `field`. Creating or joining opens the household, a new one gets its built-in categories, and someone without any account, archived ones included, gets a cash account. Both take `{ client }` and lock the person's row first.
 - A person can create at most `MAX_HOUSEHOLDS` (5) households, counted by `households.owner_id` in `createHousehold`; joining by invitation is not limited. The owner is the only record of who created one, so passing a household on changes what counts for both people. The limit never stops passing on, as the message would tell the owner how many households somebody owns elsewhere. It only stops the new owner from creating more.
 - Services about household data take a `Member` (`{ id, householdId }`), or only a `HouseholdRef` (`{ householdId }`) if no person matters. In a controller it is `memberOf(ctx)`, set by `middleware.household()`. To them, an id from another household does not exist: the same 404 or message as for a missing one. `cardBills` also takes `'all'`, which is only for the worker.
 - In tests, `createCategory` and `createPerson` use one default household; `createOtherHousehold` makes another. Both come with the built-in categories.
@@ -29,7 +29,7 @@ Someone who left is a former member: their row in `household_members` stays, wit
 - Setting `left_at` makes PostgreSQL remove their rights on accounts in both directions and the loan shares with them (`loan_shares`), and close the household if it was their open one. It refuses that for the owner (`household_members_owner_stays`), and refuses a former member as the new owner. So an owner is always a current member. Only a new household is not checked, as `createHousehold` adds its owner in the same transaction.
 - To return, they accept a new invitation: `enter` clears `left_at`. Their rights and shares do not come back, but loans shared with everyone include them again.
 
-**`app/services/leaving.ts` ends memberships**: `leaveHousehold(member)` for anyone but the owner, and `removeMember(userId, member)` for the owner. Both throw `HouseholdError`. Whatever else ends one calls `endMembership(member, client)`, in a transaction, after deciding whether it may.
+**`app/services/leaving.ts` ends memberships**: `leaveHousehold(member)` for anyone but the owner, and `removeMember(userId, member)` for the owner. Both throw `HouseholdException`. Whatever else ends one calls `endMembership(member, client)`, in a transaction, after deciding whether it may.
 
 - An owner who is alone is told that they can delete it instead.
 - Leaving again, or after being removed a moment ago, is no error (`repeated`). Removing someone who has just left gives the same words as an id that does not exist.
@@ -60,7 +60,7 @@ In tests, `leave(person)` (`tests/helpers/households.ts`) ends a membership with
 
 ## Deleting a household
 
-`deleteHousehold(typedName, member)` (`app/services/deleting_household.ts`) deletes the household for its owner, once they are its only current member. It throws `HouseholdError`: on `name` for a wrong name, on `household` for anything else. A second press gives null and is no error. The route is `POST /household/delete`.
+`deleteHousehold(typedName, member)` (`app/services/deleting_household.ts`) deletes the household for its owner, once they are its only current member. It throws `HouseholdException`: on `name` for a wrong name, on `household` for anything else. A second press gives null and is no error. The route is `POST /household/delete`.
 
 - `eraseHousehold(household, client)` does it without asking who may, for whatever else deletes one. Its caller holds `lockHousehold`, has seen under that lock that the owner is alone, runs the transaction in `retryDeadlocks`, and gives the returned paths to `removeFilesLater` **after the commit**.
 - **Balances of former members stay as they are**: `keepBalancesOfFormer` (`balances.ts`) adds what the entries did to their opening balances, with the same sum that every balance is made of. The owner's change, and `beforeDeleting(member)` tells them which, from what to what. `/household` sends that as `deleting`, null for everyone but an owner who is alone. It has nothing about accounts of former members, and its `entries` and `files` count only what the owner can see: a total would tell how many hidden entries there are. The screen has to say that everything else goes too.
@@ -99,7 +99,7 @@ In tests, `leave(person)` (`tests/helpers/households.ts`) ends a membership with
 
 ## Invitations
 
-`app/services/invitations.ts` is the only place that invites (`invite`), sends again, cancels, answers (`answerInvitation`) and lists; it throws `InvitationError` with a `field`. Only the owner of a household (`households.owner_id`) invites and sees who is invited, on `/household`; other members see the members.
+`app/services/invitations.ts` is the only place that invites (`invite`), sends again, cancels, answers (`answerInvitation`) and lists; it throws `InvitationException` with a `field`. Only the owner of a household (`households.owner_id`) invites and sees who is invited, on `/household`; other members see the members.
 
 - An invitation is for an email address. **Nothing may tell the inviter whether it has an account**, before it is answered, or that others invited it too. So `invite` never looks the address up in `users`: it compares it with the members of the household, and does the same for every address. A former member can be invited like a stranger. What differs goes into `afterAnswer`, as the mail does.
 - `outcome` is null until it is accepted, declined or cancelled. Being too old is not stored (`statusOf`). One row per household and address can have no outcome, so inviting again renews one that is too old. Sending again replaces the hash and starts the 7 days again. A new row is made after an answer or a cancellation, and the list shows the latest of each address.

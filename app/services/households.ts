@@ -7,6 +7,7 @@ import { addBuiltInCategories } from '#services/categories'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { safeId } from '#utils/ids'
 import type { HouseholdRef, Member } from '#services/households/member'
+import HouseholdException from '#exceptions/household_exception'
 
 /**
  * Households, who belongs to them, and which one a person has open. A person
@@ -15,21 +16,6 @@ import type { HouseholdRef, Member } from '#services/households/member'
  * Creating and joining lock the person's row "for update" first, so that two
  * requests at once cannot both give them a cash account.
  */
-
-/** "name" is the one typed to delete it. "household" means the household itself. */
-export type HouseholdField = 'household' | 'name'
-
-/** Thrown for input that breaks a business rule. The message can be shown to people. */
-export class HouseholdError extends Error {
-  name = 'HouseholdError'
-
-  constructor(
-    readonly field: HouseholdField,
-    message: string
-  ) {
-    super(message)
-  }
-}
 
 type UserRef = { id: number }
 type Options = { client?: TransactionClientContract }
@@ -47,13 +33,13 @@ export async function createHousehold(
 ): Promise<Household> {
   return (client ?? db).transaction(async (trx) => {
     const person = await lockUser(user, trx)
-    if (!person.emailVerifiedAt) throw new HouseholdError('household', UNVERIFIED)
+    if (!person.emailVerifiedAt) throw new HouseholdException('household', UNVERIFIED)
     // Counted after the lock, so that it includes what the lock waited for. The
     // owner is the only record of who created a household. One that is passed on to
     // them counts too, but is never refused ("passing_on.ts").
     const owned = await Household.query({ client: trx }).where('ownerId', person.id)
     if (owned.length >= MAX_HOUSEHOLDS) {
-      throw new HouseholdError(
+      throw new HouseholdException(
         'household',
         `You have created ${MAX_HOUSEHOLDS} households, which is the most you can. You can still join others by invitation`
       )
@@ -81,11 +67,11 @@ export async function joinHousehold(
 ): Promise<Household> {
   return (client ?? db).transaction(async (trx) => {
     const person = await lockUser(user, trx)
-    if (!person.emailVerifiedAt) throw new HouseholdError('household', UNVERIFIED)
+    if (!person.emailVerifiedAt) throw new HouseholdException('household', UNVERIFIED)
     const household = await Household.query({ client: trx })
       .where('id', safeId(householdId))
       .first()
-    if (!household) throw new HouseholdError('household', 'This household does not exist')
+    if (!household) throw new HouseholdException('household', 'This household does not exist')
     await enter(person, household, trx)
 
     return household
@@ -101,7 +87,7 @@ export async function switchHousehold(householdId: number, user: UserRef): Promi
       .first()
     // The same words for one that does not exist, which is nobody else's business
     if (!household) {
-      throw new HouseholdError('household', 'You do not belong to this household')
+      throw new HouseholdException('household', 'You do not belong to this household')
     }
 
     await person.merge({ currentHouseholdId: household.id }).save()
@@ -121,7 +107,7 @@ export async function lockHousehold(
 ): Promise<Household> {
   await client.rawQuery('select id from households where id = ? for no key update', [householdId])
   const household = await Household.find(householdId, { client })
-  if (!household) throw new HouseholdError('household', 'This household does not exist')
+  if (!household) throw new HouseholdException('household', 'This household does not exist')
 
   return household
 }

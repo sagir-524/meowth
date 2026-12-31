@@ -83,7 +83,7 @@ async function refusal(work: () => Promise<unknown>) {
     await work()
   } catch (error) {
     const { name, message } = error as Error
-    if (!['HouseholdError', 'InvitationError'].includes(name)) throw error
+    if (!['HouseholdException', 'InvitationException'].includes(name)) throw error
     return message
   }
   throw new Error('Expected a refusal')
@@ -256,7 +256,7 @@ test.group('Leaving with loans that are shared', (group) => {
       () => null,
       (reason: Error) => reason
     )
-    if (error && !['LoanError', 'LedgerError'].includes(error.name)) throw error
+    if (error && !['LoanException', 'LedgerException'].includes(error.name)) throw error
     return error?.message ?? 'It was done'
   }
 

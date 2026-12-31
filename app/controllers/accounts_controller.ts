@@ -1,11 +1,10 @@
 import AccountTransformer from '#transformers/account_transformer'
 import UserTransformer from '#transformers/user_transformer'
-import { countCash, LedgerError, type CashCount } from '#services/ledger'
-import { AccessError, accessTo, setAccessOfAll } from '#services/account_access'
+import { countCash, type CashCount } from '#services/ledger'
+import { accessTo, setAccessOfAll } from '#services/account_access'
 import { membersOf } from '#services/household_members'
 import { formatWithSign } from '#utils/money'
 import {
-  AccountError,
   accountOverview,
   archiveAccount,
   createAccount,
@@ -20,26 +19,10 @@ import {
   countCashValidator,
   validateAccount,
 } from '#validators/account'
-import { errors as vineErrors } from '@vinejs/vine'
 import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'
-
-function fieldError(field: string, message: string) {
-  return new vineErrors.E_VALIDATION_ERROR([{ field, message, rule: 'account' }])
-}
-
-/** For forms: shows a business rule error next to its field */
-async function asFieldError<T>(write: () => Promise<T>): Promise<T> {
-  try {
-    return await write()
-  } catch (error) {
-    if (error instanceof AccountError || error instanceof AccessError)
-      throw fieldError(error.field, error.message)
-    // The only input of a count is the amount
-    if (error instanceof LedgerError) throw fieldError('countedAmount', error.message)
-    throw error
-  }
-}
+import { toastRefusal } from '#utils/refusals'
+import LedgerException from '#exceptions/ledger_exception'
 
 function countMessage({ difference }: CashCount) {
   if (difference === 0) return 'The balance already matches. Nothing was recorded'
@@ -67,7 +50,7 @@ export default class AccountsController {
     const { type } = await request.validateUsing(accountTypeValidator)
     const input = await validateAccount(request, type, { seesBalance: true })
 
-    const account = await asFieldError(() => createAccount(type, input, auth.getUserOrFail()))
+    const account = await createAccount(type, input, auth.getUserOrFail())
 
     session.flash('success', `Added "${account.name}"`)
     response.redirect().toRoute('accounts.index')
@@ -85,7 +68,7 @@ export default class AccountsController {
       opening: openingBalance,
     })
 
-    const account = await asFieldError(() => updateAccount(id, input, member))
+    const account = await updateAccount(id, input, member)
 
     session.flash('success', `Saved "${account.name}"`)
     response.redirect().toRoute('accounts.index')
@@ -97,7 +80,7 @@ export default class AccountsController {
     const { id, name } = await findAccountOrFail(member, params.id)
     const { people } = await request.validateUsing(accountAccessValidator)
 
-    await asFieldError(() => setAccessOfAll(id, people, member))
+    await setAccessOfAll(id, people, member)
 
     session.flash('success', `Saved who can use "${name}"`)
     response.redirect().toRoute('accounts.index')
@@ -121,7 +104,11 @@ export default class AccountsController {
     const { id } = await findAccountOrFail(member, params.id)
     const { countedAmount } = await request.validateUsing(countCashValidator)
 
-    const result = await asFieldError(() => countCash({ accountId: id, countedAmount }, member))
+    const result = await countCash({ accountId: id, countedAmount }, member).catch((error) => {
+      if (!(error instanceof LedgerException)) throw error
+      // The only input of the form is the amount
+      throw new LedgerException('countedAmount', error.message)
+    })
 
     session.flash('success', countMessage(result))
     response.redirect().toRoute('accounts.index')
@@ -131,13 +118,10 @@ export default class AccountsController {
   async #act(ctx: HttpContext, action: typeof archiveAccount, done: string) {
     const { params, response, session } = ctx
 
-    try {
+    await toastRefusal(ctx, async () => {
       const account = await action(params.id, memberOf(ctx))
       session.flash('success', `${done} "${account.name}"`)
-    } catch (error) {
-      if (!(error instanceof AccountError)) throw error
-      session.flash('error', error.message)
-    }
+    })
 
     response.redirect().toRoute('accounts.index')
   }

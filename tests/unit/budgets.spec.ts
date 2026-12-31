@@ -8,7 +8,6 @@ import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import {
-  BudgetError,
   budgetOverview,
   clearMonthLimit,
   limitStatuses,
@@ -16,7 +15,6 @@ import {
   setDefaultLimit,
   setMonthLimit,
   setSavingsTarget,
-  type BudgetField,
 } from '#services/budgets'
 import {
   archiveCategory,
@@ -40,6 +38,8 @@ import {
 } from '#tests/helpers/ledger'
 import { removePeople, defaultHousehold, memberFor } from '#tests/helpers/households'
 import type { Member } from '#services/households/member'
+import BudgetException from '#exceptions/budget_exception'
+import type { BudgetField } from '#exceptions/budget_exception'
 
 /**
  * The first person, who owns the accounts that "createAccount" makes, in the
@@ -66,12 +66,12 @@ async function assertRefused(
   try {
     await write()
   } catch (error) {
-    if (!(error instanceof BudgetError)) throw error
+    if (!(error instanceof BudgetException)) throw error
     assert.equal(error.field, field)
     assert.match(error.message, message)
     return
   }
-  assert.fail('Expected a BudgetError')
+  assert.fail('Expected a BudgetException')
 }
 
 /** Expects a database constraint to refuse a write, in a savepoint */

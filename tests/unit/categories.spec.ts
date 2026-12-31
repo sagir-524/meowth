@@ -7,7 +7,6 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import { createEntry } from '#services/ledger'
 import { today } from '#utils/dates'
 import {
-  CategoryError,
   STARTER_EXPENSE,
   STARTER_INCOME,
   addStarterCategories,
@@ -17,7 +16,6 @@ import {
   deleteCategory,
   restoreCategory,
   updateCategory,
-  type CategoryField,
 } from '#services/categories'
 import {
   createAccount,
@@ -27,6 +25,8 @@ import {
 } from '#tests/helpers/ledger'
 import { firstMember, memberFor, removePeople } from '#tests/helpers/households'
 import type { Member } from '#services/households/member'
+import CategoryException from '#exceptions/category_exception'
+import type { CategoryField } from '#exceptions/category_exception'
 
 /** The first person, in the household that "createCategory" and "createPerson" use. Set before each test. */
 let ours: Member
@@ -44,12 +44,12 @@ async function assertRefused(
   try {
     await write()
   } catch (error) {
-    if (!(error instanceof CategoryError)) throw error
+    if (!(error instanceof CategoryException)) throw error
     assert.equal(error.field, field)
     assert.match(error.message, message)
     return
   }
-  assert.fail('Expected a CategoryError')
+  assert.fail('Expected a CategoryException')
 }
 
 /** Reads a row as it is in the database */
@@ -407,7 +407,7 @@ test.group('Category service, concurrent writes', (group) => {
       // Whichever runs second sees the first one's commit and is refused
       const refused = results.filter((result) => result.status === 'rejected')
       assert.lengthOf(refused, 1)
-      assert.instanceOf((refused[0] as PromiseRejectedResult).reason, CategoryError)
+      assert.instanceOf((refused[0] as PromiseRejectedResult).reason, CategoryException)
       assert.equal(await deepest(), 0)
     }
   })

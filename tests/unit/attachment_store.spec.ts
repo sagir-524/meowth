@@ -6,15 +6,9 @@ import Attachment from '#models/attachment'
 import Transaction from '#models/transaction'
 import { Disk } from '@adonisjs/drive'
 import { test } from '@japa/runner'
-import { StoreUnavailableException } from '#exceptions/store_unavailable_exception'
 import { attachmentMessages } from '#services/attachment_rules'
 import { openFile, removeFiles, storeFiles } from '#services/attachment_store'
-import {
-  AttachmentError,
-  attachmentsPath,
-  openAttachment,
-  saveWithAttachments,
-} from '#services/attachments'
+import { attachmentsPath, openAttachment, saveWithAttachments } from '#services/attachments'
 import { today } from '#utils/dates'
 import { createEntry, updateEntry, type EntryInput } from '#services/ledger'
 import { freePort, proxyTo, until, wait } from '#tests/helpers/app_process'
@@ -34,6 +28,8 @@ import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
+import AttachmentException from '#exceptions/attachment_exception'
+import StoreUnavailableException from '#exceptions/store_unavailable_exception'
 
 type Group = Parameters<Parameters<typeof test.group>[1]>[0]
 
@@ -313,7 +309,7 @@ test.group('Attachment store | a bucket that is not available', (group) => {
       const saving = await save(await newFiles())
 
       assert.instanceOf(opening.error, StoreUnavailableException)
-      assert.instanceOf(saving.error, AttachmentError)
+      assert.instanceOf(saving.error, AttachmentException)
       assert.isFalse(saving.began)
       assert.isAtLeast(lines.length, 2)
       for (const line of [...lines, JSON.stringify(opening.error), opening.error.stack]) {
@@ -353,7 +349,7 @@ test.group('Attachment store | a bucket that is not available', (group) => {
     useStore(cleanup, { endpoint: `http://127.0.0.1:${await freePort()}` })
 
     const { error, time, began } = await save(await newFiles())
-    assert.instanceOf(error, AttachmentError)
+    assert.instanceOf(error, AttachmentException)
     assert.equal(error.field, 'attachments')
     assert.equal(error.message, attachmentMessages.unavailable)
     assert.isFalse(began)
@@ -396,7 +392,7 @@ test.group('Attachment store | a bucket that is not available', (group) => {
     const lines = errorLines(cleanup)
     const removing = await failureOf(removeFiles(files.map((file) => file.storagePath)))
 
-    assert.instanceOf(saving.error, AttachmentError)
+    assert.instanceOf(saving.error, AttachmentException)
     assert.instanceOf(opening.error, StoreUnavailableException)
     assert.isNull(removing.error)
     // Not once for each file
@@ -420,7 +416,7 @@ test.group('Attachment store | a bucket that is not available', (group) => {
 
     const { error, time, began } = await save(await newFiles(10))
 
-    assert.instanceOf(error, AttachmentError)
+    assert.instanceOf(error, AttachmentException)
     assert.isFalse(began)
     assert.isBelow(time, 2500)
     assert.lengthOf(await Transaction.all(), 0)
@@ -450,7 +446,7 @@ test.group('Attachment store | a bucket that is not available', (group) => {
 
     const { error, began } = await save(await newFiles(10))
 
-    assert.instanceOf(error, AttachmentError)
+    assert.instanceOf(error, AttachmentException)
     assert.isFalse(began)
     assert.isEmpty(names)
     assert.isBelow(uploads, 10)
@@ -467,7 +463,7 @@ test.group('Attachment store | a bucket that is not available', (group) => {
 
     const { error, time } = await save(await newFiles(10))
 
-    assert.instanceOf(error, AttachmentError)
+    assert.instanceOf(error, AttachmentException)
     assert.isBelow(time, 2500)
   })
 
@@ -551,7 +547,7 @@ test.group('Attachment store | a bucket that is not available', (group) => {
 
     const { error } = await save(await newFiles())
 
-    assert.instanceOf(error, AttachmentError)
+    assert.instanceOf(error, AttachmentException)
     assert.equal(transactions, 0)
   })
 })

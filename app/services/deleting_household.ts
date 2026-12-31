@@ -6,9 +6,10 @@ import { countVisibleFiles, removeFiles, storagePathsOf } from '#services/attach
 import { keepBalancesOfFormer, ownBalancesWithout } from '#services/balances'
 import { retryDeadlocks } from '#utils/deadlocks'
 import { findMemberIds, membersOf } from '#services/household_members'
-import { HouseholdError, lockHousehold } from '#services/households'
+import { lockHousehold } from '#services/households'
 import type { HouseholdRef, Member } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import HouseholdException from '#exceptions/household_exception'
 
 /**
  * Deleting a household with everything in it. "deleteHousehold" decides who may, and
@@ -41,10 +42,11 @@ export async function deleteHousehold(
   const attempt = () =>
     db.transaction(async (client) => {
       const household = await lockHousehold(member, client)
-      if (household.ownerId !== member.id) throw new HouseholdError('household', NOT_OWNER)
+      if (household.ownerId !== member.id) throw new HouseholdException('household', NOT_OWNER)
       const members = await findMemberIds(member, client)
-      if (members.length > 1) throw new HouseholdError('household', HAS_MEMBERS)
-      if (plain(typedName) !== plain(household.name)) throw new HouseholdError('name', WRONG_NAME)
+      if (members.length > 1) throw new HouseholdException('household', HAS_MEMBERS)
+      if (plain(typedName) !== plain(household.name))
+        throw new HouseholdException('name', WRONG_NAME)
 
       return { household, storagePaths: await eraseHousehold(household, client) }
     })
@@ -54,7 +56,7 @@ export async function deleteHousehold(
     removeFilesLater(storagePaths)
     return household
   } catch (error) {
-    if (error instanceof HouseholdError && (await isGone(member))) return null
+    if (error instanceof HouseholdException && (await isGone(member))) return null
     throw error
   }
 }

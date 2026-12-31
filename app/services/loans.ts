@@ -18,7 +18,6 @@ import {
   checkAmountAndDate,
   checkCanChange,
   checkIsThere as checkEntryIsThere,
-  LedgerError,
   lockAccounts,
 } from '#services/ledger'
 import { isId } from '#utils/ids'
@@ -28,6 +27,8 @@ import { entriesWithDetails } from '#services/transactions'
 import type { HouseholdRef, Member } from '#services/households/member'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { inTransaction, type ReadOptions, type WriteOptions } from '#utils/in_transaction'
+import LedgerException from '#exceptions/ledger_exception'
+import LoanException from '#exceptions/loan_exception'
 
 /**
  * Money lent and borrowed. The only place that writes loans and their entries:
@@ -71,34 +72,6 @@ export type LoanDirection = Loan['direction']
 
 /** A typing mistake in the year of a due date */
 const MAX_DAYS_AHEAD = 10 * 366
-
-export type LoanField =
-  | 'loan'
-  | 'repayment'
-  | 'person'
-  | 'direction'
-  | 'amount'
-  | 'date'
-  | 'dueOn'
-  | 'note'
-  | 'accountId'
-  | 'people'
-
-/**
- * Thrown for input that breaks a business rule. The message can be shown to
- * people, next to the field. "loan" and "repayment" mean the thing itself, and
- * "people" those it is shared with.
- */
-export class LoanError extends Error {
-  name = 'LoanError'
-
-  constructor(
-    readonly field: LoanField,
-    message: string
-  ) {
-    super(message)
-  }
-}
 
 export type LoanInput = {
   /** Who it was lent to or borrowed from */
@@ -255,19 +228,19 @@ export async function updateLoan(
 
     const { total, first } = await repaymentsOf(loan.id, client)
     if (total > 0 && details.direction !== loan.direction) {
-      throw new LoanError(
+      throw new LoanException(
         'direction',
         'There are repayments, so lent and borrowed cannot be swapped'
       )
     }
     if (details.amount < total) {
-      throw new LoanError(
+      throw new LoanException(
         'amount',
         `${formatWithSign(total)} has been repaid already, so the amount cannot be less`
       )
     }
     if (first !== null && details.date > first) {
-      throw new LoanError(
+      throw new LoanException(
         'date',
         `There is a repayment on ${dateText(first)}, so the loan cannot be dated after that`
       )
@@ -305,7 +278,7 @@ export async function deleteLoan(
 
     const { total } = await repaymentsOf(loan.id, client)
     if (total > 0) {
-      throw new LoanError('loan', 'Delete the repayments first')
+      throw new LoanException('loan', 'Delete the repayments first')
     }
 
     let storagePaths: string[] = []
@@ -406,7 +379,7 @@ export async function deleteRepayment(
  * other place to correct a balance that it changed ("onlyLostLoans"). For any other loan
  * it refuses like "deleteEntry". The loan goes with its last repayment.
  *
- * Throws a "LedgerError", as this is about an entry of the list. The result is that of
+ * Throws a "LedgerException", as this is about an entry of the list. The result is that of
  * "deleteRepayment".
  */
 export async function deleteLostRepayment(entryId: number, member: Member): Promise<Transaction> {
@@ -427,9 +400,9 @@ export async function deleteLostRepayment(entryId: number, member: Member): Prom
       return entry
     })
     .catch((error) => {
-      if (!(error instanceof LoanError)) throw error
+      if (!(error instanceof LoanException)) throw error
       // Deleted while this waited
-      throw new LedgerError('entry', 'This entry no longer exists')
+      throw new LedgerException('entry', 'This entry no longer exists')
     })
 }
 
@@ -531,12 +504,12 @@ export async function loanTotals(member: Member, options: ReadOptions = {}): Pro
 function toDetails(input: LoanInput) {
   const person = input.person.trim()
   const { direction, amount, date, dueOn } = input
-  if (!person) throw new LoanError('person', 'Enter the name of the person')
+  if (!person) throw new LoanException('person', 'Enter the name of the person')
   if (person.length > 100) {
-    throw new LoanError('person', 'The name must be 100 characters or fewer')
+    throw new LoanException('person', 'The name must be 100 characters or fewer')
   }
   if (direction !== 'lent' && direction !== 'borrowed') {
-    throw new LoanError('direction', 'Choose lent or borrowed')
+    throw new LoanException('direction', 'Choose lent or borrowed')
   }
   try {
     checkAmountAndDate(amount, date)
@@ -544,12 +517,12 @@ function toDetails(input: LoanInput) {
     throw asLoanError(error)
   }
   if (dueOn !== null) {
-    if (!isDate(dueOn)) throw new LoanError('dueOn', 'Enter a valid date')
+    if (!isDate(dueOn)) throw new LoanException('dueOn', 'Enter a valid date')
     if (dueOn < date) {
-      throw new LoanError('dueOn', 'The due date cannot be before the date of the loan')
+      throw new LoanException('dueOn', 'The due date cannot be before the date of the loan')
     }
     if (dueOn > addDays(today(), MAX_DAYS_AHEAD)) {
-      throw new LoanError('dueOn', 'This date is too far away')
+      throw new LoanException('dueOn', 'This date is too far away')
     }
   }
 
@@ -600,13 +573,13 @@ function movesMoney(
 function repaymentRow(loan: Loan, input: RepaymentInput, room: number) {
   const { amount, date } = input
   if (room === 0) {
-    throw new LoanError('amount', 'This loan is already repaid in full')
+    throw new LoanException('amount', 'This loan is already repaid in full')
   }
   if (amount > room) {
-    throw new LoanError('amount', `Only ${formatWithSign(room)} is still owed`)
+    throw new LoanException('amount', `Only ${formatWithSign(room)} is still owed`)
   }
   if (date < loan.date) {
-    throw new LoanError(
+    throw new LoanException(
       'date',
       `The loan is from ${dateText(loan.date)}, so it cannot be repaid earlier`
     )
@@ -625,7 +598,7 @@ function repaymentRow(loan: Loan, input: RepaymentInput, room: number) {
 
 /** Without an account, the entry would have no side at all */
 function checkAccountId(accountId: number | null): number {
-  if (!isId(accountId)) throw new LoanError('accountId', 'Choose an account')
+  if (!isId(accountId)) throw new LoanException('accountId', 'Choose an account')
 
   return accountId
 }
@@ -657,7 +630,7 @@ export async function checkIsThere(
     [accountId, ...entries.flatMap((entry) => [entry.fromAccountId, entry.toAccountId])],
     client
   )
-  if (!(await canSeeLoan(member, loan, client))) throw new LoanError(whole, GONE[whole])
+  if (!(await canSeeLoan(member, loan, client))) throw new LoanException(whole, GONE[whole])
 
   return { entries, accounts }
 }
@@ -668,7 +641,7 @@ export async function checkCanManage(
   loan: Loan,
   client: TransactionClientContract
 ) {
-  if (!(await canManageLoan(member, loan, client))) throw new LoanError('loan', CANNOT_MANAGE)
+  if (!(await canManageLoan(member, loan, client))) throw new LoanException('loan', CANNOT_MANAGE)
 }
 
 /**
@@ -678,7 +651,7 @@ export async function checkCanManage(
  */
 async function checkIsMember(member: Member, client: TransactionClientContract) {
   const members = await lockMembers(member, [member.id], client)
-  if (!members.has(member.id)) throw new LoanError('loan', NO_LONGER_MEMBER)
+  if (!members.has(member.id)) throw new LoanException('loan', NO_LONGER_MEMBER)
 }
 
 /** Call it with the accounts of the entries locked, and once the member may know of the loan */
@@ -688,7 +661,7 @@ async function checkNoFormer(
   client: TransactionClientContract
 ) {
   if (await hasFormerAccount(member, entries, client)) {
-    throw new LoanError(
+    throw new LoanException(
       'loan',
       'This loan cannot be changed or deleted, because an entry of it is on an account of someone who has left the household. It can still be repaid on other accounts'
     )
@@ -719,7 +692,7 @@ async function lockRepayment(
         .forUpdate()
         .first()
     : null
-  if (!entry) throw new LoanError('repayment', GONE.repayment)
+  if (!entry) throw new LoanException('repayment', GONE.repayment)
 
   return entry
 }
@@ -732,7 +705,7 @@ export async function lockLoan(
   const loan = isId(id)
     ? await Loan.query({ client }).where({ id, householdId }).forUpdate().first()
     : null
-  if (!loan) throw new LoanError('loan', GONE.loan)
+  if (!loan) throw new LoanException('loan', GONE.loan)
 
   return loan
 }
@@ -776,12 +749,12 @@ function toSummary(loan: Loan): LoanSummary {
  * "whole" is what stands for the entry itself.
  */
 function asLoanError(error: unknown, whole: 'loan' | 'repayment' = 'loan') {
-  if (!(error instanceof LedgerError)) return error
+  if (!(error instanceof LedgerException)) return error
 
   const { field, message } = error
-  if (field === 'entry') return new LoanError(whole, message)
+  if (field === 'entry') return new LoanException(whole, message)
 
-  return new LoanError(field === 'amount' || field === 'date' ? field : 'accountId', message)
+  return new LoanException(field === 'amount' || field === 'date' ? field : 'accountId', message)
 }
 
 async function fromLedger<T>(check: () => Promise<T>, whole?: 'loan' | 'repayment'): Promise<T> {

@@ -6,7 +6,7 @@ import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import { retryDeadlocks } from '#utils/deadlocks'
 import { findMemberById, findMemberIds } from '#services/household_members'
-import { HouseholdError, lockHousehold } from '#services/households'
+import { lockHousehold } from '#services/households'
 import { safeId } from '#utils/ids'
 import type { Member } from '#services/households/member'
 import { countLoansLostWith } from '#services/loans'
@@ -16,6 +16,7 @@ import {
   releaseScheduledItems,
 } from '#services/scheduled_items'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import HouseholdException from '#exceptions/household_exception'
 
 /**
  * The end of a membership, however it comes about: "leaveHousehold" and "removeMember"
@@ -60,7 +61,7 @@ export async function leaveHousehold(
       const household = await lockHousehold(member, client)
       if (household.ownerId === member.id) {
         const members = await findMemberIds(member, client)
-        throw new HouseholdError('household', members.length > 1 ? OWNER_STAYS : ONLY_MEMBER)
+        throw new HouseholdException('household', members.length > 1 ? OWNER_STAYS : ONLY_MEMBER)
       }
 
       return { household, repeated: !(await endMembership(member, client)) }
@@ -83,16 +84,19 @@ export async function removeMember(
 ): Promise<{ household: Household; person: User }> {
   const attempt = async (client: TransactionClientContract) => {
     const household = await lockHousehold(member, client)
-    if (household.ownerId !== member.id) throw new HouseholdError('household', NOT_OWNER)
+    if (household.ownerId !== member.id) throw new HouseholdException('household', NOT_OWNER)
     if (userId === member.id) {
       const members = await findMemberIds(member, client)
-      throw new HouseholdError('household', members.length > 1 ? NOT_ONESELF : NOT_ONESELF_ALONE)
+      throw new HouseholdException(
+        'household',
+        members.length > 1 ? NOT_ONESELF : NOT_ONESELF_ALONE
+      )
     }
 
     // Looked up first, or this would lock the accounts of any stranger
     const person = await findMemberById(member, safeId(userId), client)
     if (!person || !(await endMembership({ ...member, id: person.id }, client))) {
-      throw new HouseholdError('household', NO_MEMBER)
+      throw new HouseholdException('household', NO_MEMBER)
     }
 
     return { household, person }
@@ -106,7 +110,7 @@ export function asOwnerStays(error: unknown): unknown {
   const { constraint } = (error ?? {}) as { constraint?: string }
 
   return constraint === 'household_members_owner_stays'
-    ? new HouseholdError('household', OWNER_STAYS)
+    ? new HouseholdException('household', OWNER_STAYS)
     : error
 }
 

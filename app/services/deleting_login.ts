@@ -13,13 +13,15 @@ import { storagePathsOfEntries } from '#services/attachments'
 import { retryDeadlocks } from '#utils/deadlocks'
 import { beforeDeleting, eraseLocked, removeFilesLater } from '#services/deleting_household'
 import { findMemberIds } from '#services/household_members'
-import { HouseholdError, householdsOf, lockHousehold } from '#services/households'
+import { householdsOf, lockHousehold } from '#services/households'
 import { DELETED_NAME, forgetAnswered } from '#services/invitations'
 import { beforeLeaving, endMembership, type BeforeLeaving } from '#services/leaving'
 import { throttleLogin } from '#services/login_throttle'
 import { queueRemoval, startRemovals } from '#services/onesignal_removals'
 import { endSessions } from '#services/user_accounts'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import HouseholdException from '#exceptions/household_exception'
+import PasswordException from '#exceptions/password_exception'
 
 /**
  * Deleting one's own login. The rules are in docs/PLAN.md, "When someone deletes their
@@ -55,11 +57,6 @@ const NO_PASSWORD = '!'
 const WRONG_PASSWORD = 'This is not your password'
 const PASSWORD_CHANGED = 'Your password has just been changed. Sign in again and try once more'
 
-/** Thrown for a password that does not let them. The message can be shown to people. */
-export class PasswordError extends Error {
-  name = 'PasswordError'
-}
-
 /** The households of one attempt, all of them locked */
 type Plan = {
   /** They are alone in these */
@@ -73,7 +70,7 @@ type Plan = {
 /**
  * Deletes the login of this person, for whoever gives their password. A wrong one counts
  * like a failed sign-in, and "E_TOO_MANY_REQUESTS" is thrown at the limit. Throws a
- * "PasswordError", or a "HouseholdError" if they own a household with others in it.
+ * "PasswordException", or a "HouseholdException" if they own a household with others in it.
  *
  * False if it was deleted just before, as with a second press.
  */
@@ -163,7 +160,7 @@ async function checkPassword(user: User, password: string, ip: string) {
     })
   } catch (error) {
     if (!(error instanceof authErrors.E_INVALID_CREDENTIALS)) throw error
-    throw new PasswordError(WRONG_PASSWORD)
+    throw new PasswordException(WRONG_PASSWORD)
   }
 }
 
@@ -180,7 +177,7 @@ async function tryToDelete(
 
   const person = await User.findOrFail(id, { client })
   if (person.deletedAt) return null
-  if (person.password !== password) throw new PasswordError(PASSWORD_CHANGED)
+  if (person.password !== password) throw new PasswordException(PASSWORD_CHANGED)
   if (await hasMore(id, households, plan, locked, client)) return 'again'
 
   const storagePaths: string[] = []
@@ -207,7 +204,7 @@ async function lockHouseholds(id: number, client: TransactionClientContract) {
   for (const householdId of await householdsEver(id, client)) {
     const household = await lockHousehold({ householdId }, client).catch((error) => {
       // Deleted while this waited for it
-      if (error instanceof HouseholdError) return null
+      if (error instanceof HouseholdException) return null
       throw error
     })
     if (!household) continue
@@ -219,7 +216,7 @@ async function lockHouseholds(id: number, client: TransactionClientContract) {
     else plan.staying.push(householdId)
     if (household.ownerId !== id && members.includes(id)) plan.leaves.push(household)
   }
-  if (blocked.length > 0) throw new HouseholdError('household', ownsOthers(blocked))
+  if (blocked.length > 0) throw new HouseholdException('household', ownsOthers(blocked))
 
   return plan
 }

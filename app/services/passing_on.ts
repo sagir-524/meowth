@@ -3,9 +3,10 @@ import type Household from '#models/household'
 import Invitation from '#models/invitation'
 import db from '@adonisjs/lucid/services/db'
 import { findMemberById } from '#services/household_members'
-import { HouseholdError, lockHousehold } from '#services/households'
+import { lockHousehold } from '#services/households'
 import { safeId } from '#utils/ids'
 import type { Member } from '#services/households/member'
+import HouseholdException from '#exceptions/household_exception'
 
 /**
  * Passing a household on to another member. The owner before stays a member, with the
@@ -30,11 +31,11 @@ export async function passOnHousehold(
 ): Promise<{ household: Household; person: User }> {
   return db.transaction(async (client) => {
     const household = await lockHousehold(member, client)
-    if (household.ownerId !== member.id) throw new HouseholdError('household', NOT_OWNER)
-    if (userId === member.id) throw new HouseholdError('household', IS_OWNER)
+    if (household.ownerId !== member.id) throw new HouseholdException('household', NOT_OWNER)
+    if (userId === member.id) throw new HouseholdException('household', IS_OWNER)
 
     const person = await findMemberById(member, safeId(userId), client)
-    if (!person) throw new HouseholdError('household', NO_MEMBER)
+    if (!person) throw new HouseholdException('household', NO_MEMBER)
     await household.merge({ ownerId: person.id }).save()
 
     // Those that are too old as well, as the new owner can send them again

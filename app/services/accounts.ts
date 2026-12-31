@@ -18,6 +18,7 @@ import type { HouseholdRef, Member, PersonRef } from '#services/households/membe
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { safeId } from '#utils/ids'
 import { isConflict } from '#utils/pg_errors'
+import AccountException from '#exceptions/account_exception'
 
 /**
  * Creating, changing, archiving and deleting accounts. An account belongs to the
@@ -34,23 +35,6 @@ import { isConflict } from '#utils/pg_errors'
  */
 
 export type AccountType = Account['type']
-
-export type AccountField = 'account' | 'name'
-
-/**
- * Thrown for input that breaks a business rule. The message can be shown to
- * people. "account" means the account itself, not one input.
- */
-export class AccountError extends Error {
-  name = 'AccountError'
-
-  constructor(
-    readonly field: AccountField,
-    message: string
-  ) {
-    super(message)
-  }
-}
 
 /** Amounts are paisa. Fields that the account type does not use are ignored. */
 export type AccountInput = {
@@ -215,7 +199,7 @@ export async function createAccount(
       await lockPerson(user.id, client)
       const owned = await Account.query({ client }).where('userId', user.id)
       if (owned.length >= MAX_ACCOUNTS) {
-        throw new AccountError(
+        throw new AccountException(
           'account',
           `You have ${MAX_ACCOUNTS} accounts, archived ones included, which is the most you can have. To add another, delete one that has no entries`
         )
@@ -245,7 +229,7 @@ export async function updateAccount(
       const { account, access } = await lockAccount(id, 'manage', member, client)
       // A new opening balance could give an archived account a hidden balance
       if (account.archivedAt) {
-        throw new AccountError('account', 'Restore this account before changing it')
+        throw new AccountException('account', 'Restore this account before changing it')
       }
 
       const changes = toChanges(account.type, input, access.view)
@@ -253,7 +237,7 @@ export async function updateAccount(
       if (changes.openingBalance !== undefined && input.openingWas !== undefined) {
         if (changes.openingBalance === input.openingWas) delete changes.openingBalance
         else if (account.openingBalance !== input.openingWas) {
-          throw new AccountError('account', OPENING_CHANGED)
+          throw new AccountException('account', OPENING_CHANGED)
         }
       }
 
@@ -274,7 +258,7 @@ export async function archiveAccount(id: number, member: Member): Promise<Accoun
     // Read after the lock, so that it includes what the lock waited for
     const { balance } = (await findBalance(account.id, { client }))!
     if (balance !== 0) {
-      throw new AccountError('account', 'Move or spend the remaining balance first')
+      throw new AccountException('account', 'Move or spend the remaining balance first')
     }
 
     account.archivedAt = DateTime.now()
@@ -293,7 +277,7 @@ export async function restoreAccount(id: number, member: Member): Promise<Accoun
     })
   } catch (error) {
     if (isConflict(error, NAME_TAKEN)) {
-      throw new AccountError(
+      throw new AccountException(
         'account',
         `"${name}" cannot be restored: another account now has this name. Rename that one first`
       )
@@ -319,7 +303,7 @@ export async function deleteAccount(id: number, member: Member): Promise<Account
       .orWhere('toAccountId', account.id)
       .first()
     if (entry) {
-      throw new AccountError('account', 'This account has entries, so it can only be archived')
+      throw new AccountException('account', 'This account has entries, so it can only be archived')
     }
 
     await account.delete()
@@ -367,7 +351,7 @@ async function lockAccount(
   const rights = await accessTo(member, [accountId], client)
   const access = rights.get(accountId)
   if (!access?.[needs]) {
-    throw new AccountError(
+    throw new AccountException(
       'account',
       needs === 'owner'
         ? `Only its owner can delete "${account.name}"`
@@ -411,7 +395,7 @@ async function mapConflicts<T>(write: () => Promise<T>): Promise<T> {
     return await write()
   } catch (error) {
     if (isConflict(error, NAME_TAKEN)) {
-      throw new AccountError('name', 'Another account already has this name')
+      throw new AccountException('name', 'Another account already has this name')
     }
     throw error
   }

@@ -3,7 +3,7 @@ import TransactionTransformer from '#transformers/transaction_transformer'
 import UserTransformer from '#transformers/user_transformer'
 import { changeableEntries } from '#services/account_access'
 import { deliverAlerts } from '#services/alert_delivery'
-import { AttachmentError, removeFiles, saveWithAttachments } from '#services/attachments'
+import { removeFiles, saveWithAttachments } from '#services/attachments'
 import { today } from '#utils/dates'
 import { membersOf } from '#services/household_members'
 import { saveRepaidAlert } from '#services/loan_alerts'
@@ -18,7 +18,6 @@ import {
   findLoan,
   listLoans,
   loanActions,
-  LoanError,
   loanTotals,
   repaymentRoom,
   updateLoan,
@@ -27,26 +26,13 @@ import {
 import { loanSharingValidator, loanValidator, repaymentValidator } from '#validators/loan'
 import { validateRemovals } from '#validators/transaction'
 import { errors as lucidErrors } from '@adonisjs/lucid'
-import { errors as vineErrors } from '@vinejs/vine'
 import { memberOf } from '#middleware/household_middleware'
 import type { Member } from '#services/households/member'
 import type Notification from '#models/notification'
 import type Transaction from '#models/transaction'
 import type { HttpContext, HttpRequest } from '@adonisjs/core/http'
-
-function fieldError(field: string, message: string) {
-  return new vineErrors.E_VALIDATION_ERROR([{ field, message, rule: 'loan' }])
-}
-
-/** For forms: shows a business rule error next to its field */
-async function asFieldError<T>(write: () => Promise<T>): Promise<T> {
-  try {
-    return await write()
-  } catch (error) {
-    if (!(error instanceof LoanError || error instanceof AttachmentError)) throw error
-    throw fieldError(error.field, error.message)
-  }
-}
+import AttachmentException from '#exceptions/attachment_exception'
+import { toastRefusal } from '#utils/refusals'
 
 /** A loan that the member can see with its entries, or a 404 */
 async function findLoanOrFail(member: Member, id: number) {
@@ -94,7 +80,7 @@ async function readRepayment(request: HttpRequest) {
 async function refuseFiles({ request, uploads }: HttpContext) {
   const removals = await validateRemovals(request)
   if (uploads?.length || removals.length) {
-    throw fieldError('attachments', 'Files cannot be attached to a loan from before the app')
+    throw new AttachmentException('Files cannot be attached to a loan from before the app')
   }
 }
 
@@ -148,18 +134,16 @@ export default class LoansController {
 
     if (input.predatesApp) {
       await refuseFiles(ctx)
-      const { loan } = await asFieldError(() => createLoan(input, member))
+      const { loan } = await createLoan(input, member)
       id = loan.id
     } else {
-      const opening = await asFieldError(() =>
-        saveWithAttachments(
-          async (client) => {
-            const saved = await createLoan(input, member, { client })
-            return saved.opening!
-          },
-          { add: ctx.uploads ?? [], removeIds: [] },
-          member
-        )
+      const opening = await saveWithAttachments(
+        async (client) => {
+          const saved = await createLoan(input, member, { client })
+          return saved.opening!
+        },
+        { add: ctx.uploads ?? [], removeIds: [] },
+        member
       )
       id = opening.loanId!
     }
@@ -177,18 +161,16 @@ export default class LoansController {
 
     if (predatesApp) {
       await refuseFiles(ctx)
-      await asFieldError(() => updateLoan(id, input, member))
+      await updateLoan(id, input, member)
     } else {
       const changes = { add: ctx.uploads ?? [], removeIds: await validateRemovals(request) }
-      const opening = await asFieldError(() =>
-        saveWithAttachments(
-          async (client) => {
-            const saved = await updateLoan(id, input, member, { client })
-            return saved.opening!
-          },
-          changes,
-          member
-        )
+      const opening = await saveWithAttachments(
+        async (client) => {
+          const saved = await updateLoan(id, input, member, { client })
+          return saved.opening!
+        },
+        changes,
+        member
       )
       const replaced = before.entries.find((entry) => entry.loanPart === 'opening')
       await this.#warn(ctx, [...accountsOf(replaced), ...accountsOf(opening)])
@@ -204,7 +186,7 @@ export default class LoansController {
     const { loan } = await findLoanOrFail(member, params.id)
     const input = await request.validateUsing(loanSharingValidator)
 
-    const { alert } = await asFieldError(() => setSharing(loan.id, input, member))
+    const { alert } = await setSharing(loan.id, input, member)
     if (alert) await deliverAlerts([alert])
 
     session.flash('success', 'Saved who can see the loan')
@@ -218,16 +200,13 @@ export default class LoansController {
     const member = memberOf(ctx)
     const { loan } = await findLoanOrFail(member, params.id)
 
-    try {
+    const deleted = await toastRefusal(ctx, async () => {
       const { opening, storagePaths } = await deleteLoan(loan.id, member)
       await removeFiles(storagePaths)
       session.flash('success', `Deleted the loan of ${formatWithSign(loan.amount)}`)
       await this.#warn(ctx, accountsOf(opening))
-    } catch (error) {
-      if (!(error instanceof LoanError)) throw error
-      session.flash('error', error.message)
-      return this.#toLoan(ctx, loan.id)
-    }
+    })
+    if (!deleted) return this.#toLoan(ctx, loan.id)
 
     response.redirect().toRoute('loans.index')
   }
@@ -239,17 +218,15 @@ export default class LoansController {
     const input = await readRepayment(request)
     const alerts: Notification[] = []
 
-    await asFieldError(() =>
-      saveWithAttachments(
-        async (client) => {
-          const entry = await addRepayment(loan.id, input, member, { client })
-          const alert = await saveRepaidAlert(entry, member, client)
-          if (alert) alerts.push(alert)
-          return entry
-        },
-        { add: ctx.uploads ?? [], removeIds: [] },
-        member
-      )
+    await saveWithAttachments(
+      async (client) => {
+        const entry = await addRepayment(loan.id, input, member, { client })
+        const alert = await saveRepaidAlert(entry, member, client)
+        if (alert) alerts.push(alert)
+        return entry
+      },
+      { add: ctx.uploads ?? [], removeIds: [] },
+      member
     )
     // Only now, as a refused file takes back the repayment and the news of it
     await deliverAlerts(alerts)
@@ -266,12 +243,10 @@ export default class LoansController {
     const input = await readRepayment(request)
     const changes = { add: ctx.uploads ?? [], removeIds: await validateRemovals(request) }
 
-    const entry = await asFieldError(() =>
-      saveWithAttachments(
-        (client) => updateRepayment(before.id, input, member, { client }),
-        changes,
-        member
-      )
+    const entry = await saveWithAttachments(
+      (client) => updateRepayment(before.id, input, member, { client }),
+      changes,
+      member
     )
 
     session.flash('success', `Saved repayment of ${formatWithSign(input.amount)}`)
@@ -285,15 +260,12 @@ export default class LoansController {
     const member = memberOf(ctx)
     const { id, loanId } = await findRepaymentOrFail(member, params)
 
-    try {
+    await toastRefusal(ctx, async () => {
       const entry = await deleteRepayment(id, member)
       await removeFiles(entry.attachments.map((file) => file.storagePath))
       session.flash('success', `Deleted repayment of ${formatWithSign(entry.amount)}`)
       await this.#warn(ctx, accountsOf(entry))
-    } catch (error) {
-      if (!(error instanceof LoanError)) throw error
-      session.flash('error', error.message)
-    }
+    })
 
     await this.#toLoan(ctx, loanId!)
   }

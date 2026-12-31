@@ -4,7 +4,7 @@ import ScheduledItem from '#models/scheduled_item'
 import ScheduledPayment from '#models/scheduled_payment'
 import { addDays, isDate, today, type Frequency } from '#utils/dates'
 import { accessTo, cannotSpend } from '#services/account_access'
-import { checkPerson, createEntry, LedgerError } from '#services/ledger'
+import { checkPerson, createEntry } from '#services/ledger'
 import { isId } from '#utils/ids'
 import { MAX_AMOUNT } from '#utils/money'
 import { householdIdsOf, memberIds } from '#services/household_members'
@@ -12,6 +12,8 @@ import { saveNextDue, unpaidDates } from '#services/scheduled_payments'
 import type { HouseholdRef, Member, PersonRef } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { inTransaction, type WriteOptions } from '#utils/in_transaction'
+import LedgerException from '#exceptions/ledger_exception'
+import ScheduledItemException from '#exceptions/scheduled_item_exception'
 
 /**
  * Scheduled costs: rent, bills and subscriptions. They are only plans. One
@@ -34,35 +36,6 @@ const FREQUENCIES: Frequency[] = ['once', 'weekly', 'monthly', 'yearly']
 /** A typing mistake in the year would make hundreds of due dates */
 const MAX_DAYS_AGO = 2 * 366
 const MAX_DAYS_AHEAD = 10 * 366
-
-export type ScheduledItemField =
-  | 'item'
-  | 'name'
-  | 'amount'
-  | 'categoryId'
-  | 'personalForId'
-  | 'accountId'
-  | 'frequency'
-  | 'nextDueOn'
-  | 'dueOn'
-  | 'date'
-  | 'fromAccountId'
-
-/**
- * Thrown for input that breaks a business rule. The message can be shown to
- * people, next to the field. "item" means the scheduled cost itself, and
- * "dueOn", "date" and "fromAccountId" are fields of a payment.
- */
-export class ScheduledItemError extends Error {
-  name = 'ScheduledItemError'
-
-  constructor(
-    readonly field: ScheduledItemField,
-    message: string
-  ) {
-    super(message)
-  }
-}
 
 export type ScheduledItemInput = {
   name: string
@@ -174,7 +147,7 @@ export async function updateScheduledItem(
 
       // Also when someone paid it while this form was open
       if (await payments().where({ dueOn }).whereNotNull('transactionId').first()) {
-        throw new ScheduledItemError('nextDueOn', 'This cost is already paid for that date')
+        throw new ScheduledItemException('nextDueOn', 'This cost is already paid for that date')
       }
       await payments().whereNull('transactionId').delete()
       item.merge({ anchorOn: dueOn, nextDueOn: dueOn })
@@ -255,7 +228,7 @@ export async function markPaid(
 ): Promise<PaymentResult> {
   const { dueOn, amount, date, fromAccountId } = input
   if (!isDate(dueOn)) {
-    throw new ScheduledItemError('dueOn', 'Choose the due date that was paid')
+    throw new ScheduledItemException('dueOn', 'Choose the due date that was paid')
   }
 
   return inTransaction(options, async (client) => {
@@ -269,7 +242,7 @@ export async function markPaid(
     if (payment && payment.transactionId !== null) return { payment, alreadyPaid: true }
 
     if (dueOn !== item.nextDueOn) {
-      throw new ScheduledItemError(
+      throw new ScheduledItemException(
         'dueOn',
         `"${item.name}" is not next due on this date. Reload the page and try again`
       )
@@ -365,16 +338,16 @@ function datesOf(items: ScheduledItem[], period: { from?: string; to: string }) 
 function toDetails(input: ScheduledItemInput) {
   const name = input.name.trim()
   const { amount, categoryId, accountId, frequency } = input
-  if (!name) throw new ScheduledItemError('name', 'Enter the name')
+  if (!name) throw new ScheduledItemException('name', 'Enter the name')
   if (name.length > 100) {
-    throw new ScheduledItemError('name', 'The name must be 100 characters or fewer')
+    throw new ScheduledItemException('name', 'The name must be 100 characters or fewer')
   }
   if (!Number.isSafeInteger(amount) || amount <= 0) {
-    throw new ScheduledItemError('amount', 'Enter an amount greater than zero')
+    throw new ScheduledItemException('amount', 'Enter an amount greater than zero')
   }
-  if (amount > MAX_AMOUNT) throw new ScheduledItemError('amount', 'The amount is too large')
+  if (amount > MAX_AMOUNT) throw new ScheduledItemException('amount', 'The amount is too large')
   if (!FREQUENCIES.includes(frequency)) {
-    throw new ScheduledItemError('frequency', 'Choose how often it is due')
+    throw new ScheduledItemException('frequency', 'Choose how often it is due')
   }
 
   return { name, amount, categoryId, accountId, frequency, note: input.note?.trim() || null }
@@ -382,13 +355,13 @@ function toDetails(input: ScheduledItemInput) {
 
 function checkDueDate(date: string | null, now?: Date): string {
   if (date === null || !isDate(date)) {
-    throw new ScheduledItemError('nextDueOn', 'Enter the next due date')
+    throw new ScheduledItemException('nextDueOn', 'Enter the next due date')
   }
   if (date < addDays(today(now), -MAX_DAYS_AGO)) {
-    throw new ScheduledItemError('nextDueOn', 'This date is too long ago')
+    throw new ScheduledItemException('nextDueOn', 'This date is too long ago')
   }
   if (date > addDays(today(now), MAX_DAYS_AHEAD)) {
-    throw new ScheduledItemError('nextDueOn', 'This date is too far away')
+    throw new ScheduledItemException('nextDueOn', 'This date is too far away')
   }
 
   return date
@@ -419,13 +392,13 @@ async function checkReferences(
     const access = await accessTo(member, [accountId], client)
     // Without access, its owner has left the household while this waited for the lock
     if (!account || !access.has(accountId)) {
-      throw new ScheduledItemError('accountId', 'This account does not exist')
+      throw new ScheduledItemException('accountId', 'This account does not exist')
     }
     if (accountId !== current?.accountId && !access.get(accountId)?.spend) {
-      throw new ScheduledItemError('accountId', cannotSpend(account))
+      throw new ScheduledItemException('accountId', cannotSpend(account))
     }
     if (account.archivedAt && accountId !== current?.accountId) {
-      throw new ScheduledItemError(
+      throw new ScheduledItemException(
         'accountId',
         `"${account.name}" is archived. Choose another account`
       )
@@ -436,12 +409,12 @@ async function checkReferences(
   const category = isId(categoryId)
     ? await Category.query({ client }).where({ id: categoryId, householdId }).forShare().first()
     : null
-  if (!category) throw new ScheduledItemError('categoryId', 'This category does not exist')
+  if (!category) throw new ScheduledItemException('categoryId', 'This category does not exist')
   if (category.kind !== 'expense') {
-    throw new ScheduledItemError('categoryId', `"${category.name}" is not an expense category`)
+    throw new ScheduledItemException('categoryId', `"${category.name}" is not an expense category`)
   }
   if (category.archivedAt && categoryId !== current?.categoryId) {
-    throw new ScheduledItemError(
+    throw new ScheduledItemException(
       'categoryId',
       `"${category.name}" is archived. Choose another category`
     )
@@ -459,7 +432,7 @@ async function lockItem(
   const item = isId(id)
     ? await ScheduledItem.query({ client }).where({ id, householdId }).forUpdate().first()
     : null
-  if (!item) throw new ScheduledItemError('item', 'This scheduled cost no longer exists')
+  if (!item) throw new ScheduledItemException('item', 'This scheduled cost no longer exists')
 
   return item
 }
@@ -469,7 +442,7 @@ async function fromLedger<T>(write: () => Promise<T>): Promise<T> {
   try {
     return await write()
   } catch (error) {
-    if (!(error instanceof LedgerError)) throw error
+    if (!(error instanceof LedgerException)) throw error
 
     const { field, message } = error
     if (
@@ -478,9 +451,9 @@ async function fromLedger<T>(write: () => Promise<T>): Promise<T> {
       field === 'fromAccountId' ||
       field === 'personalForId'
     ) {
-      throw new ScheduledItemError(field, message)
+      throw new ScheduledItemException(field, message)
     }
     // A payment has no field for the category, which was archived since
-    throw new ScheduledItemError('item', `${message} for this scheduled cost first`)
+    throw new ScheduledItemException('item', `${message} for this scheduled cost first`)
   }
 }

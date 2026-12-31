@@ -2,7 +2,7 @@
 
 ## Limits and savings
 
-`app/services/budgets.ts` is the only place that reads or writes limits and the savings target; it throws `BudgetError` with a `field`. Spending comes from the report service.
+`app/services/budgets.ts` is the only place that reads or writes limits and the savings target; it throws `BudgetException` with a `field`. Spending comes from the report service.
 
 - `category_limits` and `budgets` have no `household_id`: theirs is the category's. Their functions take the household first; the worker, which has no person, takes it from the expense. A savings target has a `user_id` instead: its functions take the person.
 - `category_limits` and `savings_targets` hold a row for each month in which the default changed (`from_month`), valid until the next row. So never update an older row, and record a removed default as a row with a null `amount`. `budgets` holds the overrides of single months; null there is "no limit this month".

@@ -18,6 +18,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { isId } from '#utils/ids'
 import { inTransaction, type WriteOptions } from '#utils/in_transaction'
 import { MAX_AMOUNT } from '#utils/money'
+import LedgerException from '#exceptions/ledger_exception'
 
 /**
  * The only place that writes income, expense and transfer entries. Loan entries
@@ -55,33 +56,6 @@ import { MAX_AMOUNT } from '#utils/money'
  * Limits: every write that adds or changes an expense ends with
  * "queueLimitCheck", so that people are alerted once a limit is reached.
  */
-
-export type LedgerField =
-  | 'entry'
-  | 'type'
-  | 'amount'
-  | 'date'
-  | 'fromAccountId'
-  | 'toAccountId'
-  | 'categoryId'
-  | 'personalForId'
-  | 'accountId'
-  | 'countedAmount'
-
-/**
- * Thrown for input that breaks a business rule. The message can be shown to
- * people, next to the field. "entry" means the entry itself, not one input.
- */
-export class LedgerError extends Error {
-  name = 'LedgerError'
-
-  constructor(
-    readonly field: LedgerField,
-    message: string
-  ) {
-    super(message)
-  }
-}
 
 type EntryDetails = {
   /** Paisa */
@@ -211,10 +185,10 @@ export async function countCash(
 ): Promise<CashCount> {
   const { accountId, countedAmount } = input
   if (!Number.isSafeInteger(countedAmount) || countedAmount < 0) {
-    throw new LedgerError('countedAmount', 'Enter the amount counted, zero or more')
+    throw new LedgerException('countedAmount', 'Enter the amount counted, zero or more')
   }
   if (countedAmount > MAX_AMOUNT) {
-    throw new LedgerError('countedAmount', 'The amount is too large')
+    throw new LedgerException('countedAmount', 'The amount is too large')
   }
 
   return inTransaction(options, async (client) => {
@@ -226,27 +200,27 @@ export async function countCash(
           .first()
       : null
     if (!account) {
-      throw new LedgerError('accountId', 'This account does not exist')
+      throw new LedgerException('accountId', 'This account does not exist')
     }
     const rights = await accessTo(member, [account.id], client)
     const access = rights.get(account.id)
     // Its owner has left the household while this waited for the account
-    if (!access) throw new LedgerError('accountId', 'This account does not exist')
+    if (!access) throw new LedgerException('accountId', 'This account does not exist')
     if (!access.manage) {
-      throw new LedgerError('accountId', `You cannot count "${account.name}"`)
+      throw new LedgerException('accountId', `You cannot count "${account.name}"`)
     }
     // Whatever was counted, or the answers would tell the balance
     if (!access.view) {
-      throw new LedgerError(
+      throw new LedgerException(
         'accountId',
         `You cannot count "${account.name}", because you cannot see its balance`
       )
     }
     if (account.type !== 'cash') {
-      throw new LedgerError('accountId', 'Only cash accounts can be counted')
+      throw new LedgerException('accountId', 'Only cash accounts can be counted')
     }
     if (account.archivedAt) {
-      throw new LedgerError('accountId', `"${account.name}" is archived`)
+      throw new LedgerException('accountId', `"${account.name}" is archived`)
     }
 
     // A separate query after the lock, so that it sees what the lock waited for
@@ -298,16 +272,16 @@ type EntryRow = EntryDetails & {
 /** The amount and date rules of every entry, loan entries too */
 export function checkAmountAndDate(amount: number, date: string) {
   if (!Number.isSafeInteger(amount) || amount <= 0) {
-    throw new LedgerError('amount', 'Enter an amount greater than zero')
+    throw new LedgerException('amount', 'Enter an amount greater than zero')
   }
   if (amount > MAX_AMOUNT) {
-    throw new LedgerError('amount', 'The amount is too large')
+    throw new LedgerException('amount', 'The amount is too large')
   }
   if (!isDate(date)) {
-    throw new LedgerError('date', 'Enter a valid date')
+    throw new LedgerException('date', 'Enter a valid date')
   }
   if (date > today()) {
-    throw new LedgerError('date', 'The date cannot be in the future')
+    throw new LedgerException('date', 'The date cannot be in the future')
   }
 }
 
@@ -339,7 +313,7 @@ function toRow(input: EntryInput): EntryRow {
     case 'transfer': {
       const { type, fromAccountId, toAccountId } = input
       if (fromAccountId === toAccountId) {
-        throw new LedgerError('toAccountId', 'Choose two different accounts')
+        throw new LedgerException('toAccountId', 'Choose two different accounts')
       }
       return {
         ...details,
@@ -351,7 +325,7 @@ function toRow(input: EntryInput): EntryRow {
       }
     }
     default:
-      throw new LedgerError('type', 'Choose income, expense or transfer')
+      throw new LedgerException('type', 'Choose income, expense or transfer')
   }
 }
 
@@ -378,13 +352,16 @@ async function checkReferences(
     ? await Category.query({ client }).where({ id: row.categoryId, householdId }).forShare().first()
     : null
   if (!category) {
-    throw new LedgerError('categoryId', 'This category does not exist')
+    throw new LedgerException('categoryId', 'This category does not exist')
   }
   if (category.kind !== row.type) {
-    throw new LedgerError('categoryId', `"${category.name}" is not an ${row.type} category`)
+    throw new LedgerException('categoryId', `"${category.name}" is not an ${row.type} category`)
   }
   if (category.archivedAt && category.id !== current?.categoryId) {
-    throw new LedgerError('categoryId', `"${category.name}" is archived. Choose another category`)
+    throw new LedgerException(
+      'categoryId',
+      `"${category.name}" is archived. Choose another category`
+    )
   }
   await checkPerson(member, row.personalForId ?? null, client, current?.personalForId)
 
@@ -403,7 +380,7 @@ export async function checkPerson(
 ) {
   if (personalForId === null || personalForId === current) return
   if (!isId(personalForId) || !(await isMember(household, personalForId, client))) {
-    throw new LedgerError('personalForId', 'This person is not in your household')
+    throw new LedgerException('personalForId', 'This person is not in your household')
   }
 }
 
@@ -442,13 +419,13 @@ export async function checkAccounts(
     const account = accounts.find((item) => item.id === id)
     // Without access, its owner has left the household while this waited for the lock
     if (!account || !access.has(id)) {
-      throw new LedgerError(field, 'This account does not exist')
+      throw new LedgerException(field, 'This account does not exist')
     }
     if (id === accountInCharge(row) && !access.get(id)?.spend) {
-      throw new LedgerError(field, cannotSpend(account))
+      throw new LedgerException(field, cannotSpend(account))
     }
     if (account.archivedAt && !currentAccounts.includes(id)) {
-      throw new LedgerError(field, `"${account.name}" is archived. Choose another account`)
+      throw new LedgerException(field, `"${account.name}" is archived. Choose another account`)
     }
   }
 
@@ -472,10 +449,10 @@ export async function checkCanChange(
   const refused = await refusalToChange(member, entry, client)
   if (refused === null) return
   // Their account is not named, as it could have got a new name since
-  if (refused === 'former') throw new LedgerError('entry', HAS_FORMER)
+  if (refused === 'former') throw new LedgerException('entry', HAS_FORMER)
 
   const name = accounts.find((account) => account.id === accountInCharge(entry))?.name
-  throw new LedgerError(
+  throw new LedgerException(
     'entry',
     `You cannot change or delete this entry, because you cannot add expenses to "${name}"`
   )
@@ -493,7 +470,7 @@ async function lockEntry(
   const entry = isId(id)
     ? await Transaction.query({ client }).where({ id, householdId }).forUpdate().first()
     : null
-  if (!entry) throw new LedgerError('entry', GONE)
+  if (!entry) throw new LedgerException('entry', GONE)
 
   return entry
 }
@@ -510,8 +487,8 @@ export async function checkIsThere(
   client: TransactionClientContract,
   { withoutLoan = false } = {}
 ) {
-  if (!(await canSeeEntry(member, entry, client))) throw new LedgerError('entry', GONE)
-  if (entry.type === 'loan' && !withoutLoan) throw new LedgerError('entry', OF_A_LOAN)
+  if (!(await canSeeEntry(member, entry, client))) throw new LedgerException('entry', GONE)
+  if (entry.type === 'loan' && !withoutLoan) throw new LedgerException('entry', OF_A_LOAN)
 }
 
 /** Accounts that no current member of the household owns are passed over */

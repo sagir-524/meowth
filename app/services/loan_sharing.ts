@@ -6,16 +6,11 @@ import { canManageLoan, viewersOfLoan } from '#services/account_access'
 import { findMemberIds, lockMembers } from '#services/household_members'
 import { isId } from '#utils/ids'
 import { saveSharedAlert } from '#services/loan_alerts'
-import {
-  checkCanManage,
-  checkIsThere,
-  LoanError,
-  lockLoan,
-  NO_LONGER_MEMBER,
-} from '#services/loans'
+import { checkCanManage, checkIsThere, lockLoan, NO_LONGER_MEMBER } from '#services/loans'
 import type { Member } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { inTransaction } from '#utils/in_transaction'
+import LoanException from '#exceptions/loan_exception'
 
 /**
  * Who a loan is shared with. The only place that writes "loan_shares" and
@@ -96,9 +91,9 @@ export async function setSharing(
       trx
     )
     // Asked only now, as they may have left while this waited
-    if (!members.has(member.id)) throw new LoanError('loan', NO_LONGER_MEMBER)
+    if (!members.has(member.id)) throw new LoanException('loan', NO_LONGER_MEMBER)
     if (!chosen.every((userId) => members.has(userId))) {
-      throw new LoanError('people', NOT_A_MEMBER)
+      throw new LoanException('people', NOT_A_MEMBER)
     }
 
     const couldSee = await viewersOfLoan(loan, trx)
@@ -127,10 +122,13 @@ async function checkPeople(
   const ids = people.map(({ userId }) => userId)
   if (ids.includes(createdBy)) {
     const { displayName } = await User.findOrFail(createdBy, { client })
-    throw new LoanError('people', `${displayName} can always see and manage the loan they added`)
+    throw new LoanException(
+      'people',
+      `${displayName} can always see and manage the loan they added`
+    )
   }
-  if (!ids.every(isId)) throw new LoanError('people', NOT_A_MEMBER)
-  if (new Set(ids).size < ids.length) throw new LoanError('people', TWICE)
+  if (!ids.every(isId)) throw new LoanException('people', NOT_A_MEMBER)
+  if (new Set(ids).size < ids.length) throw new LoanException('people', TWICE)
 }
 
 /** Call it with the loan and the memberships of all these people locked */

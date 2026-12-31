@@ -1,8 +1,8 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { memberOf } from '#middleware/household_middleware'
-import { HouseholdError } from '#services/households'
 import { leaveHousehold, removeMember } from '#services/leaving'
 import { passOnHousehold } from '#services/passing_on'
+import { toastRefusal } from '#utils/refusals'
 
 /** Who belongs to the open household, and who owns it. All are buttons without a form. */
 export default class HouseholdMembersController {
@@ -10,7 +10,7 @@ export default class HouseholdMembersController {
   async leave(ctx: HttpContext) {
     const { inertia, response, session } = ctx
 
-    try {
+    const left = await toastRefusal(ctx, async () => {
       const { household, repeated } = await leaveHousehold(memberOf(ctx))
       session.flash(
         'success',
@@ -18,13 +18,9 @@ export default class HouseholdMembersController {
       )
       // The pages before this one are of a household that is no longer theirs
       inertia.clearHistory()
-    } catch (error) {
-      if (!(error instanceof HouseholdError)) throw error
-      session.flash('error', error.message)
-      return response.redirect().toRoute('households.show')
-    }
+    })
 
-    response.redirect().toRoute('dashboard')
+    response.redirect().toRoute(left ? 'dashboard' : 'households.show')
   }
 
   async remove(ctx: HttpContext) {
@@ -41,13 +37,9 @@ export default class HouseholdMembersController {
     })
   }
 
-  async #act({ response, session }: HttpContext, action: () => Promise<string>) {
-    try {
-      session.flash('success', await action())
-    } catch (error) {
-      if (!(error instanceof HouseholdError)) throw error
-      session.flash('error', error.message)
-    }
+  async #act(ctx: HttpContext, action: () => Promise<string>) {
+    const { response, session } = ctx
+    await toastRefusal(ctx, async () => session.flash('success', await action()))
 
     response.redirect().toRoute('households.show')
   }

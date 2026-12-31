@@ -11,7 +11,7 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import { deleteAccount } from '#services/accounts'
 import { findBalance } from '#services/balances'
 import { setMonthLimit } from '#services/budgets'
-import { CategoryError, deleteCategory } from '#services/categories'
+import { deleteCategory } from '#services/categories'
 import { deleteEntry, updateEntry } from '#services/ledger'
 import { runLimitCheck } from '#services/limit_checks'
 import { categoryTotals, monthTotals } from '#services/reports'
@@ -21,10 +21,8 @@ import {
   deleteScheduledItem,
   listScheduledItems,
   markPaid,
-  ScheduledItemError,
   unpaidOccurrences,
   updateScheduledItem,
-  type ScheduledItemField,
 } from '#services/scheduled_items'
 import { createAccount, createCategory, waitForLocks } from '#tests/helpers/ledger'
 import {
@@ -37,6 +35,9 @@ import {
   type Home,
 } from '#tests/helpers/scheduled'
 import { memberFor } from '#tests/helpers/households'
+import ScheduledItemException from '#exceptions/scheduled_item_exception'
+import type { ScheduledItemField } from '#exceptions/scheduled_item_exception'
+import CategoryException from '#exceptions/category_exception'
 
 async function assertRefused(
   assert: Assert,
@@ -47,7 +48,7 @@ async function assertRefused(
   try {
     await write()
   } catch (error) {
-    if (!(error instanceof ScheduledItemError)) throw error
+    if (!(error instanceof ScheduledItemException)) throw error
     assert.equal(error.field, field)
     assert.match(error.message, message)
     return
@@ -239,7 +240,7 @@ test.group('Scheduled items', (group) => {
     const refused = await deleteCategory(memberFor(home.person), home.housing.id).catch(
       (error) => error
     )
-    assert.instanceOf(refused, CategoryError)
+    assert.instanceOf(refused, CategoryException)
     assert.match(refused.message, /scheduled cost "Rent" uses this category/)
 
     await deleteAccount(home.bank.id, { ...memberFor(home.person), id: home.bank.userId })

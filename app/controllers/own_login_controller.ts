@@ -1,15 +1,10 @@
-import { errors as vineErrors } from '@vinejs/vine'
-import { beforeDeletingLogin, deleteLogin, PasswordError } from '#services/deleting_login'
-import { HouseholdError } from '#services/households'
+import { beforeDeletingLogin, deleteLogin } from '#services/deleting_login'
 import { unsubscribeDevice } from '#services/push_subscriptions'
 import { formError, isTooMany, waitFor } from '#services/rate_limits'
 import { deleteLoginValidator } from '#validators/login'
 import type { HttpContext } from '@adonisjs/core/http'
 
 const DONE = 'login_deleted'
-
-const fieldError = (field: string, message: string) =>
-  new vineErrors.E_VALIDATION_ERROR([{ field, message, rule: 'login' }])
 
 /**
  * One's own login. For anyone signed in, with or without a household and a confirmed
@@ -30,10 +25,8 @@ export default class OwnLoginController {
     try {
       await deleteLogin(auth.getUserOrFail(), password, request.ip())
     } catch (error) {
-      if (error instanceof PasswordError) throw fieldError('password', error.message)
-      if (error instanceof HouseholdError) throw fieldError('household', error.message)
-      if (isTooMany(error)) throw formError(`Too many attempts, try again ${waitFor(error)}`)
-      throw error
+      if (!isTooMany(error)) throw error
+      throw formError(`Too many attempts, try again ${waitFor(error)}`)
     }
 
     await unsubscribeDevice(ctx)

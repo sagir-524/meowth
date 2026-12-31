@@ -58,7 +58,8 @@ test.group('Leaving, removing and passing on at once', (group) => {
     return settled.map((one) => {
       if (one.status === 'fulfilled') return null
       const { name, message } = one.reason as Error
-      if (!['HouseholdError', 'InvitationError', 'LedgerError'].includes(name)) throw one.reason
+      if (!['HouseholdException', 'InvitationException', 'LedgerException'].includes(name))
+        throw one.reason
       return message
     })
   }

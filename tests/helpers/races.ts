@@ -6,9 +6,21 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /** For people. Whatever else PostgreSQL says is a mistake, but for those below */
 const FOR_PEOPLE = [
-  ...['HouseholdError', 'InvitationError', 'LedgerError', 'LoanError', 'ScheduledItemError'],
-  ...['CategoryError', 'BudgetError', 'AccountError', 'AccessError', 'AttachmentError'],
-  'PasswordError',
+  ...[
+    'HouseholdException',
+    'InvitationException',
+    'LedgerException',
+    'LoanException',
+    'ScheduledItemException',
+  ],
+  ...[
+    'CategoryException',
+    'BudgetException',
+    'AccountException',
+    'AccessException',
+    'AttachmentException',
+  ],
+  'PasswordException',
 ]
 /** The exception handler has words for it when the household is gone */
 const MISSING_ROW = '23503'

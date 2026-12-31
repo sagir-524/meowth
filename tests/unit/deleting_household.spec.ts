@@ -46,7 +46,8 @@ async function refusal(work: () => Promise<unknown>) {
     await work()
   } catch (error) {
     const { name, field, message } = error as Error & { field: string }
-    if (!['HouseholdError', 'InvitationError', 'AccountError'].includes(name)) throw error
+    if (!['HouseholdException', 'InvitationException', 'AccountException'].includes(name))
+      throw error
     return [field, message]
   }
   throw new Error('Expected a refusal')

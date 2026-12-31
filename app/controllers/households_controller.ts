@@ -2,7 +2,7 @@ import Household from '#models/household'
 import { memberOf } from '#middleware/household_middleware'
 import { storageShare } from '#services/attachments'
 import { membersOf } from '#services/household_members'
-import { createHousehold, HouseholdError, switchHousehold } from '#services/households'
+import { createHousehold, switchHousehold } from '#services/households'
 import { invitationsFor, invitationsOf } from '#services/invitations'
 import { beforeDeleting, deleteHousehold } from '#services/deleting_household'
 import { beforeLeaving } from '#services/leaving'
@@ -10,20 +10,8 @@ import InvitationTransformer from '#transformers/invitation_transformer'
 import ReceivedInvitationTransformer from '#transformers/received_invitation_transformer'
 import UserTransformer from '#transformers/user_transformer'
 import { deleteHouseholdValidator, householdValidator } from '#validators/household'
-import { errors as vineErrors } from '@vinejs/vine'
 import type { HttpContext } from '@adonisjs/core/http'
-
-/** For forms: shows a business rule error next to its field */
-async function asFieldError<T>(write: () => Promise<T>): Promise<T> {
-  try {
-    return await write()
-  } catch (error) {
-    if (!(error instanceof HouseholdError)) throw error
-    throw new vineErrors.E_VALIDATION_ERROR([
-      { field: error.field, message: error.message, rule: 'household' },
-    ])
-  }
-}
+import { toastRefusal } from '#utils/refusals'
 
 /** For anyone signed in: these work without a household, but for "show" and "destroy" */
 export default class HouseholdsController {
@@ -61,7 +49,7 @@ export default class HouseholdsController {
 
   async store({ auth, request, response, session }: HttpContext) {
     const input = await request.validateUsing(householdValidator)
-    const household = await asFieldError(() => createHousehold(input, auth.getUserOrFail()))
+    const household = await createHousehold(input, auth.getUserOrFail())
 
     session.flash('success', `Created "${household.name}"`)
     response.redirect().toRoute('dashboard')
@@ -72,7 +60,7 @@ export default class HouseholdsController {
     const { inertia, request, response, session } = ctx
     const { name } = await request.validateUsing(deleteHouseholdValidator)
 
-    const household = await asFieldError(() => deleteHousehold(name, memberOf(ctx)))
+    const household = await deleteHousehold(name, memberOf(ctx))
 
     session.flash(
       'success',
@@ -84,14 +72,13 @@ export default class HouseholdsController {
   }
 
   /** Always to the dashboard: the page they were on can be about the other household */
-  async open({ auth, params, response, session }: HttpContext) {
-    try {
+  async open(ctx: HttpContext) {
+    const { auth, params, response, session } = ctx
+
+    await toastRefusal(ctx, async () => {
       const household = await switchHousehold(Number(params.id), auth.getUserOrFail())
       session.flash('success', `Opened "${household.name}"`)
-    } catch (error) {
-      if (!(error instanceof HouseholdError)) throw error
-      session.flash('error', error.message)
-    }
+    })
 
     response.redirect().toRoute('dashboard')
   }

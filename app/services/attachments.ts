@@ -5,7 +5,6 @@ import Attachment from '#models/attachment'
 import Household from '#models/household'
 import { onlyVisibleEntries, onlyVisibleLoans, refusalToChange } from '#services/account_access'
 import { openFile, removeFiles, storeFiles } from '#services/attachment_store'
-import { StoreUnavailableException } from '#exceptions/store_unavailable_exception'
 import { memberIds } from '#services/household_members'
 import { parseFileSize } from '#utils/file_size'
 import { detectType } from '#services/file_type'
@@ -22,6 +21,8 @@ import type { HouseholdRef, Member } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 import { isId } from '#utils/ids'
+import AttachmentException from '#exceptions/attachment_exception'
+import StoreUnavailableException from '#exceptions/store_unavailable_exception'
 
 export { attachmentsPath } from '#services/attachment_disks'
 export { removeFiles }
@@ -47,12 +48,6 @@ export type Upload = {
 }
 
 export type AttachmentChanges = { add: Upload[]; removeIds: number[] }
-
-/** Thrown for a file that cannot be attached. The message can be shown. */
-export class AttachmentError extends Error {
-  name = 'AttachmentError'
-  readonly field = 'attachments'
-}
 
 type EntryRow = Pick<Transaction, 'id' | 'householdId' | 'fromAccountId' | 'toAccountId'>
 
@@ -82,19 +77,19 @@ export function cleanName(name: string) {
 async function check(uploads: Upload[]) {
   if (uploads.length > MAX_ATTACHMENTS) {
     const extra = cleanName(uploads[MAX_ATTACHMENTS].name)
-    throw new AttachmentError(attachmentMessages.tooMany(extra))
+    throw new AttachmentException(attachmentMessages.tooMany(extra))
   }
 
   const files = []
   for (const { tmpPath, size, name: given } of uploads) {
     const name = cleanName(given)
-    if (size === 0) throw new AttachmentError(attachmentMessages.empty(name))
+    if (size === 0) throw new AttachmentException(attachmentMessages.empty(name))
     if (size > MAX_ATTACHMENT_SIZE || !tmpPath) {
-      throw new AttachmentError(attachmentMessages.tooLarge(name))
+      throw new AttachmentException(attachmentMessages.tooLarge(name))
     }
 
     const type = detectType(await readFile(tmpPath))
-    if (!type) throw new AttachmentError(attachmentMessages.wrongType(name))
+    if (!type) throw new AttachmentException(attachmentMessages.wrongType(name))
 
     files.push({ tmpPath, name, size, type, storagePath: randomUUID() })
   }
@@ -118,7 +113,7 @@ export async function saveWithAttachments<T extends EntryRow>(
   const files = await check(add)
   await storeFiles(files).catch((error) => {
     if (!(error instanceof StoreUnavailableException)) throw error
-    throw new AttachmentError(attachmentMessages.unavailable)
+    throw new AttachmentException(attachmentMessages.unavailable)
   })
 
   let removed: string[] = []
@@ -128,7 +123,7 @@ export async function saveWithAttachments<T extends EntryRow>(
     entry = await db.transaction(async (client) => {
       const saved = await write(client)
       if (saved.householdId !== member.householdId) {
-        throw new AttachmentError('This entry does not exist')
+        throw new AttachmentException('This entry does not exist')
       }
       if (files.length || removeIds.length) await checkCanAttach(saved, member, client)
       removed = await removeRows(saved, removeIds, member, client)
@@ -140,7 +135,7 @@ export async function saveWithAttachments<T extends EntryRow>(
           .count('* as count')
         const room = MAX_ATTACHMENTS - count
         if (files.length > room) {
-          throw new AttachmentError(attachmentMessages.tooMany(files[Math.max(0, room)].name))
+          throw new AttachmentException(attachmentMessages.tooMany(files[Math.max(0, room)].name))
         }
 
         await Attachment.createMany(
@@ -205,7 +200,7 @@ async function checkStorage(household: HouseholdRef, client: TransactionClientCo
     household.householdId,
   ])
   if ((await storedBytes(client, household)) > MAX_HOUSEHOLD_STORAGE) {
-    throw new AttachmentError(attachmentMessages.householdFull)
+    throw new AttachmentException(attachmentMessages.householdFull)
   }
 
   await client.rawQuery('select pg_advisory_xact_lock(hashtext(?))', [STORAGE_LOCK])
@@ -213,7 +208,7 @@ async function checkStorage(household: HouseholdRef, client: TransactionClientCo
   const limit = parseFileSize(env.get('ATTACHMENTS_TOTAL_LIMIT', DEFAULT_TOTAL_LIMIT))!
   if ((await storedBytes(client)) > limit) {
     logger.warn('Refused files, as ATTACHMENTS_TOTAL_LIMIT is reached')
-    throw new AttachmentError(attachmentMessages.appFull)
+    throw new AttachmentException(attachmentMessages.appFull)
   }
 }
 
@@ -270,7 +265,7 @@ export async function storageShare({ id, householdId }: Member): Promise<number 
 /** The ledger checks this too, but "write" need not be the ledger's */
 async function checkCanAttach(entry: EntryRow, member: Member, client: TransactionClientContract) {
   if ((await refusalToChange(member, entry, client)) !== null) {
-    throw new AttachmentError('You cannot change the files of this entry')
+    throw new AttachmentException('You cannot change the files of this entry')
   }
 }
 
@@ -295,7 +290,7 @@ async function removeRows(
       either.where('transactionId', entryId).orWhere((other) => onlyVisibleFiles(other, member))
     )
   if (rows.some((row) => row.transactionId !== entryId)) {
-    throw new AttachmentError('That file is not attached to this entry')
+    throw new AttachmentException('That file is not attached to this entry')
   }
   await Attachment.query({ client })
     .whereIn(

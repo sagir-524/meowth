@@ -4,22 +4,14 @@ import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type { Rights } from '#services/account_access'
-import { AccountError, updateAccount } from '#services/accounts'
+import { updateAccount } from '#services/accounts'
 import { today } from '#utils/dates'
-import {
-  countCash,
-  createEntry,
-  deleteEntry,
-  LedgerError,
-  updateEntry,
-  type EntryInput,
-} from '#services/ledger'
+import { countCash, createEntry, deleteEntry, updateEntry, type EntryInput } from '#services/ledger'
 import {
   addRepayment,
   createLoan,
   deleteLoan,
   deleteRepayment,
-  LoanError,
   updateLoan,
   updateRepayment,
 } from '#services/loans'
@@ -37,6 +29,9 @@ import {
 import { createOtherHousehold, memberFor } from '#tests/helpers/households'
 import { takingBack } from '#tests/helpers/private_household'
 import { signedIn } from '#tests/helpers/reports'
+import AccountException from '#exceptions/account_exception'
+import LedgerException from '#exceptions/ledger_exception'
+import LoanException from '#exceptions/loan_exception'
 
 /**
  * What the app answers when someone uses an account that is not theirs. Which
@@ -478,7 +473,7 @@ async function accepts(write: () => Promise<unknown>) {
       await write()
       return true
     } catch (error) {
-      const refusals = [LedgerError, LoanError, AccountError]
+      const refusals = [LedgerException, LoanException, AccountException]
       if (refusals.some((refusal) => error instanceof refusal)) return false
       throw error
     }

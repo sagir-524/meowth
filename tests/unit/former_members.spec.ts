@@ -396,7 +396,7 @@ test.group('Someone leaves a household', (group) => {
           ),
       ]) {
         const error = await refusal(write)
-        assert.deepEqual([error.name, error.message], ['LedgerError', HAS_FORMER])
+        assert.deepEqual([error.name, error.message], ['LedgerException', HAS_FORMER])
       }
     }
     assert.deepEqual(await Transaction.query().orderBy('id').pojo(), before)

@@ -623,7 +623,7 @@ test.group('Deleting a login', (group) => {
     const before = await everyRow()
 
     assert.deepEqual(await refusal(() => remove(ann)), [
-      'HouseholdError',
+      'HouseholdException',
       'There are other members in "Family", which you own. Pass it on to one of them or remove them first',
     ])
 
@@ -637,7 +637,7 @@ test.group('Deleting a login', (group) => {
     const guess = () => deleteLogin(ben, 'wrong', IP)
 
     for (let time = 1; time < FAILURES_PER_EMAIL_AND_IP; time++) {
-      assert.deepEqual(await refusal(guess), ['PasswordError', 'This is not your password'])
+      assert.deepEqual(await refusal(guess), ['PasswordException', 'This is not your password'])
     }
     // The last one that is allowed is a guess at the sign-in form
     const failing = async () => {
@@ -658,7 +658,7 @@ test.group('Deleting a login', (group) => {
     await ben.merge({ password: 'another password' }).save()
 
     const [name, message] = await refusal(() => remove(old))
-    assert.equal(name, 'PasswordError')
+    assert.equal(name, 'PasswordException')
     assert.match(message, /^Your password has just been changed/)
     await ben.refresh()
     assert.isNull(ben.deletedAt)
@@ -954,7 +954,7 @@ test.group('Deleting a login, and loans that are shared', (group) => {
     const assertKept = async (why: string) => {
       assert.deepEqual(await offered(), [], why)
       for (const { id } of [onAnn, ofUsual]) {
-        assert.equal(await refused(() => deleteLostRepayment(id, asAnn)), 'LedgerError', why)
+        assert.equal(await refused(() => deleteLostRepayment(id, asAnn)), 'LedgerException', why)
         assert.exists(await Transaction.find(id), why)
       }
     }
@@ -988,13 +988,13 @@ test.group('Deleting a login, and loans that are shared', (group) => {
     const guest = await createPerson({ household: home.household })
     const asGuest = memberIn(guest, home.household)
     assert.deepEqual(await offered(asGuest), [])
-    assert.equal(await refused(() => deleteLostRepayment(onAnn.id, asGuest)), 'LedgerError')
+    assert.equal(await refused(() => deleteLostRepayment(onAnn.id, asGuest)), 'LedgerException')
 
     await deleteLostRepayment(onAnn.id, asAnn)
     assert.exists(await Loan.find(loan.id))
     await deleteLostRepayment(second.id, asAnn)
     assert.deepEqual(await balancesOf([annBank]), { 'Ann bank': before['Ann bank'] - 101 })
-    assert.equal(await refused(() => deleteLostRepayment(ofUsual.id, asAnn)), 'LedgerError')
+    assert.equal(await refused(() => deleteLostRepayment(ofUsual.id, asAnn)), 'LedgerException')
     assert.equal(ann.id, annBank.userId)
   })
 
@@ -1005,7 +1005,7 @@ test.group('Deleting a login, and loans that are shared', (group) => {
     await setSharing(loan.id, sharing({ to: [cat] }), asBen)
     const { id } = await addRepayment(loan.id, repaying(annBank, 100), asCat)
     await remove(ben)
-    assert.equal(await refused(() => deleteLostRepayment(id, asAnn)), 'LedgerError')
+    assert.equal(await refused(() => deleteLostRepayment(id, asAnn)), 'LedgerException')
 
     // She has nothing of her own in it, and her share does not come back
     await leave(asCat)

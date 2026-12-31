@@ -45,7 +45,8 @@ export default class AttachmentsOrphans extends BaseCommand {
     const { default: env } = await import('#start/env')
     const { describeStore } = await import('#services/attachment_store')
     const { findOrphans, removeOrphans } = await import('#services/attachment_orphans')
-    const { StoreUnavailableException } = await import('#exceptions/store_unavailable_exception')
+    const { default: StoreUnavailableException } =
+      await import('#exceptions/store_unavailable_exception')
 
     this.logger.info(
       `Database: ${env.get('DB_DATABASE')} at ${env.get('DB_HOST')}:${env.get('DB_PORT')}`

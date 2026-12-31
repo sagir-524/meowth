@@ -1,16 +1,10 @@
 import { finished } from 'node:stream/promises'
-import { errors as vineErrors } from '@vinejs/vine'
 import type { HttpContext } from '@adonisjs/core/http'
 import { memberOf } from '#middleware/household_middleware'
-import {
-  cancelInvitation,
-  INVITATION_DAYS,
-  InvitationError,
-  invite,
-  resendInvitation,
-} from '#services/invitations'
+import { cancelInvitation, INVITATION_DAYS, invite, resendInvitation } from '#services/invitations'
 import { formError, isTooMany, waitFor } from '#services/rate_limits'
 import { emailValidator } from '#validators/user'
+import { toastRefusal } from '#utils/refusals'
 
 const tooMany = (error: Parameters<typeof waitFor>[0]) =>
   `Too many invitations were sent, try again ${waitFor(error)}`
@@ -25,12 +19,8 @@ export default class InvitationsController {
     try {
       await invite(email, memberOf(ctx), request.ip(), finished(response.response))
     } catch (error) {
-      if (isTooMany(error)) throw formError(tooMany(error))
-      if (!(error instanceof InvitationError)) throw error
-      if (error.field !== 'email') throw formError(error.message)
-      throw new vineErrors.E_VALIDATION_ERROR([
-        { field: 'email', message: error.message, rule: 'invitation' },
-      ])
+      if (!isTooMany(error)) throw error
+      throw formError(tooMany(error))
     }
 
     session.flash('success', `Invited ${email}`)
@@ -58,13 +48,14 @@ export default class InvitationsController {
   }
 
   /** A button without a form, so a refusal is shown as a toast */
-  async #act({ response, session }: HttpContext, action: () => Promise<string>) {
+  async #act(ctx: HttpContext, action: () => Promise<string>) {
+    const { response, session } = ctx
+
     try {
-      session.flash('success', await action())
+      await toastRefusal(ctx, async () => session.flash('success', await action()))
     } catch (error) {
-      if (isTooMany(error)) session.flash('error', tooMany(error))
-      else if (error instanceof InvitationError) session.flash('error', error.message)
-      else throw error
+      if (!isTooMany(error)) throw error
+      session.flash('error', tooMany(error))
     }
 
     response.redirect().toRoute('households.show')

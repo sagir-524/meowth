@@ -2,9 +2,9 @@ import Household from '#models/household'
 import app from '@adonisjs/core/services/app'
 import { errors } from '@adonisjs/shield'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
-import { StaleHouseholdException } from '#exceptions/stale_household_exception'
-import { StoreUnavailableException } from '#exceptions/store_unavailable_exception'
 import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/http'
+import StoreUnavailableException from '#exceptions/store_unavailable_exception'
+import { backWithToast } from '#utils/refusals'
 
 export default class HttpExceptionHandler extends ExceptionHandler {
   /**
@@ -41,26 +41,22 @@ export default class HttpExceptionHandler extends ExceptionHandler {
       // The session ended while a page was open. The page we go back to brings a
       // new token, so the same form can be sent again.
       const message = 'This page was open for too long, so nothing was saved. Please try again.'
-      return this.refuse(ctx, 'expired', message)
-    }
-    if (error instanceof StaleHouseholdException) {
-      return this.refuse(ctx, 'household', error.message)
+      return backWithToast(ctx, 'expired', message)
     }
     // They, or someone they named, left the household while this was being saved
     if ((error as { constraint?: string } | null)?.constraint === 'household_members_not_former') {
       const message =
         'Someone has just left this household, so nothing was saved. Reload the page and try again.'
-      return this.refuse(ctx, 'household', message)
+      return backWithToast(ctx, 'household', message)
     }
     // The same for a request that was running while they deleted their login
     if ((error as { constraint?: string } | null)?.constraint === 'users_not_deleted') {
-      return this.refuse(ctx, 'form', 'This login has been deleted, so nothing was saved.')
+      return backWithToast(ctx, 'form', 'This login has been deleted, so nothing was saved.')
     }
     if (await this.isHouseholdGone(error, ctx)) {
       const message = 'This household has just been deleted, so nothing was saved.'
-      return this.refuse(ctx, 'household', message)
+      return backWithToast(ctx, 'household', message)
     }
-    if (error instanceof StoreUnavailableException) return this.fileUnavailable(error, ctx)
 
     return super.handle(error, ctx)
   }
@@ -83,27 +79,6 @@ export default class HttpExceptionHandler extends ExceptionHandler {
   private async isHouseholdGone(error: unknown, { member }: HttpContext) {
     if ((error as { code?: string } | null)?.code !== '23503' || !member) return false
     return (await Household.find(member.householdId)) === null
-  }
-
-  /** In development too, where any other error shows its details */
-  private async fileUnavailable(
-    { status, message }: StoreUnavailableException,
-    { request, response, inertia }: HttpContext
-  ) {
-    response.status(status)
-    if (request.accepts(['html', 'json']) === 'json') return response.send({ message })
-    return response.send(await inertia.render('errors/file_unavailable', {}))
-  }
-
-  /**
-   * Goes back to the form that was sent. The entry in "inputErrorsBag" matters:
-   * Inertia takes empty errors for a success, so the form would close and lose
-   * what was typed.
-   */
-  private refuse({ session, response }: HttpContext, field: string, message: string) {
-    session.flash('error', message)
-    session.flash('inputErrorsBag', { [field]: [message] })
-    response.redirect().withQs().back()
   }
 
   /**

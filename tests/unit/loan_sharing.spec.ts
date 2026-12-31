@@ -6,11 +6,12 @@ import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { today } from '#utils/dates'
-import { addRepayment, createLoan, findLoan, LoanError } from '#services/loans'
+import { addRepayment, createLoan, findLoan } from '#services/loans'
 import { setSharing, sharingOf } from '#services/loan_sharing'
 import type { Member } from '#services/households/member'
 import { createOtherHousehold, createPerson, leave, memberFor } from '#tests/helpers/households'
 import { createAccount, giveAccess } from '#tests/helpers/ledger'
+import LoanException from '#exceptions/loan_exception'
 
 /**
  * Who a loan can be shared with, and by whom. What people can then do with it is in
@@ -71,7 +72,7 @@ async function assertRefused(
     () => null,
     (reason) => reason
   )
-  assert.instanceOf(error, LoanError)
+  assert.instanceOf(error, LoanException)
   assert.deepEqual([error.field, error.message], [field, message])
 }
 

@@ -2,10 +2,10 @@ import AccountOptionTransformer from '#transformers/account_option_transformer'
 import CategoryOptionTransformer from '#transformers/category_option_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
 import UserTransformer from '#transformers/user_transformer'
-import { createEntry, deleteEntry, LedgerError, updateEntry } from '#services/ledger'
+import { createEntry, deleteEntry, updateEntry } from '#services/ledger'
 import { changeableEntries, lostRepayments } from '#services/account_access'
 import { deleteLostRepayment } from '#services/loans'
-import { AttachmentError, removeFiles, saveWithAttachments } from '#services/attachments'
+import { removeFiles, saveWithAttachments } from '#services/attachments'
 import { currentMonth } from '#utils/dates'
 import { costPaidBy } from '#services/scheduled_payments'
 import { formatWithSign } from '#utils/money'
@@ -17,21 +17,9 @@ import {
   listEntries,
 } from '#services/transactions'
 import { readFilters, validateEntry, validateRemovals } from '#validators/transaction'
-import { errors as vineErrors } from '@vinejs/vine'
 import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'
-
-/** For forms: shows a business rule error next to its field */
-async function asFieldError<T>(write: () => Promise<T>): Promise<T> {
-  try {
-    return await write()
-  } catch (error) {
-    if (!(error instanceof LedgerError || error instanceof AttachmentError)) throw error
-    throw new vineErrors.E_VALIDATION_ERROR([
-      { field: error.field, message: error.message, rule: 'ledger' },
-    ])
-  }
-}
+import { toastRefusal } from '#utils/refusals'
 
 export default class TransactionsController {
   async index(ctx: HttpContext) {
@@ -69,12 +57,10 @@ export default class TransactionsController {
     const member = memberOf(ctx)
     const input = await validateEntry(request)
 
-    await asFieldError(() =>
-      saveWithAttachments(
-        (client) => createEntry(input, member, { client }),
-        { add: ctx.uploads ?? [], removeIds: [] },
-        member
-      )
+    await saveWithAttachments(
+      (client) => createEntry(input, member, { client }),
+      { add: ctx.uploads ?? [], removeIds: [] },
+      member
     )
 
     session.flash('success', `Added ${input.type} of ${formatWithSign(input.amount)}`)
@@ -90,12 +76,10 @@ export default class TransactionsController {
 
     const changes = { add: ctx.uploads ?? [], removeIds: await validateRemovals(request) }
 
-    const entry = await asFieldError(() =>
-      saveWithAttachments(
-        (client) => updateEntry(before.id, input, member, { client }),
-        changes,
-        member
-      )
+    const entry = await saveWithAttachments(
+      (client) => updateEntry(before.id, input, member, { client }),
+      changes,
+      member
     )
 
     session.flash('success', `Saved ${input.type} of ${formatWithSign(input.amount)}`)
@@ -111,7 +95,8 @@ export default class TransactionsController {
     // Asked first, as deleting the entry removes the link
     const cost = await costPaidBy(member, id)
 
-    try {
+    // A button without a form
+    await toastRefusal(ctx, async () => {
       const entry =
         loanPart === 'repayment'
           ? await deleteLostRepayment(id, member)
@@ -121,11 +106,7 @@ export default class TransactionsController {
       const what = loanPart ?? entry.type
       session.flash('success', `Deleted ${what} of ${formatWithSign(entry.amount)}${due}`)
       await this.#warn(ctx, [entry.fromAccountId, entry.toAccountId])
-    } catch (error) {
-      // A button without a form, so a refusal is shown as a toast
-      if (!(error instanceof LedgerError)) throw error
-      session.flash('error', error.message)
-    }
+    })
 
     this.#back(ctx)
   }

@@ -610,7 +610,7 @@ test.group('Invitations, two at once', (group) => {
     const settled = await Promise.allSettled(work)
     for (const one of settled) {
       // Never a deadlock, or anything else that only the database refuses
-      if (one.status === 'rejected' && one.reason.name !== 'InvitationError') throw one.reason
+      if (one.status === 'rejected' && one.reason.name !== 'InvitationException') throw one.reason
     }
     return settled.map((one) => one.status === 'fulfilled')
   }

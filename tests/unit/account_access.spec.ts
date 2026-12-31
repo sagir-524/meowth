@@ -15,7 +15,6 @@ import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import {
-  AccessError,
   accessTo,
   canManageLoan,
   canSeeEntry,
@@ -72,6 +71,7 @@ import {
   waitForLocks,
 } from '#tests/helpers/ledger'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import AccessException from '#exceptions/access_exception'
 
 const details = () => ({ date: today(), note: null as string | null })
 
@@ -512,7 +512,10 @@ test.group('Account access, every action', (group) => {
           }
 
           const error = await refusal(() => run(scene))
-          assert.match(error.name, /^(Ledger|Loan|ScheduledItem|Attachment|Account|Access)Error$/)
+          assert.match(
+            error.name,
+            /^(Ledger|Loan|ScheduledItem|Attachment|Account|Access)Exception$/
+          )
           assert.isString(error.field, who)
           // Also no digits, as they could be an amount
           assert.notMatch(error.message, /[৳\d]/, who)
@@ -904,7 +907,7 @@ test.group('Account access', (group) => {
       ['person', /not in this/, () => setAccess(cash.id, 2 ** 40, all, memberFor(owner))],
     ] as const) {
       const error = await refusal(write)
-      assert.instanceOf(error, AccessError)
+      assert.instanceOf(error, AccessException)
       assert.equal(error.field, field)
       assert.match(error.message, message)
     }

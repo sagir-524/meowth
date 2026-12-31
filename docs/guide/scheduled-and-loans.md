@@ -2,7 +2,7 @@
 
 ## Scheduled costs and reminders
 
-- `app/services/scheduled_items.ts` owns scheduled costs and throws `ScheduledItemError` with a `field`, also for what the ledger refuses. A cost is only a plan until `markPaid` records its expense through the ledger. The row in `scheduled_payments`, unique per item and due date, is what makes that happen once.
+- `app/services/scheduled_items.ts` owns scheduled costs and throws `ScheduledItemException` with a `field`, also for what the ledger refuses. A cost is only a plan until `markPaid` records its expense through the ledger. The row in `scheduled_payments`, unique per item and due date, is what makes that happen once.
 - A cost stays in the household it was made in. PostgreSQL refuses a category, an account owner or a creator that is not of it, and a payment that links two households. Its row has `account_owner_id`: `checkReferences` returns it, so save it with `account_id`. Deleting the account clears both, in all households of its owner. When its owner leaves the household, `releaseScheduledItems` clears both there, and makes costs that were for them the household's.
 - Due dates are always counted from `anchor_on` (`occurrence` in `app/utils/dates.ts`), never from the last one, so that the 31st returns after February. Only a new due date or frequency moves the anchor.
 - `next_due_on` is the first unpaid date and is only set by `saveNextDue` or a new schedule. Read due dates with `unpaidOccurrences(household, { from?, to })`, as an item can have several.
@@ -20,7 +20,7 @@
 
 ## Loans
 
-- `app/services/loans.ts` owns loans and their entries and throws `LoanError` with a `field`. The ledger refuses to change or delete a loan entry. Loans are not income or spending, and never queue limit checks.
+- `app/services/loans.ts` owns loans and their entries and throws `LoanException` with a `field`. The ledger refuses to change or delete a loan entry. Loans are not income or spending, and never queue limit checks.
 - A loan has at most one `opening` entry (lent: from the account; borrowed: to it); `repayment` entries go the other way. A loan with `predates_app` has no opening entry, because opening balances include it; its amount is what was still owed.
 - A loan stays in the household it was made in (`loans.household_id`), also one without entries. PostgreSQL refuses an entry of another household for it, and a creator who is not a member. Once one of its entries is on an account of a former member, the loan cannot be changed or deleted, nor can that entry, but it can be repaid on other accounts, and shared otherwise. Every function takes the `Member` or household.
 - Outstanding (amount minus repayments) and settled are computed, never stored. Screens take them, and the totals, from `listLoans`, `findLoan` and `loanTotals`, which take the `Member` and cover visible loans.

@@ -9,21 +9,13 @@ import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { today } from '#utils/dates'
-import {
-  countCash,
-  createEntry,
-  deleteEntry,
-  LedgerError,
-  updateEntry,
-  type EntryInput,
-} from '#services/ledger'
+import { countCash, createEntry, deleteEntry, updateEntry, type EntryInput } from '#services/ledger'
 import { createLoan } from '#services/loans'
 import { categoryTotals, contributions, monthTotals } from '#services/reports'
 import {
   createScheduledItem,
   listScheduledItems,
   markPaid,
-  ScheduledItemError,
   updateScheduledItem,
   type ScheduledItemInput,
 } from '#services/scheduled_items'
@@ -39,6 +31,8 @@ import {
   loanColumns,
 } from '#tests/helpers/ledger'
 import { NOW } from '#tests/helpers/scheduled'
+import LedgerException from '#exceptions/ledger_exception'
+import ScheduledItemException from '#exceptions/scheduled_item_exception'
 
 const UNKNOWN = 2_100_000_000
 const NOT_HERE = 'This person is not in your household'
@@ -115,7 +109,8 @@ async function assertNotHere(assert: Assert, write: () => Promise<unknown>) {
   try {
     await write()
   } catch (error) {
-    if (!(error instanceof LedgerError) && !(error instanceof ScheduledItemError)) throw error
+    if (!(error instanceof LedgerException) && !(error instanceof ScheduledItemException))
+      throw error
     assert.equal(error.field, 'personalForId')
     assert.equal(error.message, NOT_HERE)
     return

@@ -21,11 +21,9 @@ import {
   deleteRepayment,
   findLoan,
   listLoans,
-  LoanError,
   loanTotals,
   updateLoan,
   updateRepayment,
-  type LoanField,
   type NewLoanInput,
   type RepaymentInput,
 } from '#services/loans'
@@ -45,6 +43,8 @@ import type User from '#models/user'
 import type Account from '#models/account'
 import { removePeople, memberFor, firstMember } from '#tests/helpers/households'
 import type { Member } from '#services/households/member'
+import LoanException from '#exceptions/loan_exception'
+import type { LoanField } from '#exceptions/loan_exception'
 
 /** The first person, in the household that "createCategory" and "createPerson" use. Set before each test. */
 let ours: Member
@@ -114,7 +114,7 @@ async function assertRefused(
   try {
     await write()
   } catch (error) {
-    if (!(error instanceof LoanError)) throw error
+    if (!(error instanceof LoanException)) throw error
     assert.equal(error.field, field)
     assert.match(error.message, message)
     return

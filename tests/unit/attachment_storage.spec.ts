@@ -6,12 +6,7 @@ import Transaction from '#models/transaction'
 import { test } from '@japa/runner'
 import { today } from '#utils/dates'
 import { attachmentMessages, MAX_HOUSEHOLD_STORAGE } from '#services/attachment_rules'
-import {
-  AttachmentError,
-  attachmentsPath,
-  saveWithAttachments,
-  storageShare,
-} from '#services/attachments'
+import { attachmentsPath, saveWithAttachments, storageShare } from '#services/attachments'
 import { joinHousehold } from '#services/households'
 import { parseFileSize } from '#utils/file_size'
 import { createEntry, deleteEntry, updateEntry, type EntryInput } from '#services/ledger'
@@ -30,6 +25,7 @@ import { join } from 'node:path'
 import type User from '#models/user'
 import type { Member } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import AttachmentException from '#exceptions/attachment_exception'
 
 const CONTENT = '%PDF-1.4'
 const SIZE = CONTENT.length
@@ -116,7 +112,7 @@ test.group('Attachment storage', (group) => {
 
     const error = await add(me).catch((thrown) => thrown)
 
-    assert.instanceOf(error, AttachmentError)
+    assert.instanceOf(error, AttachmentException)
     assert.equal(error.field, 'attachments')
     assert.equal(error.message, attachmentMessages.householdFull)
     assert.isEmpty(await stored())

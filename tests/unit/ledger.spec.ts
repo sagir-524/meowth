@@ -20,17 +20,11 @@ import {
   loanColumns,
   insertEntry,
 } from '#tests/helpers/ledger'
-import {
-  countCash,
-  createEntry,
-  deleteEntry,
-  LedgerError,
-  updateEntry,
-  type EntryInput,
-  type LedgerField,
-} from '#services/ledger'
+import { countCash, createEntry, deleteEntry, updateEntry, type EntryInput } from '#services/ledger'
 import { MAX_AMOUNT } from '#utils/money'
 import { removePeople, memberFor } from '#tests/helpers/households'
+import LedgerException from '#exceptions/ledger_exception'
+import type { LedgerField } from '#exceptions/ledger_exception'
 
 const DATE = '2026-01-31'
 
@@ -122,7 +116,7 @@ async function assertRefused(
   try {
     await write()
   } catch (error) {
-    if (!(error instanceof LedgerError)) {
+    if (!(error instanceof LedgerException)) {
       throw error
     }
     assert.equal(error.field, field)

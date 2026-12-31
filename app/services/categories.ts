@@ -8,6 +8,7 @@ import type { HouseholdRef, Member } from '#services/households/member'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { isId, safeId } from '#utils/ids'
 import { isConflict } from '#utils/pg_errors'
+import CategoryException from '#exceptions/category_exception'
 
 /**
  * Categories and subcategories. There are two levels only: a subcategory has a
@@ -24,23 +25,6 @@ import { isConflict } from '#utils/pg_errors'
  */
 
 export type CategoryKind = Category['kind']
-
-export type CategoryField = 'category' | 'name' | 'kind' | 'parentId'
-
-/**
- * Thrown for input that breaks a business rule. The message can be shown to
- * people. "category" means the category itself, not one input.
- */
-export class CategoryError extends Error {
-  name = 'CategoryError'
-
-  constructor(
-    readonly field: CategoryField,
-    message: string
-  ) {
-    super(message)
-  }
-}
 
 export type CategoryInput = {
   name: string
@@ -162,24 +146,24 @@ export async function updateCategory(
       const rows = await lockRows(household, [id, parentId], client)
       const category = await findLockedOrFail(household, id, rows, client)
       if (category.archivedAt) {
-        throw new CategoryError('category', 'Restore this category before changing it')
+        throw new CategoryException('category', 'Restore this category before changing it')
       }
       if (category.systemKey) {
-        throw new CategoryError('category', 'Built-in categories cannot be changed')
+        throw new CategoryException('category', 'Built-in categories cannot be changed')
       }
       if (parentId === category.id) {
-        throw new CategoryError('parentId', 'A category cannot be its own parent')
+        throw new CategoryException('parentId', 'A category cannot be its own parent')
       }
 
       if (parentId !== null) {
         if (await hasChildren(household, category.id, client)) {
-          throw new CategoryError(
+          throw new CategoryException(
             'parentId',
             'This category has subcategories, so it cannot be moved under another one'
           )
         }
         const parent = rows.find((row) => row.id === parentId)
-        if (!parent) throw new CategoryError('parentId', 'This category does not exist')
+        if (!parent) throw new CategoryException('parentId', 'This category does not exist')
         checkParent(parent, category.kind, category.id)
       }
 
@@ -203,7 +187,7 @@ export async function archiveCategory(household: HouseholdRef, id: number): Prom
     const category = await findLockedOrFail(household, id, rows, client)
     if (category.archivedAt) return category
     if (category.systemKey) {
-      throw new CategoryError('category', 'Built-in categories cannot be archived')
+      throw new CategoryException('category', 'Built-in categories cannot be archived')
     }
 
     // Looked up again now that the parent is locked: the first query does not
@@ -240,15 +224,15 @@ export async function restoreCategory(household: HouseholdRef, id: number): Prom
       name = category.name
 
       if (category.systemKey) {
-        throw new CategoryError('category', 'Built-in categories cannot be changed')
+        throw new CategoryException('category', 'Built-in categories cannot be changed')
       }
       if (category.parentId !== null) {
         const parent = rows.find((row) => row.id === category.parentId)
         if (!parent) {
-          throw new CategoryError('category', 'This category was just moved. Try again')
+          throw new CategoryException('category', 'This category was just moved. Try again')
         }
         if (parent.archivedAt) {
-          throw new CategoryError('category', `Restore "${parent.name}" first`)
+          throw new CategoryException('category', `Restore "${parent.name}" first`)
         }
       }
 
@@ -257,7 +241,7 @@ export async function restoreCategory(household: HouseholdRef, id: number): Prom
     })
   } catch (error) {
     if (isConflict(error, NAME_TAKEN)) {
-      throw new CategoryError(
+      throw new CategoryException(
         'category',
         `"${name}" cannot be restored: another active category here has this name. Rename that one first`
       )
@@ -275,18 +259,21 @@ export async function deleteCategory(household: HouseholdRef, id: number): Promi
     const rows = await lockRows(household, [id], client)
     const category = await findLockedOrFail(household, id, rows, client)
     if (category.systemKey) {
-      throw new CategoryError('category', 'Built-in categories cannot be deleted')
+      throw new CategoryException('category', 'Built-in categories cannot be deleted')
     }
     if (await hasChildren(household, category.id, client)) {
-      throw new CategoryError('category', 'Delete its subcategories first')
+      throw new CategoryException('category', 'Delete its subcategories first')
     }
     const entry = await Transaction.query({ client }).where('categoryId', category.id).first()
     if (entry) {
-      throw new CategoryError('category', 'This category has entries, so it can only be archived')
+      throw new CategoryException(
+        'category',
+        'This category has entries, so it can only be archived'
+      )
     }
     const item = await ScheduledItem.query({ client }).where('categoryId', category.id).first()
     if (item) {
-      throw new CategoryError(
+      throw new CategoryException(
         'category',
         `The scheduled cost "${item.name}" uses this category. Change or delete it first`
       )
@@ -333,7 +320,7 @@ export async function addStarterCategories(household: HouseholdRef): Promise<num
 
       const custom = await ownCategories(household, client).whereNull('systemKey').first()
       if (custom) {
-        throw new CategoryError(
+        throw new CategoryException(
           'category',
           'Categories already exist, so the starter set cannot be added'
         )
@@ -361,7 +348,7 @@ export async function addStarterCategories(household: HouseholdRef): Promise<num
   } catch (error) {
     // A custom category saved between the check and the insert
     if (isConflict(error, NAME_TAKEN)) {
-      throw new CategoryError(
+      throw new CategoryException(
         'category',
         'Categories were added at the same time. Nothing was changed'
       )
@@ -372,15 +359,16 @@ export async function addStarterCategories(household: HouseholdRef): Promise<num
 
 function checkName(value: string) {
   const name = value.trim()
-  if (name.length === 0) throw new CategoryError('name', 'Enter the name')
-  if (name.length > 100) throw new CategoryError('name', 'The name must be 100 characters or fewer')
+  if (name.length === 0) throw new CategoryException('name', 'Enter the name')
+  if (name.length > 100)
+    throw new CategoryException('name', 'The name must be 100 characters or fewer')
 
   return name
 }
 
 function checkKind(kind: unknown): CategoryKind {
   if (kind !== 'income' && kind !== 'expense') {
-    throw new CategoryError('kind', 'Choose income or expense')
+    throw new CategoryException('kind', 'Choose income or expense')
   }
   return kind
 }
@@ -419,7 +407,7 @@ async function findLockedOrFail(
 /** Locks a parent for a write under it, and refuses a missing one */
 async function lockParent(household: HouseholdRef, id: number, client: TransactionClientContract) {
   const [parent] = await lockRows(household, [id], client)
-  if (!parent) throw new CategoryError('parentId', 'This category does not exist')
+  if (!parent) throw new CategoryException('parentId', 'This category does not exist')
 
   return parent
 }
@@ -431,19 +419,19 @@ async function hasChildren(household: HouseholdRef, id: number, client: Transact
 /** Checks a parent that a category is about to get. The parent is locked. */
 function checkParent(parent: Category, kind: CategoryKind, self: number | null) {
   if (parent.id === self) {
-    throw new CategoryError('parentId', 'A category cannot be its own parent')
+    throw new CategoryException('parentId', 'A category cannot be its own parent')
   }
   if (parent.kind !== kind) {
-    throw new CategoryError('parentId', 'The parent must be of the same kind')
+    throw new CategoryException('parentId', 'The parent must be of the same kind')
   }
   if (parent.archivedAt) {
-    throw new CategoryError('parentId', `"${parent.name}" is archived. Choose another parent`)
+    throw new CategoryException('parentId', `"${parent.name}" is archived. Choose another parent`)
   }
   if (parent.systemKey) {
-    throw new CategoryError('parentId', 'Built-in categories cannot have subcategories')
+    throw new CategoryException('parentId', 'Built-in categories cannot have subcategories')
   }
   if (parent.parentId !== null) {
-    throw new CategoryError('parentId', 'Only top-level categories can be parents')
+    throw new CategoryException('parentId', 'Only top-level categories can be parents')
   }
 }
 
@@ -452,7 +440,7 @@ async function mapConflicts<T>(name: string, write: () => Promise<T>): Promise<T
     return await write()
   } catch (error) {
     if (isConflict(error, NAME_TAKEN)) {
-      throw new CategoryError('name', `Another category here already has the name "${name}"`)
+      throw new CategoryException('name', `Another category here already has the name "${name}"`)
     }
     throw error
   }
