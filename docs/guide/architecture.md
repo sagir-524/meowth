@@ -28,6 +28,24 @@
 **Services.** They are in `app/services/<area>/` and are exported functions, not the classes that `node ace make:service` creates. This is a decision, not a step on the way: nearly all of them are rules and database work without state, and the tests run them against a real PostgreSQL, so injection would add code and gain nothing.
 
 - A file that does work ends in `_service`. One with only rules, texts, a driver or a transport does not.
+- An area imports only from areas below it, so there are no loops. `SERVICE_AREAS` in `eslint.config.js` is the list that lint checks; it does not see a dynamic `import()`, which has to keep to it too. From the bottom up:
+
+  | Area                | May use                                     |
+  | ------------------- | ------------------------------------------- |
+  | `members`, `system` | nothing                                     |
+  | `mail`              | system                                      |
+  | `access`            | members                                     |
+  | `alerts`            | access                                      |
+  | `attachments`       | access, members                             |
+  | `auth`              | alerts, mail, system                        |
+  | `accounts`          | access, auth, members                       |
+  | `ledger`            | access, accounts, members                   |
+  | `planning`          | access, accounts, alerts, ledger, members   |
+  | `loans`             | access, alerts, ledger, members             |
+  | `households`        | all of the above                            |
+  | `workflows`         | all of the above, and no other area uses it |
+
+- Before adding an area to a line, see whether the code belongs lower down or in `workflows/`. What the ledger needs of scheduled costs and limits is in `ledger/` for this reason (`scheduled_payment_service.ts`, `limit_check_queue_service.ts`), as are the notifications about invitations in `alerts/`.
 - `workflows/` is for work that puts steps of several areas in order, such as registering with an invitation, deleting an entry with its files, deleting a login, or what the worker does every minute. The rules of each step stay in its area. Controllers, commands and providers call it, and no other area does.
 - `member` and `client` are arguments of each call, never kept in a module. The worker and the commands work for many people, and a write joins the transaction of its caller.
 - `access/access_sql.ts` and `loans/loan_rules.ts` are only for their own folders. `ledger/entry_rules.ts` is also for the loans and scheduled costs, which write entries too, and never imports `ledger_service.ts`.
