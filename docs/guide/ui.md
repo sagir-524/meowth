@@ -18,7 +18,7 @@ Dates are chosen with `inertia/components/date_picker.vue` (shadcn's calendar in
 
 The theme preference (`light`, `dark` or `system`, the default) is in the `app_theme` cookie. The server validates it (`app/services/system/theme.ts`), an inline script in `inertia_layout.edge` (with the policy's nonce) sets the `.dark` class before first paint, and `inertia/composables/use_theme.ts` handles changes.
 
-A button that cannot be taken back is `destructive`, at least 44 px high on a phone, never focused first, and disabled while it sends. Its dialog returns focus to the button (`components/households/confirm_action.vue`). A person who has left a household is marked in words, never by colour alone (see [households.md](households.md)).
+A button that cannot be taken back is `destructive`, at least 44 px high on a phone, never focused first, and disabled while it sends. Its dialog returns focus to the button (`components/confirm_action.vue`, for every question before something that is hard to take back). A person who has left a household is marked in words, never by colour alone (see [households.md](households.md)).
 
 ## Dashboard and reports
 

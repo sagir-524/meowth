@@ -5,14 +5,14 @@
  */
 import { computed, ref } from 'vue'
 import { router } from '@inertiajs/vue3'
-import { Paperclip } from '@lucide/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { useAccountNames, usePersonalLabel } from '~/lib/accounts'
 import { archivedLabel, categoryLabel, formerLabel } from '~/lib/entries'
 import { longDate } from '~/lib/scheduled'
 import Money from '~/components/money.vue'
-import ConfirmAction from '~/components/households/confirm_action.vue'
+import AttachmentLinks from '~/components/transactions/attachment_links.vue'
+import ConfirmAction from '~/components/confirm_action.vue'
 import { Button } from '~/components/ui/button'
 
 const props = defineProps<{ entry: Data.Transaction }>()
@@ -107,20 +107,7 @@ function remove() {
       </div>
     </dl>
 
-    <ul v-if="entry.attachments.length" aria-label="Attachments" class="grid min-w-0">
-      <li v-for="file in entry.attachments" :key="file.id" class="min-w-0">
-        <a
-          :href="urlFor('attachments.show', { id: file.id })"
-          target="_blank"
-          rel="noopener"
-          class="focus-visible:ring-ring flex min-h-11 max-w-full items-center gap-2 rounded-sm text-sm outline-none focus-visible:ring-[3px] md:min-h-8"
-        >
-          <Paperclip class="size-4 shrink-0" aria-hidden="true" />
-          <span class="min-w-0 underline underline-offset-4 wrap-anywhere">{{ file.name }}</span>
-          <span class="sr-only">Opens in a new tab</span>
-        </a>
-      </li>
-    </ul>
+    <AttachmentLinks :files="entry.attachments" />
 
     <template v-if="entry.canOnlyDelete">
       <Button
@@ -138,11 +125,12 @@ function remove() {
         action="Delete"
         :busy="deleting"
         @confirm="remove"
+        ><template #points>
+          <li>The balance of "{{ inCharge.name }}" changes.</li>
+          <li v-if="entry.attachments.length">Its files are deleted too.</li>
+          <li>This cannot be undone.</li>
+        </template></ConfirmAction
       >
-        <li>The balance of "{{ inCharge.name }}" changes.</li>
-        <li v-if="entry.attachments.length">Its files are deleted too.</li>
-        <li>This cannot be undone.</li>
-      </ConfirmAction>
     </template>
   </div>
 </template>

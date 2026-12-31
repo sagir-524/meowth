@@ -17,17 +17,9 @@ import MemberList from '~/components/households/member_list.vue'
 import InviteForm from '~/components/households/invite_form.vue'
 import ReceivedInvitations from '~/components/households/received_invitations.vue'
 import { Badge } from '~/components/ui/badge'
+import ConfirmAction from '~/components/confirm_action.vue'
 import { Button } from '~/components/ui/button'
 import { Card, CardContent } from '~/components/ui/card'
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '~/components/ui/alert-dialog'
 
 defineOptions({ layout: AppLayout })
 
@@ -94,23 +86,14 @@ function resend({ id }: Data.Invitation) {
 /* The dialog keeps its invitation while it fades out */
 const confirmOpen = ref(false)
 const cancelling = ref<Data.Invitation>()
-let opener: HTMLElement | null = null
 
 function confirmCancel(invitation: Data.Invitation) {
-  opener = document.activeElement as HTMLElement | null
   cancelling.value = invitation
   confirmOpen.value = true
 }
 
 function cancel() {
   router.post(urlFor('invitations.cancel', { id: cancelling.value!.id }), {}, visit)
-}
-
-function restoreFocus(event: Event) {
-  event.preventDefault()
-  // The button is gone once the invitation was cancelled
-  const target = opener?.isConnected ? opener : document.getElementById('main')
-  target?.focus()
 }
 </script>
 
@@ -210,25 +193,17 @@ function restoreFocus(event: Event) {
         <InviteForm :invitations="invitations" @saved="inviting = false" @resend="resend" />
       </ResponsiveDialog>
 
-      <AlertDialog v-model:open="confirmOpen">
-        <AlertDialogContent v-if="cancelling" @close-auto-focus="restoreFocus">
-          <AlertDialogHeader>
-            <AlertDialogTitle class="wrap-anywhere">
-              Cancel the invitation of {{ cancelling.email }}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              The link in the mail stops working. You can invite them again later.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel class="h-11 md:h-9" :disabled="busy">Keep it</AlertDialogCancel>
-            <!-- A plain button, so that the dialog stays until the server answers -->
-            <Button variant="destructive" class="h-11 md:h-9" :disabled="busy" @click="cancel">
-              Cancel invitation
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmAction
+        v-if="cancelling"
+        v-model:open="confirmOpen"
+        :title="`Cancel the invitation of ${cancelling.email}?`"
+        action="Cancel invitation"
+        cancel="Keep it"
+        :busy="busy"
+        @confirm="cancel"
+      >
+        The link in the mail stops working. You can invite them again later.
+      </ConfirmAction>
     </template>
   </Page>
 </template>

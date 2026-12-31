@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowRef } from 'vue'
 import { ChevronRight, Plus, Tags } from '@lucide/vue'
 import { router } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
@@ -10,17 +10,9 @@ import ResponsiveDialog from '~/components/responsive_dialog.vue'
 import CategoryRow from '~/components/categories/category_row.vue'
 import CategoryForm from '~/components/categories/category_form.vue'
 import { Badge } from '~/components/ui/badge'
+import ConfirmAction from '~/components/confirm_action.vue'
 import { Button } from '~/components/ui/button'
 import { Card, CardContent } from '~/components/ui/card'
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '~/components/ui/alert-dialog'
 
 defineOptions({ layout: AppLayout })
 
@@ -57,10 +49,10 @@ const newKind = ref<Kind>('expense')
 const newParent = ref<number>()
 
 /** Where focus goes back to once the dialogs are closed */
-let opener: HTMLElement | null = null
+const opener = shallowRef<HTMLElement | null>(null)
 
 function openForm(options: { category?: Data.Category; kind?: Kind; parentId?: number } = {}) {
-  opener = document.activeElement as HTMLElement | null
+  opener.value = document.activeElement as HTMLElement | null
   editing.value = options.category
   newKind.value = options.kind ?? 'expense'
   newParent.value = options.parentId
@@ -74,18 +66,11 @@ const busy = ref(false)
 async function confirm(action: 'archive' | 'delete', category: Data.Category) {
   confirming.value = { action, category }
   // From the form, the opener is the button that opened the form
-  if (!formOpen.value) opener = document.activeElement as HTMLElement | null
+  if (!formOpen.value) opener.value = document.activeElement as HTMLElement | null
   formOpen.value = false
   // Lets the form give focus back first, so that the alert returns it there too
   await nextTick()
   confirmOpen.value = true
-}
-
-function restoreFocus(event: Event) {
-  event.preventDefault()
-  // The button is gone once its category has been archived or deleted
-  const target = opener?.isConnected ? opener : document.getElementById('main')
-  target?.focus()
 }
 
 const visit = {
@@ -240,38 +225,25 @@ function addStarter() {
       />
     </ResponsiveDialog>
 
-    <AlertDialog v-model:open="confirmOpen">
-      <AlertDialogContent v-if="confirming" @close-auto-focus="restoreFocus">
-        <AlertDialogHeader>
-          <AlertDialogTitle class="break-words">
-            {{ confirming.action === 'archive' ? 'Archive' : 'Delete' }}
-            "{{ confirming.category.name }}"?
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            <template v-if="confirming.action === 'archive'">
-              It will be hidden from new entries. You can restore it later.
-              <template v-if="confirming.category.activeChildren">
-                Its {{ confirming.category.activeChildren }}
-                {{ confirming.category.activeChildren === 1 ? 'subcategory' : 'subcategories' }}
-                will be archived with it.
-              </template>
-            </template>
-            <template v-else>It will be removed for good. This cannot be undone.</template>
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel class="h-11 md:h-9" :disabled="busy">Cancel</AlertDialogCancel>
-          <!-- A plain button, so that the alert stays until the server answers -->
-          <Button
-            class="h-11 md:h-9"
-            :variant="confirming.action === 'delete' ? 'destructive' : 'default'"
-            :disabled="busy"
-            @click="runConfirmed"
-          >
-            {{ confirming.action === 'archive' ? 'Archive' : 'Delete' }}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmAction
+      v-if="confirming"
+      v-model:open="confirmOpen"
+      :title="`${confirming.action === 'archive' ? 'Archive' : 'Delete'} &quot;${confirming.category.name}&quot;?`"
+      :action="confirming.action === 'archive' ? 'Archive' : 'Delete'"
+      :variant="confirming.action === 'delete' ? 'destructive' : 'default'"
+      :busy="busy"
+      :opener="opener"
+      @confirm="runConfirmed"
+    >
+      <template v-if="confirming.action === 'archive'">
+        It will be hidden from new entries. You can restore it later.
+        <template v-if="confirming.category.activeChildren">
+          Its {{ confirming.category.activeChildren }}
+          {{ confirming.category.activeChildren === 1 ? 'subcategory' : 'subcategories' }}
+          will be archived with it.
+        </template>
+      </template>
+      <template v-else>It will be removed for good. This cannot be undone.</template>
+    </ConfirmAction>
   </Page>
 </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowRef } from 'vue'
 import { CalendarClock, Plus } from '@lucide/vue'
 import { router } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
@@ -15,17 +15,9 @@ import ResponsiveDialog from '~/components/responsive_dialog.vue'
 import ItemForm from '~/components/scheduled/item_form.vue'
 import PayForm from '~/components/scheduled/pay_form.vue'
 import UpcomingList from '~/components/scheduled/upcoming_list.vue'
+import ConfirmAction from '~/components/confirm_action.vue'
 import { Button } from '~/components/ui/button'
 import { Card, CardContent } from '~/components/ui/card'
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '~/components/ui/alert-dialog'
 
 defineOptions({ layout: AppLayout })
 
@@ -57,13 +49,13 @@ const payOpen = ref(false)
 const paying = ref<{ item: Data.ScheduledItem; dueOn: string }>()
 
 /** Where focus goes back to once the alert is closed */
-let opener: HTMLElement | null = null
+const opener = shallowRef<HTMLElement | null>(null)
 
 /** The page may have been open since before midnight, or choices may be new */
 const refreshChoices = () => router.reload({ only: ['entryForm'] })
 
 function openForm(item?: Data.ScheduledItem) {
-  opener = document.activeElement as HTMLElement | null
+  opener.value = document.activeElement as HTMLElement | null
   editing.value = item
   formOpen.value = true
   refreshChoices()
@@ -82,18 +74,11 @@ const busy = ref(false)
 async function confirmDelete(item: Data.ScheduledItem) {
   confirming.value = item
   // From the form, the opener is the button that opened the form
-  if (!formOpen.value) opener = document.activeElement as HTMLElement | null
+  if (!formOpen.value) opener.value = document.activeElement as HTMLElement | null
   formOpen.value = false
   // Lets the form give focus back first, so that the alert returns it there too
   await nextTick()
   confirmOpen.value = true
-}
-
-function restoreFocus(event: Event) {
-  event.preventDefault()
-  // The button is gone once its cost has been deleted
-  const target = opener?.isConnected ? opener : document.getElementById('main')
-  target?.focus()
 }
 
 function remove() {
@@ -238,22 +223,16 @@ const action = 'h-11 md:h-9'
       />
     </ResponsiveDialog>
 
-    <AlertDialog v-model:open="confirmOpen">
-      <AlertDialogContent v-if="confirming" @close-auto-focus="restoreFocus">
-        <AlertDialogHeader>
-          <AlertDialogTitle class="wrap-anywhere">Delete "{{ confirming.name }}"?</AlertDialogTitle>
-          <AlertDialogDescription>
-            It will no longer be due. Expenses already recorded for it stay. This cannot be undone.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel :class="action" :disabled="busy">Cancel</AlertDialogCancel>
-          <!-- A plain button, so that the alert stays until the server answers -->
-          <Button variant="destructive" :class="action" :disabled="busy" @click="remove">
-            Delete
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmAction
+      v-if="confirming"
+      v-model:open="confirmOpen"
+      :title="`Delete &quot;${confirming.name}&quot;?`"
+      action="Delete"
+      :busy="busy"
+      :opener="opener"
+      @confirm="remove"
+    >
+      It will no longer be due. Expenses already recorded for it stay. This cannot be undone.
+    </ConfirmAction>
   </Page>
 </template>

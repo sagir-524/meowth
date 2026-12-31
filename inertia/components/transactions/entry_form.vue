@@ -19,17 +19,9 @@ import CostFor from '~/components/transactions/cost_for.vue'
 import AttachmentField from '~/components/transactions/attachment_field.vue'
 import AccountSelect from '~/components/transactions/account_select.vue'
 import CategoryPicker from '~/components/transactions/category_picker.vue'
+import ConfirmAction from '~/components/confirm_action.vue'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '~/components/ui/alert-dialog'
 
 type Type = 'expense' | 'income' | 'transfer'
 
@@ -393,22 +385,14 @@ function remove() {
       </Button>
     </div>
 
-    <AlertDialog v-model:open="confirmOpen">
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete this entry?</AlertDialogTitle>
-          <AlertDialogDescription>
-            It will be removed for good and balances will change. This cannot be undone.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel class="h-11 md:h-9" :disabled="deleting">Cancel</AlertDialogCancel>
-          <!-- A plain button, so that the alert stays until the server answers -->
-          <Button variant="destructive" class="h-11 md:h-9" :disabled="deleting" @click="remove">
-            Delete
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmAction
+      v-model:open="confirmOpen"
+      title="Delete this entry?"
+      action="Delete"
+      :busy="deleting"
+      @confirm="remove"
+    >
+      It will be removed for good and balances will change. This cannot be undone.
+    </ConfirmAction>
   </form>
 </template>

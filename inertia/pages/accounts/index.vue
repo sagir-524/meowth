@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowRef } from 'vue'
 import { ChevronRight, Plus, Wallet } from '@lucide/vue'
 import { router, usePage } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
@@ -15,17 +15,9 @@ import AccountRow from '~/components/accounts/account_row.vue'
 import AccountForm from '~/components/accounts/account_form.vue'
 import AccessForm from '~/components/accounts/access_form.vue'
 import CountCashForm from '~/components/accounts/count_cash_form.vue'
+import ConfirmAction from '~/components/confirm_action.vue'
 import { Button } from '~/components/ui/button'
 import { Card, CardContent } from '~/components/ui/card'
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '~/components/ui/alert-dialog'
 
 defineOptions({ layout: AppLayout })
 
@@ -72,10 +64,10 @@ const sharing = ref<Data.Account>()
 const accessSession = ref(0)
 
 /** Where focus goes back to once the dialogs are closed */
-let opener: HTMLElement | null = null
+const opener = shallowRef<HTMLElement | null>(null)
 
 function openForm(account?: Data.Account) {
-  opener = document.activeElement as HTMLElement | null
+  opener.value = document.activeElement as HTMLElement | null
   editing.value = account
   formOpen.value = true
 }
@@ -98,18 +90,11 @@ const busy = ref(false)
 async function confirm(action: 'archive' | 'delete', account: Data.Account) {
   confirming.value = { action, account }
   // From the form, the opener is the button that opened the form
-  if (!formOpen.value) opener = document.activeElement as HTMLElement | null
+  if (!formOpen.value) opener.value = document.activeElement as HTMLElement | null
   formOpen.value = false
   // Lets the form give focus back first, so that the alert returns it there too
   await nextTick()
   confirmOpen.value = true
-}
-
-function restoreFocus(event: Event) {
-  event.preventDefault()
-  // The button is gone once its account has been archived or deleted
-  const target = opener?.isConnected ? opener : document.getElementById('main')
-  target?.focus()
 }
 
 const visit = {
@@ -329,34 +314,21 @@ function runConfirmed() {
       />
     </ResponsiveDialog>
 
-    <AlertDialog v-model:open="confirmOpen">
-      <AlertDialogContent v-if="confirming" @close-auto-focus="restoreFocus">
-        <AlertDialogHeader>
-          <AlertDialogTitle class="break-words">
-            {{ confirming.action === 'archive' ? 'Archive' : 'Delete' }}
-            "{{ confirming.account.name }}"?
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {{
-              confirming.action === 'archive'
-                ? 'It will be hidden from new entries. You can restore it later.'
-                : 'It will be removed for good. This cannot be undone.'
-            }}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel class="h-11 md:h-9" :disabled="busy">Cancel</AlertDialogCancel>
-          <!-- A plain button, so that the alert stays until the server answers -->
-          <Button
-            class="h-11 md:h-9"
-            :variant="confirming.action === 'delete' ? 'destructive' : 'default'"
-            :disabled="busy"
-            @click="runConfirmed"
-          >
-            {{ confirming.action === 'archive' ? 'Archive' : 'Delete' }}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmAction
+      v-if="confirming"
+      v-model:open="confirmOpen"
+      :title="`${confirming.action === 'archive' ? 'Archive' : 'Delete'} &quot;${confirming.account.name}&quot;?`"
+      :action="confirming.action === 'archive' ? 'Archive' : 'Delete'"
+      :variant="confirming.action === 'delete' ? 'destructive' : 'default'"
+      :busy="busy"
+      :opener="opener"
+      @confirm="runConfirmed"
+    >
+      {{
+        confirming.action === 'archive'
+          ? 'It will be hidden from new entries. You can restore it later.'
+          : 'It will be removed for good. This cannot be undone.'
+      }}
+    </ConfirmAction>
   </Page>
 </template>

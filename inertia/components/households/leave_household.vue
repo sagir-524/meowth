@@ -4,7 +4,7 @@ import { ref } from 'vue'
 import { router } from '@inertiajs/vue3'
 import { urlFor } from '~/client'
 import { useHousehold } from '~/lib/household'
-import ConfirmAction from '~/components/households/confirm_action.vue'
+import ConfirmAction from '~/components/confirm_action.vue'
 import { Button } from '~/components/ui/button'
 import { Card, CardContent } from '~/components/ui/card'
 
@@ -58,30 +58,34 @@ function leave() {
       action="Leave"
       :busy="busy"
       @confirm="leave"
+      ><template #points>
+        <li>You will no longer see this household.</li>
+        <li>
+          Expenses stay in its lists and reports, with your name and the words "former member".
+        </li>
+        <li>
+          Your accounts leave with you, with the same balances. The others cannot choose or see
+          them.
+        </li>
+        <li>
+          They can no longer see income, transfers and loans on your accounts, also of past months,
+          unless they recorded them or can see another account in them.
+        </li>
+        <li>Access to accounts that you gave or got in this household ends.</li>
+        <li>Scheduled costs that were for you become household costs.</li>
+        <li v-if="leaving.hasScheduledCosts">
+          Scheduled costs that are set to your accounts stay, with no account. They then count in
+          "Safe to spend" of the member who added them.
+        </li>
+        <li v-if="leaving.hiddenLoans">
+          {{
+            leaving.hiddenLoans === 1
+              ? '1 open loan that you added will be hidden, as nobody who stays can see it. It shows again if you come back.'
+              : `${leaving.hiddenLoans} open loans that you added will be hidden, as nobody who stays can see them. They show again if you come back.`
+          }}
+        </li>
+        <li>To come back, you need a new invitation.</li>
+      </template></ConfirmAction
     >
-      <li>You will no longer see this household.</li>
-      <li>Expenses stay in its lists and reports, with your name and the words "former member".</li>
-      <li>
-        Your accounts leave with you, with the same balances. The others cannot choose or see them.
-      </li>
-      <li>
-        They can no longer see income, transfers and loans on your accounts, also of past months,
-        unless they recorded them or can see another account in them.
-      </li>
-      <li>Access to accounts that you gave or got in this household ends.</li>
-      <li>Scheduled costs that were for you become household costs.</li>
-      <li v-if="leaving.hasScheduledCosts">
-        Scheduled costs that are set to your accounts stay, with no account. They then count in
-        "Safe to spend" of the member who added them.
-      </li>
-      <li v-if="leaving.hiddenLoans">
-        {{
-          leaving.hiddenLoans === 1
-            ? '1 open loan that you added will be hidden, as nobody who stays can see it. It shows again if you come back.'
-            : `${leaving.hiddenLoans} open loans that you added will be hidden, as nobody who stays can see them. They show again if you come back.`
-        }}
-      </li>
-      <li>To come back, you need a new invitation.</li>
-    </ConfirmAction>
   </section>
 </template>

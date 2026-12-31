@@ -6,7 +6,7 @@ import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { personName } from '~/lib/accounts'
 import { useHousehold } from '~/lib/household'
-import ConfirmAction from '~/components/households/confirm_action.vue'
+import ConfirmAction from '~/components/confirm_action.vue'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { Card } from '~/components/ui/card'
@@ -104,32 +104,34 @@ function confirm() {
     :action="removing ? 'Remove' : 'Pass on'"
     :busy="busy"
     @confirm="confirm"
+    ><template #points>
+      <template v-if="removing">
+        <li>They can no longer see this household.</li>
+        <li>Expenses stay in lists and reports, with their name and the words "former member".</li>
+        <li>
+          Their accounts leave with them, with the same balances. Nobody here can choose or see
+          those accounts, and entries made with them can no longer be changed.
+        </li>
+        <li>
+          Income, transfers and loans on their accounts can no longer be seen, also of past months,
+          except by members who recorded them or can see another account in them.
+        </li>
+        <li>Access to accounts that they gave or got in this household ends.</li>
+        <li>
+          Scheduled costs stay. Those for them become household costs, and those set to their
+          accounts have no account after this, so they count in "Safe to spend" of the member who
+          added them.
+        </li>
+        <li>To come back, they need a new invitation.</li>
+      </template>
+      <template v-else>
+        <li>
+          {{ name }} can then invite people, remove members (you too) and pass the household on.
+        </li>
+        <li>You stay a member, with the same access to accounts. You can leave after that.</li>
+        <li>Invitations that have no answer yet become theirs.</li>
+        <li>You cannot take this back. Only {{ name }} can pass the household to you again.</li>
+      </template>
+    </template></ConfirmAction
   >
-    <template v-if="removing">
-      <li>They can no longer see this household.</li>
-      <li>Expenses stay in lists and reports, with their name and the words "former member".</li>
-      <li>
-        Their accounts leave with them, with the same balances. Nobody here can choose or see those
-        accounts, and entries made with them can no longer be changed.
-      </li>
-      <li>
-        Income, transfers and loans on their accounts can no longer be seen, also of past months,
-        except by members who recorded them or can see another account in them.
-      </li>
-      <li>Access to accounts that they gave or got in this household ends.</li>
-      <li>
-        Scheduled costs stay. Those for them become household costs, and those set to their accounts
-        have no account after this, so they count in "Safe to spend" of the member who added them.
-      </li>
-      <li>To come back, they need a new invitation.</li>
-    </template>
-    <template v-else>
-      <li>
-        {{ name }} can then invite people, remove members (you too) and pass the household on.
-      </li>
-      <li>You stay a member, with the same access to accounts. You can leave after that.</li>
-      <li>Invitations that have no answer yet become theirs.</li>
-      <li>You cannot take this back. Only {{ name }} can pass the household to you again.</li>
-    </template>
-  </ConfirmAction>
 </template>
