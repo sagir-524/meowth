@@ -1,7 +1,7 @@
 import vine, { errors } from '@vinejs/vine'
 import { test } from '@japa/runner'
 import { taka } from '#validators/money'
-import { MAX_AMOUNT, formatTaka } from '#utils/money'
+import { MAX_AMOUNT, formatTaka } from '#shared/money'
 
 async function check(amount: unknown, options?: { allowNegative?: boolean }) {
   const validator = vine.create({ amount: taka(options) })

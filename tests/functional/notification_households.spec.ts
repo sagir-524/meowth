@@ -5,7 +5,7 @@ import NotificationRecipient from '#models/notification_recipient'
 import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { deliverAlerts } from '#services/alerts/alert_delivery_service'
-import { alertChannel, alertTitle, type AlertMessage } from '#services/alerts/alert_text'
+import { alertChannel, alertTitle, type AlertMessage } from '#shared/alert_text'
 import { deleteScheduledItem } from '#services/planning/scheduled_item_service'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import {

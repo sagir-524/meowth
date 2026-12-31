@@ -1,6 +1,6 @@
 import vine from '@vinejs/vine'
 import type { FieldContext } from '@vinejs/vine/types'
-import { MAX_AMOUNT, InvalidAmountError, parseTaka } from '#utils/money'
+import { MAX_AMOUNT, InvalidAmountError, parseTaka } from '#shared/money'
 
 type TakaOptions = {
   allowNegative?: boolean

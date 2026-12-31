@@ -1,7 +1,7 @@
 import Notification from '#models/notification'
 import logger from '@adonisjs/core/services/logger'
 import transmit from '@adonisjs/transmit/services/main'
-import { alertChannel, type AlertMessage } from '#services/alerts/alert_text'
+import { alertChannel, type AlertMessage } from '#shared/alert_text'
 import { alertMessages, currentCopies } from '#services/alerts/notification_service'
 import { queuePushes, startPushes } from '#services/alerts/push_delivery_service'
 import type { DateTime } from 'luxon'

@@ -1,6 +1,5 @@
 /**
- * The limits for attachments and the words used to refuse a file. The browser
- * imports this too, so it must stay free of server imports.
+ * The limits for attachments and the words used to refuse a file.
  */
 
 export const MAX_ATTACHMENTS = 10

@@ -2,7 +2,7 @@
 
 ## Money, dates and the ledger
 
-**Money** is whole paisa in a JavaScript number. `app/utils/pg_types.ts` (set in `config/database.ts`) makes every `bigint` and `numeric` value, including `SUM` and `COUNT` in raw queries, a safe integer, and throws if it is not one. So cast fractions such as `AVG` to `float8`. Use `parseTaka`, `formatTaka` and `formatWithSign` (with the ৳) from `app/utils/money.ts` for text. Both sides can import it as `#utils/money`, so keep it free of server imports.
+**Money** is whole paisa in a JavaScript number. `app/utils/pg_types.ts` (set in `config/database.ts`) makes every `bigint` and `numeric` value, including `SUM` and `COUNT` in raw queries, a safe integer, and throws if it is not one. So cast fractions such as `AVG` to `float8`. Use `parseTaka`, `formatTaka` and `formatWithSign` (with the ৳) from `shared/money.ts` for text. Both sides import it as `#shared/money`.
 
 **Dates** without a time are `YYYY-MM-DD` strings in models and queries, not `DateTime`, and months are `YYYY-MM`. Get "today" and "this month" (Asia/Dhaka) and month ranges from `app/utils/dates.ts`, never from `DateTime.now()`.
 

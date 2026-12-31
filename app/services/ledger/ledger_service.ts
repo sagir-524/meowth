@@ -21,7 +21,7 @@ import type { Member } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { isId } from '#utils/ids'
 import { inTransaction, type WriteOptions } from '#utils/in_transaction'
-import { MAX_AMOUNT } from '#utils/money'
+import { MAX_AMOUNT } from '#shared/money'
 import LedgerException from '#exceptions/ledger_exception'
 
 /**

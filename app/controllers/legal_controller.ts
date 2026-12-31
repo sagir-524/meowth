@@ -3,7 +3,7 @@ import {
   MAX_ATTACHMENTS,
   MAX_ATTACHMENT_SIZE,
   MAX_HOUSEHOLD_STORAGE,
-} from '#services/attachments/attachment_rules'
+} from '#shared/attachment_rules'
 import { RESET_PASSWORD_HOURS, VERIFY_EMAIL_HOURS } from '#services/auth/email_token_service'
 import { MAX_HOUSEHOLDS } from '#services/households/household_service'
 import { INVITATION_DAYS } from '#services/households/invitation_service'

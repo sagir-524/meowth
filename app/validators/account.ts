@@ -1,5 +1,5 @@
 import vine, { SimpleMessagesProvider } from '@vinejs/vine'
-import { MAX_AMOUNT } from '#utils/money'
+import { MAX_AMOUNT } from '#shared/money'
 import { taka } from '#validators/money'
 import type { HttpRequest } from '@adonisjs/core/http'
 import type { AccountInput, AccountType } from '#services/accounts/account_service'

@@ -3,7 +3,7 @@
  * the browser said. Only the types that can be attached are known.
  */
 import { inflateRawSync } from 'node:zlib'
-import type { AttachmentType } from '#services/attachments/attachment_rules'
+import type { AttachmentType } from '#shared/attachment_rules'
 
 export function detectType(file: Buffer): AttachmentType | null {
   const starts = (bytes: string, at = 0) =>

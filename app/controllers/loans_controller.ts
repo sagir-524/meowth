@@ -5,7 +5,7 @@ import { changeableEntries } from '#services/access/account_access_service'
 import { today } from '#utils/dates'
 import { membersOf } from '#services/members/household_member_service'
 import { sharingOf } from '#services/loans/loan_sharing_service'
-import { formatWithSign } from '#utils/money'
+import { formatWithSign } from '#shared/money'
 import { warnOfArchived } from '#services/workflows/entry_workflow_service'
 import {
   changeLoan,

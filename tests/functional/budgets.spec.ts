@@ -6,7 +6,7 @@ import { setDefaultLimit, setSavingsTarget } from '#services/planning/budget_ser
 import SavingsTarget from '#models/savings_target'
 import { currentMonth, nextMonth, previousMonth } from '#utils/dates'
 import { createEntry } from '#services/ledger/ledger_service'
-import { MAX_AMOUNT } from '#utils/money'
+import { MAX_AMOUNT } from '#shared/money'
 import { baseUrl, browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
 import { inDefaultHousehold, memberFor } from '#tests/helpers/households'

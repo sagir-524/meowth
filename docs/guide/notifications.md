@@ -2,7 +2,7 @@
 
 ## Live alerts and notifications
 
-- `deliverAlerts` (`app/services/alerts/alert_delivery_service.ts`) sends saved alerts through each entry of `CHANNELS`, only to their recipients. It works in the worker and in the web server. Their words come from `app/services/alerts/alert_text.ts`, shared with the browser.
+- `deliverAlerts` (`app/services/alerts/alert_delivery_service.ts`) sends saved alerts through each entry of `CHANNELS`, only to their recipients. It works in the worker and in the web server. Their words come from `shared/alert_text.ts`, shared with the browser.
 - **The words are per person**: `householdName` is set only for someone who is in several households, and then the title names it. So make messages with `alertMessages(copies)`, where a copy is a notification and a user, never once for everyone.
 - `loan_shared` and `loan_repaid` (`loan_alert_service.ts`, see [scheduled-and-loans.md](scheduled-and-loans.md)) have the loan's `loan_id`, household, person (`name`), `amount`, what was still owed (`outstanding`) and `created_by`, who did it. Their words never say who owes whom. They are in the app and by push, not by email, and open the loan.
 - `notifications.loan_id` cascades: a deleted loan takes its notifications with it. Other links are cleared, but without the loan nothing could tell who sees it, and the alert would come back to people who had lost sight of it.

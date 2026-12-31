@@ -6,7 +6,7 @@ import { onlyVisibleEntries, onlyVisibleLoans } from '#services/access/visibilit
 import { findBalance } from '#services/accounts/balance_service'
 import { monthRange, type Period } from '#utils/dates'
 import { memberIds, withFormer } from '#services/members/household_member_service'
-import { formatWithSign } from '#utils/money'
+import { formatWithSign } from '#shared/money'
 import type { HouseholdRef, Member } from '#services/members/member'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybuilder'

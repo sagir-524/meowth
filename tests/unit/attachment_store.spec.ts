@@ -6,7 +6,7 @@ import Attachment from '#models/attachment'
 import Transaction from '#models/transaction'
 import { Disk } from '@adonisjs/drive'
 import { test } from '@japa/runner'
-import { attachmentMessages } from '#services/attachments/attachment_rules'
+import { attachmentMessages } from '#shared/attachment_rules'
 import { openFile, removeFiles, storeFiles } from '#services/attachments/attachment_store_service'
 import {
   attachmentsPath,

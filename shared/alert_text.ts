@@ -1,10 +1,9 @@
-import { formatWithSign } from '#utils/money'
+import { formatWithSign } from '#shared/money'
 
 /**
  * What a notification says: a limit that was reached, a payment that is due, or
  * something about an invitation or a loan.
- * The toast, the notification list and web push all use it, on both sides, so
- * keep it free of server imports.
+ * The toast, the notification list and web push all use it.
  */
 
 /** The live channel of one person, which only they may listen to (start/transmit.ts) */

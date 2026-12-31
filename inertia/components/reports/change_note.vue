@@ -5,8 +5,7 @@
  */
 import { computed } from 'vue'
 import { ArrowDown, ArrowUp, Minus } from '@lucide/vue'
-// eslint-disable-next-line @adonisjs/no-backend-import-in-frontend
-import { percentChange } from '#utils/money'
+import { percentChange } from '#shared/money'
 import { taka } from '~/lib/money'
 
 const props = defineProps<{

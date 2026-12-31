@@ -27,7 +27,7 @@ import {
   updateEntry,
   type EntryInput,
 } from '#services/ledger/ledger_service'
-import { MAX_AMOUNT } from '#utils/money'
+import { MAX_AMOUNT } from '#shared/money'
 import { removePeople, memberFor } from '#tests/helpers/households'
 import LedgerException from '#exceptions/ledger_exception'
 import type { LedgerField } from '#exceptions/ledger_exception'

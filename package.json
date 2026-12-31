@@ -28,6 +28,7 @@
     "#models/*": "./app/models/*.js",
     "#mails/*": "./app/mails/*.js",
     "#services/*": "./app/services/*.js",
+    "#shared/*": "./shared/*.js",
     "#utils/*": "./app/utils/*.js",
     "#jobs/*": "./app/jobs/*.js",
     "#listeners/*": "./app/listeners/*.js",

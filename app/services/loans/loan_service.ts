@@ -22,7 +22,7 @@ import {
   checkEntryIsThere,
 } from '#services/ledger/entry_rules'
 import LoanException from '#exceptions/loan_exception'
-import { formatWithSign } from '#utils/money'
+import { formatWithSign } from '#shared/money'
 import { dateText, isDate, addDays, today } from '#utils/dates'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { retryDeadlocks } from '#utils/deadlocks'

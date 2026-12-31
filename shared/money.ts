@@ -1,6 +1,5 @@
 /**
- * Money is whole paisa in a safe integer. This file is also used in the
- * browser, so it must not import server code.
+ * Money is whole paisa in a safe integer.
  */
 
 /**

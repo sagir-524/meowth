@@ -1,9 +1,10 @@
 /** Attachments in the interface. The limits and messages are the server's. */
-// Written to run in the browser too, like the money rules
-// eslint-disable-next-line @adonisjs/no-backend-import-in-frontend
-import { ATTACHMENT_TYPES, attachmentMessages } from '#services/attachments/attachment_rules'
-// eslint-disable-next-line @adonisjs/no-backend-import-in-frontend
-import { MAX_ATTACHMENTS, MAX_ATTACHMENT_SIZE } from '#services/attachments/attachment_rules'
+import {
+  ATTACHMENT_TYPES,
+  attachmentMessages,
+  MAX_ATTACHMENTS,
+  MAX_ATTACHMENT_SIZE,
+} from '#shared/attachment_rules'
 
 export { attachmentMessages, MAX_ATTACHMENTS }
 

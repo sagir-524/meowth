@@ -7,7 +7,7 @@ import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { alertChannel, alertTitle, type AlertMessage } from '#services/alerts/alert_text'
+import { alertChannel, alertTitle, type AlertMessage } from '#shared/alert_text'
 import { sweepInvitations } from '#services/alerts/invitation_alert_service'
 import {
   cancelInvitation,

@@ -8,7 +8,7 @@ import db from '@adonisjs/lucid/services/db'
 import { viewableAnywhere } from '#services/access/account_access_service'
 import { loansVisibleTo } from '#services/access/visibility_service'
 import { isId } from '#utils/ids'
-import type { AlertMessage } from '#services/alerts/alert_text'
+import type { AlertMessage } from '#shared/alert_text'
 
 /**
  * Saved limit alerts, reminders and news of invitations and loans, as one person sees them,

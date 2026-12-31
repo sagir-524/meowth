@@ -1,8 +1,4 @@
-import {
-  attachmentMessages,
-  MAX_ATTACHMENTS,
-  MAX_ATTACHMENT_SIZE,
-} from '#services/attachments/attachment_rules'
+import { attachmentMessages, MAX_ATTACHMENTS, MAX_ATTACHMENT_SIZE } from '#shared/attachment_rules'
 import { cleanName, type Upload } from '#services/attachments/attachment_service'
 import { countTowards, isTooMany, waitFor } from '#services/auth/rate_limit_service'
 import { errors as vineErrors } from '@vinejs/vine'

@@ -24,7 +24,7 @@ import {
   updateCategory,
 } from '#services/planning/category_service'
 import { createEntry } from '#services/ledger/ledger_service'
-import { MAX_AMOUNT } from '#utils/money'
+import { MAX_AMOUNT } from '#shared/money'
 import { currentMonth } from '#utils/dates'
 import { monthTotals } from '#services/ledger/report_service'
 import {

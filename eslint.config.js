@@ -82,6 +82,30 @@ export default configApp(
     )
   ),
   {
+    name: 'layers: shared',
+    files: ['shared/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(?!#shared/)',
+              message: 'The browser runs this folder too, so it uses nothing from outside it.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    name: 'inertia: server code',
+    files: ['inertia/**/*.{ts,vue}'],
+    rules: {
+      '@adonisjs/no-backend-import-in-frontend': ['error', { allowed: ['#shared/*'] }],
+    },
+  },
+  {
     name: 'inertia-vue ts overrides',
     files: ['inertia/**/*.ts'],
     rules: {

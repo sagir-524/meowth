@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { MAX_ACCOUNTS } from '#services/accounts/account_service'
-import { MAX_HOUSEHOLD_STORAGE } from '#services/attachments/attachment_rules'
+import { MAX_HOUSEHOLD_STORAGE } from '#shared/attachment_rules'
 import { createHousehold, MAX_HOUSEHOLDS } from '#services/households/household_service'
 import { LEGAL_DETAILS } from '#services/system/legal'
 import { fakePushService } from '#tests/helpers/push'

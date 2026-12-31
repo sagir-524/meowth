@@ -4,7 +4,7 @@ import { countCash, type CashCount } from '#services/ledger/ledger_service'
 import { accessTo } from '#services/access/account_access_service'
 import { setAccessOfAll } from '#services/access/account_sharing_service'
 import { membersOf } from '#services/members/household_member_service'
-import { formatWithSign } from '#utils/money'
+import { formatWithSign } from '#shared/money'
 import {
   accountOverview,
   archiveAccount,

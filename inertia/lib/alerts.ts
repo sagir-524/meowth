@@ -10,11 +10,9 @@ import { router, usePage } from '@inertiajs/vue3'
 import { Transmit } from '@adonisjs/transmit-client'
 import { toast } from 'vue-sonner'
 import { urlFor } from '~/client'
-// Written to run in the browser too, like the money service
-// eslint-disable-next-line @adonisjs/no-backend-import-in-frontend
-import { alertBody, alertChannel, alertTitle, type AlertMessage } from '#services/alerts/alert_text'
+import { alertBody, alertChannel, alertTitle, type AlertMessage } from '#shared/alert_text'
 
-export { alertBody, alertTitle, isInvitation, type AlertMessage } from '#services/alerts/alert_text'
+export { alertBody, alertTitle, isInvitation, type AlertMessage } from '#shared/alert_text'
 
 /** The server pings every 25 seconds, so a stream this quiet is dead */
 const SILENT_FOR = 70_000

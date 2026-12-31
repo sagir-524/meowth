@@ -14,7 +14,7 @@ import limiter from '@adonisjs/limiter/services/main'
 import transmit from '@adonisjs/transmit/services/main'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { saveAlert } from '#services/alerts/alert_delivery_service'
-import { alertTitle, type AlertMessage } from '#services/alerts/alert_text'
+import { alertTitle, type AlertMessage } from '#shared/alert_text'
 import { hashToken, issueToken } from '#services/auth/email_token_service'
 import { verifyEmail } from '#services/auth/email_verification_service'
 import {

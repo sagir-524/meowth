@@ -24,7 +24,7 @@ import { answerInvitation, invitationsFor } from '#services/households/invitatio
 import { notifyInvited } from '#services/alerts/invitation_alert_service'
 import { leaveHousehold } from '#services/households/leaving_service'
 import { createEntry } from '#services/ledger/ledger_service'
-import { MAX_AMOUNT } from '#utils/money'
+import { MAX_AMOUNT } from '#shared/money'
 import { runLimitCheck } from '#services/planning/limit_check_service'
 import { listNotifications } from '#services/alerts/notification_service'
 import { startPushes } from '#services/alerts/push_delivery_service'

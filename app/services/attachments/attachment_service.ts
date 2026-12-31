@@ -14,7 +14,7 @@ import {
   MAX_ATTACHMENTS,
   MAX_ATTACHMENT_SIZE,
   MAX_HOUSEHOLD_STORAGE,
-} from '#services/attachments/attachment_rules'
+} from '#shared/attachment_rules'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type Transaction from '#models/transaction'

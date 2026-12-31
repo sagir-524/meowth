@@ -5,7 +5,7 @@ import Attachment from '#models/attachment'
 import Transaction from '#models/transaction'
 import { test } from '@japa/runner'
 import { today } from '#utils/dates'
-import { attachmentMessages, MAX_HOUSEHOLD_STORAGE } from '#services/attachments/attachment_rules'
+import { attachmentMessages, MAX_HOUSEHOLD_STORAGE } from '#shared/attachment_rules'
 import {
   attachmentsPath,
   saveWithAttachments,
