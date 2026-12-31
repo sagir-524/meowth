@@ -20,7 +20,7 @@ The theme preference (`light`, `dark` or `system`, the default) is in the `app_t
 
 A page whose list has nothing in it yet shows `components/empty_state.vue`, with what to do about it.
 
-A button that cannot be taken back is `destructive`, at least 44 px high on a phone, never focused first, and disabled while it sends. Its dialog returns focus to the button (`components/confirm_action.vue`, for every question before something that is hard to take back). `useConfirm` (`inertia/composables/use_confirm.ts`) holds what is being asked and whether its request is running, also when a form has to close first; a button that asks nothing takes `useRequest` from beside it. A person who has left a household is marked in words, never by colour alone (see [households.md](households.md)).
+A button that cannot be taken back is `destructive`, at least 44 px high on a phone, never focused first, and disabled while it sends. Its dialog returns focus to the button (`components/confirm_action.vue`, for every question before something that is hard to take back), unless the form it was asked from closes with it, which then returns focus itself. `useConfirm` (`inertia/composables/use_confirm.ts`) holds what is being asked and whether its request is running, also when a form has to close first; a button that asks nothing takes `useRequest` from beside it. A person who has left a household is marked in words, never by colour alone (see [households.md](households.md)).
 
 ## Dashboard and reports
 

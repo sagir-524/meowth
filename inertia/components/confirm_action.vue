@@ -2,7 +2,9 @@
 /**
  * Asks before something that is hard to take back. The dialog stays until the server
  * answers, then focus returns to the button that opened it, or to the page if that is
- * gone. The words go into the slot, or as "li" into "points" if there are several.
+ * gone. A form that closes at the same time gives focus back itself.
+ *
+ * The words go into the slot, or as "li" into "points" if there are several.
  */
 import { watch } from 'vue'
 import { Button } from '~/components/ui/button'
@@ -48,6 +50,10 @@ watch(
 
 function restoreFocus(event: Event) {
   event.preventDefault()
+  // Asked from a form that closes with it: the form gives focus back itself, and its
+  // button is about to go
+  if (returnTo?.closest('[role=dialog][data-state=closed]')) return
+
   const target = returnTo?.isConnected ? returnTo : document.getElementById('main')
   target?.focus()
 }
