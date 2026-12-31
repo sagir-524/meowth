@@ -10,6 +10,7 @@ import { accountTypes, personName, rightsText } from '~/lib/accounts'
 import { entriesHref } from '~/lib/entries'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
+import EmptyState from '~/components/empty_state.vue'
 import Money from '~/components/money.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
 import AccountRow from '~/components/accounts/account_row.vue'
@@ -123,18 +124,12 @@ function runConfirmed() {
       >.
     </p>
 
-    <Card v-if="active.length === 0">
-      <CardContent class="flex flex-col items-center gap-3 py-8 text-center">
-        <span class="bg-muted flex size-12 items-center justify-center rounded-full">
-          <Wallet class="text-muted-foreground size-6" aria-hidden="true" />
-        </span>
-        <h2 class="font-semibold">No accounts yet</h2>
-        <p class="text-muted-foreground max-w-sm text-sm">
-          Add your bank accounts, mobile wallets, cash and credit cards to see what you have.
-        </p>
+    <EmptyState v-if="active.length === 0" :icon="Wallet" title="No accounts yet">
+      Add your bank accounts, mobile wallets, cash and credit cards to see what you have.
+      <template #action>
         <Button class="h-11 md:h-9" @click="openForm()">Add your first account</Button>
-      </CardContent>
-    </Card>
+      </template>
+    </EmptyState>
 
     <template v-else>
       <dl class="grid gap-3 sm:grid-cols-2">

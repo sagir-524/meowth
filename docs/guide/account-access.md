@@ -32,6 +32,7 @@ Reuse these for money forms:
 - `taka({ allowNegative? })` (`app/validators/money.ts`): a VineJS field that takes taka text and gives paisa, capped at `MAX_AMOUNT`. Zero passes; the ledger refuses it for entries. Add `.optional()` if needed
 - `<MoneyInput v-model="text" name="amount" allow-negative?>`: the text field, with `id` and `aria-*` passed to the input
 - `<Money :paisa>` and `taka(paisa)` / `parseTaka` from `~/lib/money`
+- `components/fields/`: `account_select.vue`, `category_picker.vue`, `cost_for.vue` and `attachment_field.vue`, for the forms of entries, loans and scheduled costs
 - `<FormField id label error? hint? v-slot="{ attrs }">`: label, hint and error around a control
 - `<ResponsiveDialog v-model:open title description?>`: dialog from 768 px, drawer on phones; returns focus to whatever had it
 

@@ -11,6 +11,7 @@ import { taka } from '~/lib/money'
 import { longDate } from '~/lib/scheduled'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
+import EmptyState from '~/components/empty_state.vue'
 import Money from '~/components/money.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
 import LoanForm from '~/components/loans/loan_form.vue'
@@ -59,18 +60,12 @@ function openForm() {
       </Button>
     </template>
 
-    <Card v-if="loans.length === 0">
-      <CardContent class="flex flex-col items-center gap-3 py-8 text-center">
-        <span class="bg-muted flex size-12 items-center justify-center rounded-full">
-          <HandCoins class="text-muted-foreground size-6" aria-hidden="true" />
-        </span>
-        <h2 class="font-semibold">No loans yet</h2>
-        <p class="text-muted-foreground max-w-sm text-sm">
-          Record money you lend or borrow, and what has been paid back.
-        </p>
+    <EmptyState v-if="loans.length === 0" :icon="HandCoins" title="No loans yet">
+      Record money you lend or borrow, and what has been paid back.
+      <template #action>
         <Button class="h-11 md:h-9" @click="openForm">Add your first loan</Button>
-      </CardContent>
-    </Card>
+      </template>
+    </EmptyState>
 
     <dl v-else class="grid grid-cols-2 gap-3">
       <Card v-for="figure in figures" :key="figure.label" class="py-3">

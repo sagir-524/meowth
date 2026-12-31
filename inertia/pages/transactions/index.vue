@@ -10,6 +10,7 @@ import type { OtherEntry } from '~/lib/entries'
 import { inPeriod, monthName, setDates, type Dates, type Period } from '~/lib/months'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
+import EmptyState from '~/components/empty_state.vue'
 import Money from '~/components/money.vue'
 import PeriodPicker from '~/components/period_picker.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
@@ -204,39 +205,30 @@ const pageLink = 'h-11 md:h-9'
       </nav>
     </template>
 
-    <Card v-else>
-      <CardContent class="flex flex-col items-center gap-3 py-8 text-center">
-        <span class="bg-muted flex size-12 items-center justify-center rounded-full">
-          <ArrowLeftRight class="text-muted-foreground size-6" aria-hidden="true" />
-        </span>
-        <template v-if="!hasAnyEntry">
-          <h2 class="font-semibold">No transactions yet</h2>
-          <p class="text-muted-foreground max-w-sm text-sm">
-            Record what you spend, earn and move between accounts.
-          </p>
-          <Button class="h-11 md:h-9" @click="openNewEntry">Add your first transaction</Button>
-        </template>
-        <template v-else>
-          <h2 class="font-semibold">Nothing found</h2>
-          <p class="text-muted-foreground max-w-sm text-sm">
-            {{ activeCount ? 'No entries match these filters.' : noneThen }}
-          </p>
-          <div class="flex flex-wrap justify-center gap-2">
-            <Button v-if="activeCount" as-child variant="outline" class="h-11 md:h-9">
-              <Link :href="href({ filters: none })">Clear filters</Link>
-            </Button>
-            <Button
-              v-if="filters.month || filters.period"
-              as-child
-              variant="outline"
-              class="h-11 md:h-9"
-            >
-              <Link :href="href({ dates: null })">Show all time</Link>
-            </Button>
-          </div>
-        </template>
-      </CardContent>
-    </Card>
+    <EmptyState v-else-if="!hasAnyEntry" :icon="ArrowLeftRight" title="No transactions yet">
+      Record what you spend, earn and move between accounts.
+      <template #action>
+        <Button class="h-11 md:h-9" @click="openNewEntry">Add your first transaction</Button>
+      </template>
+    </EmptyState>
+    <EmptyState v-else :icon="ArrowLeftRight" title="Nothing found">
+      {{ activeCount ? 'No entries match these filters.' : noneThen }}
+      <template #action>
+        <div class="flex flex-wrap justify-center gap-2">
+          <Button v-if="activeCount" as-child variant="outline" class="h-11 md:h-9">
+            <Link :href="href({ filters: none })">Clear filters</Link>
+          </Button>
+          <Button
+            v-if="filters.month || filters.period"
+            as-child
+            variant="outline"
+            class="h-11 md:h-9"
+          >
+            <Link :href="href({ dates: null })">Show all time</Link>
+          </Button>
+        </div>
+      </template>
+    </EmptyState>
 
     <ResponsiveDialog v-model:open="drawerOpen" title="Filters">
       <div class="grid gap-4">

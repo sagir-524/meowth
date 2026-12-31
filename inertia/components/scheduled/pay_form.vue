@@ -11,7 +11,7 @@ import { longDate } from '~/lib/scheduled'
 import DatePicker from '~/components/date_picker.vue'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
-import AccountSelect from '~/components/transactions/account_select.vue'
+import AccountSelect from '~/components/fields/account_select.vue'
 import { Button } from '~/components/ui/button'
 
 const props = defineProps<{ item: Data.ScheduledItem; dueOn: string }>()

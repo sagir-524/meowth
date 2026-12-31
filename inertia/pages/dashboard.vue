@@ -10,6 +10,7 @@ import { openNewEntry } from '~/lib/entry_form'
 import { monthName } from '~/lib/months'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
+import EmptyState from '~/components/empty_state.vue'
 import Money from '~/components/money.vue'
 import AccountSummary from '~/components/dashboard/account_summary.vue'
 import HiddenNote from '~/components/reports/hidden_note.vue'
@@ -71,20 +72,14 @@ const textLink = 'h-11 md:h-9'
 
 <template>
   <Page title="Dashboard">
-    <Card v-if="accounts.length === 0">
-      <CardContent class="flex flex-col items-center gap-3 py-8 text-center">
-        <span class="bg-muted flex size-12 items-center justify-center rounded-full">
-          <Wallet class="text-muted-foreground size-6" aria-hidden="true" />
-        </span>
-        <h2 class="font-semibold">No accounts yet</h2>
-        <p class="text-muted-foreground max-w-sm text-sm">
-          Add your bank accounts, mobile wallets, cash and credit cards to see what you have.
-        </p>
+    <EmptyState v-if="accounts.length === 0" :icon="Wallet" title="No accounts yet">
+      Add your bank accounts, mobile wallets, cash and credit cards to see what you have.
+      <template #action>
         <Button as-child class="h-11 md:h-9">
           <Link route="accounts.index">Go to accounts</Link>
         </Button>
-      </CardContent>
-    </Card>
+      </template>
+    </EmptyState>
 
     <SafeToSpend v-else :safe="safe" />
 
@@ -212,18 +207,12 @@ const textLink = 'h-11 md:h-9'
         </Button>
       </div>
       <EntryDays v-if="entries.length" :entries="entries" heading="h3" />
-      <Card v-else>
-        <CardContent class="flex flex-col items-center gap-3 py-8 text-center">
-          <span class="bg-muted flex size-12 items-center justify-center rounded-full">
-            <ArrowLeftRight class="text-muted-foreground size-6" aria-hidden="true" />
-          </span>
-          <h3 class="font-semibold">No transactions yet</h3>
-          <p class="text-muted-foreground max-w-sm text-sm">
-            Record what you spend, earn and move between accounts.
-          </p>
+      <EmptyState v-else :icon="ArrowLeftRight" title="No transactions yet" heading="h3">
+        Record what you spend, earn and move between accounts.
+        <template #action>
           <Button class="h-11 md:h-9" @click="openNewEntry">Add your first transaction</Button>
-        </CardContent>
-      </Card>
+        </template>
+      </EmptyState>
     </section>
   </Page>
 </template>

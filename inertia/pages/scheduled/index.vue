@@ -11,6 +11,7 @@ import { archivedLabel, categoryLabel } from '~/lib/entries'
 import { dueText, frequencyLabel, type UpcomingRow } from '~/lib/scheduled'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
+import EmptyState from '~/components/empty_state.vue'
 import Money from '~/components/money.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
 import ItemForm from '~/components/scheduled/item_form.vue'
@@ -84,18 +85,12 @@ const action = 'h-11 md:h-9'
       </Button>
     </template>
 
-    <Card v-if="items.length === 0">
-      <CardContent class="flex flex-col items-center gap-3 py-8 text-center">
-        <span class="bg-muted flex size-12 items-center justify-center rounded-full">
-          <CalendarClock class="text-muted-foreground size-6" aria-hidden="true" />
-        </span>
-        <h2 class="font-semibold">No scheduled costs yet</h2>
-        <p class="text-muted-foreground max-w-sm text-sm">
-          Add rent, bills and subscriptions to see them before they are due.
-        </p>
+    <EmptyState v-if="items.length === 0" :icon="CalendarClock" title="No scheduled costs yet">
+      Add rent, bills and subscriptions to see them before they are due.
+      <template #action>
         <Button :class="action" @click="openForm()">Add your first scheduled cost</Button>
-      </CardContent>
-    </Card>
+      </template>
+    </EmptyState>
 
     <section v-if="items.length || upcoming.length" aria-labelledby="upcoming-heading">
       <h2 id="upcoming-heading" class="mb-2 font-semibold">Upcoming</h2>

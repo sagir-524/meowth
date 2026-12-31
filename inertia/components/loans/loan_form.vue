@@ -14,8 +14,9 @@ import { formatTaka } from '~/lib/money'
 import DatePicker from '~/components/date_picker.vue'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
-import AccountSelect from '~/components/transactions/account_select.vue'
-import AttachmentField from '~/components/transactions/attachment_field.vue'
+import Segmented from '~/components/segmented.vue'
+import AccountSelect from '~/components/fields/account_select.vue'
+import AttachmentField from '~/components/fields/attachment_field.vue'
 import { Button } from '~/components/ui/button'
 import { Checkbox } from '~/components/ui/checkbox'
 import { Input } from '~/components/ui/input'
@@ -102,9 +103,6 @@ const directions = [
   { value: 'lent', label: 'We lent' },
   { value: 'borrowed', label: 'We borrowed' },
 ] as const
-
-const segment =
-  'peer-checked:bg-background peer-checked:text-foreground peer-checked:font-semibold peer-checked:shadow-sm peer-focus-visible:ring-ring text-muted-foreground flex min-h-11 cursor-pointer items-center justify-center rounded-md text-sm peer-focus-visible:ring-[3px] peer-disabled:cursor-default peer-disabled:opacity-60 md:min-h-8'
 </script>
 
 <template>
@@ -116,26 +114,17 @@ const segment =
       account.
     </p>
 
-    <fieldset
-      class="grid min-w-0 gap-2"
-      :disabled="hasRepayments || !money"
-      :aria-describedby="
-        !money ? 'loan-money-hint' : hasRepayments ? 'loan-direction-hint' : undefined
-      "
-    >
-      <legend class="sr-only">Lent or borrowed</legend>
-      <div class="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1">
-        <label v-for="option in directions" :key="option.value">
-          <input
-            v-model="form.direction"
-            type="radio"
-            name="direction"
-            :value="option.value"
-            class="peer sr-only"
-          />
-          <span :class="segment">{{ option.label }}</span>
-        </label>
-      </div>
+    <div class="grid min-w-0 gap-2">
+      <Segmented
+        v-model="form.direction"
+        legend="Lent or borrowed"
+        name="direction"
+        :options="directions"
+        :disabled="hasRepayments || !money"
+        :aria-describedby="
+          !money ? 'loan-money-hint' : hasRepayments ? 'loan-direction-hint' : undefined
+        "
+      />
       <p
         v-if="hasRepayments && money"
         id="loan-direction-hint"
@@ -146,7 +135,7 @@ const segment =
       <p v-if="errors.direction" role="alert" class="text-destructive text-sm">
         {{ errors.direction }}
       </p>
-    </fieldset>
+    </div>
 
     <div v-if="!loan" class="flex min-h-11 items-center gap-2 md:min-h-6">
       <Checkbox id="loan-predates" v-model="form.predatesApp" />

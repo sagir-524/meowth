@@ -28,7 +28,7 @@ Files of an entry (any `transactions` row, loan repayments included) are handled
 - Uploads: `multipart.autoProcess` is off in `config/bodyparser.ts`, because the body parser runs before auth. A route that takes files must be inside the `auth` group and use `middleware.entryUploads()`, which sets `ctx.uploads`; elsewhere a multipart body is ignored. The CSRF token has to be in the header.
 - The type comes from the content (`app/services/attachments/file_type.ts`), never the name or the browser. Limits and messages are shared with the browser in `app/services/attachments/attachment_rules.ts`, so keep it free of server imports.
 - `GET /attachments/:id` needs sign-in, opens only files of the open household whose entry or loan the person can see, and sends a sandbox CSP and `no-store`; images and PDFs open inline, the rest download.
-- The form field is `inertia/components/transactions/attachment_field.vue`; loan screens can reuse it.
+- The form field is `inertia/components/fields/attachment_field.vue`, which the loan forms use too.
 - Tests get their own temporary folder (`tests/suite_env.ts`). Those of the S3 store use `useBucket` (`tests/helpers/s3_store.ts`): a bucket for each suite and slot in the local SeaweedFS, `meowth-test-<suite>-<slot>`, made at the start and removed at the end. Development has the bucket `meowth`.
 
 ### The store
