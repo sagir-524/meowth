@@ -2,7 +2,7 @@ import LoanShare from '#models/loan_share'
 import User from '#models/user'
 import type Loan from '#models/loan'
 import type Notification from '#models/notification'
-import { canManageLoan, viewersOfLoan } from '#services/access/account_access_service'
+import { canManageLoan, viewersOfLoan } from '#services/access/visibility_service'
 import { findMemberIds, lockMembers } from '#services/households/household_member_service'
 import { isId } from '#utils/ids'
 import { saveSharedAlert } from '#services/loans/loan_alert_service'
@@ -11,7 +11,7 @@ import {
   checkIsThere,
   lockLoan,
   NO_LONGER_MEMBER,
-} from '#services/loans/loan_service'
+} from '#services/loans/loan_rules'
 import type { Member } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { inTransaction } from '#utils/in_transaction'
@@ -19,7 +19,7 @@ import LoanException from '#exceptions/loan_exception'
 
 /**
  * Who a loan is shared with. The only place that writes "loan_shares" and
- * "loans.shared_with_everyone". What a share allows is decided in "account_access_service.ts".
+ * "loans.shared_with_everyone". What a share allows is decided in "visibility_service.ts".
  *
  * A loan is shared with members by name, or with everyone, which includes whoever joins
  * later. Each member can also be let manage it. With "everyone" there are rows only for

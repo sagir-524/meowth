@@ -3,11 +3,8 @@ import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
 import Attachment from '#models/attachment'
 import Household from '#models/household'
-import {
-  onlyVisibleEntries,
-  onlyVisibleLoans,
-  refusalToChange,
-} from '#services/access/account_access_service'
+import { refusalToChange } from '#services/access/account_access_service'
+import { onlyVisibleEntries, onlyVisibleLoans } from '#services/access/visibility_service'
 import { openFile, removeFiles, storeFiles } from '#services/attachments/attachment_store_service'
 import { memberIds } from '#services/households/household_member_service'
 import { parseFileSize } from '#utils/file_size'

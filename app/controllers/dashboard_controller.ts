@@ -1,10 +1,7 @@
 import AccountTransformer from '#transformers/account_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
-import {
-  changeableEntries,
-  hasHiddenAccounts,
-  lostRepayments,
-} from '#services/access/account_access_service'
+import { changeableEntries, hasHiddenAccounts } from '#services/access/account_access_service'
+import { lostRepayments } from '#services/access/departure_service'
 import { accountOverview } from '#services/accounts/account_service'
 import { categoryTotals, contributions, monthTotals } from '#services/ledger/report_service'
 import { recentEntries } from '#services/ledger/transaction_service'

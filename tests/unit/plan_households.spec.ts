@@ -22,12 +22,10 @@ import {
   addRepayment,
   createLoan,
   deleteLoan,
-  findLoan,
-  listLoans,
-  loanTotals,
   updateLoan,
   type NewLoanInput,
 } from '#services/loans/loan_service'
+import { findLoan, listLoans, loanTotals } from '#services/loans/loan_query_service'
 import { runReminders } from '#services/planning/reminder_service'
 import { safeToSpend } from '#services/planning/safe_to_spend_service'
 import {

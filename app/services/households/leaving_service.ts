@@ -9,7 +9,7 @@ import { findMemberById, findMemberIds } from '#services/households/household_me
 import { lockHousehold } from '#services/households/household_service'
 import { safeId } from '#utils/ids'
 import type { Member } from '#services/households/member'
-import { countLoansLostWith } from '#services/loans/loan_service'
+import { countLoansLostWith } from '#services/loans/loan_query_service'
 import {
   hasScheduledItems,
   isAccountPlanned,

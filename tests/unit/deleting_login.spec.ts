@@ -14,11 +14,9 @@ import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { rm } from 'node:fs/promises'
-import {
-  canSeeEntry,
-  changeableEntries,
-  lostRepayments,
-} from '#services/access/account_access_service'
+import { changeableEntries } from '#services/access/account_access_service'
+import { canSeeEntry } from '#services/access/visibility_service'
+import { lostRepayments } from '#services/access/departure_service'
 import { alertBody, alertTitle } from '#services/alerts/alert_text'
 import { laterWorkSettled } from '#services/system/after_answer_service'
 import { openFile } from '#services/attachments/attachment_store_service'
@@ -38,13 +36,8 @@ import {
 } from '#services/households/invitation_service'
 import { createEntry } from '#services/ledger/ledger_service'
 import { setSharing } from '#services/loans/loan_sharing_service'
-import {
-  addRepayment,
-  createLoan,
-  deleteLostRepayment,
-  findLoan,
-  listLoans,
-} from '#services/loans/loan_service'
+import { addRepayment, createLoan, deleteLostRepayment } from '#services/loans/loan_service'
+import { findLoan, listLoans } from '#services/loans/loan_query_service'
 import { FAILURES_PER_EMAIL_AND_IP, throttleLogin } from '#services/auth/login_throttle_service'
 import { errors as authErrors } from '@adonisjs/auth'
 import { alertMessages, listNotifications } from '#services/alerts/notification_service'

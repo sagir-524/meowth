@@ -28,10 +28,10 @@ import {
   createLoan,
   deleteLoan,
   deleteRepayment,
-  findLoan,
   updateLoan,
   updateRepayment,
 } from '#services/loans/loan_service'
+import { findLoan } from '#services/loans/loan_query_service'
 import {
   categoryTotals,
   compareMonths,

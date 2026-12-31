@@ -45,11 +45,10 @@ import {
   deleteLoan,
   deleteLostRepayment,
   deleteRepayment,
-  findLoan,
-  listLoans,
   updateLoan,
   updateRepayment,
 } from '#services/loans/loan_service'
+import { findLoan, listLoans } from '#services/loans/loan_query_service'
 import { passOnHousehold } from '#services/households/passing_on_service'
 import { categoryTotals, contributions, monthSeries } from '#services/ledger/report_service'
 import { markPaid, updateScheduledItem } from '#services/planning/scheduled_item_service'

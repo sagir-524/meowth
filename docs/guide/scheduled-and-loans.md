@@ -20,7 +20,7 @@
 
 ## Loans
 
-- `app/services/loans/loan_service.ts` owns loans and their entries and throws `LoanException` with a `field`. The ledger refuses to change or delete a loan entry. Loans are not income or spending, and never queue limit checks.
+- `app/services/loans/loan_service.ts` is the only place that writes loans and their entries, and throws `LoanException` with a `field`. `loan_query_service.ts` reads them, and `loan_rules.ts` has the locks and checks, only for this folder. The ledger refuses to change or delete a loan entry. Loans are not income or spending, and never queue limit checks.
 - A loan has at most one `opening` entry (lent: from the account; borrowed: to it); `repayment` entries go the other way. A loan with `predates_app` has no opening entry, because opening balances include it; its amount is what was still owed.
 - A loan stays in the household it was made in (`loans.household_id`), also one without entries. PostgreSQL refuses an entry of another household for it, and a creator who is not a member. Once one of its entries is on an account of a former member, the loan cannot be changed or deleted, nor can that entry, but it can be repaid on other accounts, and shared otherwise. Every function takes the `Member` or household.
 - Outstanding (amount minus repayments) and settled are computed, never stored. Screens take them, and the totals, from `listLoans`, `findLoan` and `loanTotals`, which take the `Member` and cover visible loans.

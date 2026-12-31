@@ -1,6 +1,6 @@
 import type Household from '#models/household'
 import db from '@adonisjs/lucid/services/db'
-import { onlyVisibleEntries } from '#services/access/account_access_service'
+import { onlyVisibleEntries } from '#services/access/visibility_service'
 import { withoutWaiting } from '#services/system/after_answer_service'
 import {
   countVisibleFiles,

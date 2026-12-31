@@ -3,12 +3,8 @@ import type Household from '#models/household'
 import { DateTime } from 'luxon'
 import { errors as authErrors } from '@adonisjs/auth'
 import db from '@adonisjs/lucid/services/db'
-import {
-  onlyEntriesGoingWith,
-  onlyLoansGoingWith,
-  onlyVisibleEntries,
-  onlyVisibleLoans,
-} from '#services/access/account_access_service'
+import { onlyEntriesGoingWith, onlyLoansGoingWith } from '#services/access/departure_service'
+import { onlyVisibleEntries, onlyVisibleLoans } from '#services/access/visibility_service'
 import { storagePathsOfEntries } from '#services/attachments/attachment_service'
 import { retryDeadlocks } from '#utils/deadlocks'
 import {

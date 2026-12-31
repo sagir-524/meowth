@@ -24,10 +24,10 @@ import {
   addRepayment,
   createLoan,
   deleteLoan,
-  findLoan,
   updateLoan,
   updateRepayment,
 } from '#services/loans/loan_service'
+import { findLoan } from '#services/loans/loan_query_service'
 import { listNotifications, markAllRead } from '#services/alerts/notification_service'
 import {
   ALL,

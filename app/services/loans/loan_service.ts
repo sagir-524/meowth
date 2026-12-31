@@ -1,34 +1,36 @@
-import type Account from '#models/account'
 import Loan from '#models/loan'
 import Transaction from '#models/transaction'
-import db from '@adonisjs/lucid/services/db'
+import type { Member } from '#services/households/member'
+import { type WriteOptions, inTransaction } from '#utils/in_transaction'
 import {
-  accountInCharge,
-  canManageLoan,
-  canSeeLoan,
-  hasFormerAccount,
-  onlyLoansLostWith,
-  onlyLostLoans,
-  onlyVisibleLoans,
-} from '#services/access/account_access_service'
-import { retryDeadlocks } from '#utils/deadlocks'
-import { addDays, dateText, isDate, today } from '#utils/dates'
+  fromLedger,
+  lockOpening,
+  lockLoan,
+  checkIsThere,
+  checkCanManage,
+  checkNoFormer,
+  checkIsMember,
+  repaymentsOf,
+  lockRepayment,
+  asLoanError,
+} from '#services/loans/loan_rules'
 import {
   checkAccounts,
-  checkAmountAndDate,
   checkCanChange,
-  checkIsThere as checkEntryIsThere,
+  checkAmountAndDate,
   lockAccounts,
+  checkIsThere as checkEntryIsThere,
 } from '#services/ledger/ledger_service'
-import { isId } from '#utils/ids'
-import { isFormer, lockMembers, withFormer } from '#services/households/household_member_service'
-import { formatWithSign } from '#utils/money'
-import { entriesWithDetails } from '#services/ledger/transaction_service'
-import type { HouseholdRef, Member } from '#services/households/member'
-import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
-import { inTransaction, type ReadOptions, type WriteOptions } from '#utils/in_transaction'
-import LedgerException from '#exceptions/ledger_exception'
 import LoanException from '#exceptions/loan_exception'
+import { formatWithSign } from '#utils/money'
+import { dateText, isDate, addDays, today } from '#utils/dates'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { retryDeadlocks } from '#utils/deadlocks'
+import db from '@adonisjs/lucid/services/db'
+import { accountInCharge } from '#services/access/account_access_service'
+import { onlyLostLoans } from '#services/access/departure_service'
+import LedgerException from '#exceptions/ledger_exception'
+import { isId } from '#utils/ids'
 
 /**
  * Money lent and borrowed. The only place that writes loans and their entries:
@@ -115,29 +117,6 @@ export type SavedLoan = {
 export type DeletedLoan = SavedLoan & {
   /** Files of the opening entry. Pass them to "removeFiles" after the commit. */
   storagePaths: string[]
-}
-
-export type LoanSummary = {
-  /** With its creator, loaded "withFormer" */
-  loan: Loan
-  /** Paisa */
-  repaid: number
-  outstanding: number
-  settled: boolean
-}
-
-export type LoanDetails = LoanSummary & {
-  /** Newest first, with all that "TransactionTransformer" needs */
-  entries: Transaction[]
-  /** Whether the member may manage it, for "loanActions" */
-  manage: boolean
-}
-
-export type LoanTotals = {
-  /** Paisa outstanding on money lent */
-  owedToUs: number
-  /** Paisa outstanding on money borrowed */
-  owedByUs: number
 }
 
 /**
@@ -406,100 +385,6 @@ export async function deleteLostRepayment(entryId: number, member: Member): Prom
     })
 }
 
-/**
- * Every loan of the household that the member can see: those still open first, by
- * due date with undated ones last, then the settled ones. Newer loans first within
- * those.
- */
-export async function listLoans(member: Member, options: ReadOptions = {}): Promise<LoanSummary[]> {
-  const loans = await onlyVisibleLoans(withRepaid(options.client), member)
-    .preload('creator', creatorOf(member))
-    .orderBy('date', 'desc')
-    .orderBy('id', 'desc')
-
-  // The sort is stable, so loans that tie stay newest first
-  return loans.map(toSummary).sort((a, b) => {
-    if (a.settled !== b.settled) return a.settled ? 1 : -1
-    if (a.settled) return 0
-
-    return (a.loan.dueOn ?? '9999').localeCompare(b.loan.dueOn ?? '9999')
-  })
-}
-
-/** How many open loans of the member nobody can see any more once they have left */
-export async function countLoansLostWith(member: Member): Promise<number> {
-  const loans = await onlyLoansLostWith(withRepaid(), member)
-
-  return loans.map(toSummary).filter(({ settled }) => !settled).length
-}
-
-/**
- * One loan with all its entries, also those on accounts that the member cannot view,
- * or null if the household has no such loan or the member cannot see it
- */
-export async function findLoan(member: Member, id: number): Promise<LoanDetails | null> {
-  if (!isId(id)) return null
-  const loan = await onlyVisibleLoans(withRepaid(), member)
-    .preload('creator', creatorOf(member))
-    .where({ id })
-    .first()
-  if (!loan) return null
-
-  const entries = await entriesWithDetails(member).where('loanId', loan.id)
-
-  return { ...toSummary(loan), entries, manage: await canManageLoan(member, loan) }
-}
-
-/**
- * What the member can do with a loan that "findLoan" gave them, going by which of its
- * entries they can change (see "changeableEntries"). One from before the app has no
- * opening entry, so changing it needs no right on an account.
- */
-export function loanActions({ entries, manage }: LoanDetails, changeable: Set<number>) {
-  const opening = entries.find((entry) => entry.loanPart === 'opening')
-  const isOfFormer = (account: Account | null) => account !== null && isFormer(account.user)
-  const change =
-    manage &&
-    !entries.some(({ fromAccount, toAccount }) => [fromAccount, toAccount].some(isOfFormer))
-
-  return {
-    /** Who it is with, when it is due, and the note */
-    change,
-    /** The amount, date, direction and account too, and the files of its opening entry */
-    money: change && (!opening || changeable.has(opening.id)),
-    /** Its repayments have to be deleted first in any case */
-    delete: manage && entries.every((entry) => changeable.has(entry.id)),
-    /** Who it is shared with, also when it cannot be changed any more */
-    share: manage,
-  }
-}
-
-/** What a repayment may be changed to: what is owed, with its own amount back */
-export function repaymentRoom({ outstanding }: LoanSummary, repayment: Transaction) {
-  return outstanding + repayment.amount
-}
-
-/** What the household is owed and owes, over the loans that the member can see */
-export async function loanTotals(member: Member, options: ReadOptions = {}): Promise<LoanTotals> {
-  const client = options.client ?? db.connection()
-  const rows: { direction: LoanDirection; outstanding: number }[] = await onlyVisibleLoans(
-    client.query().from('loans'),
-    member
-  )
-    .select(
-      'direction',
-      client.raw(
-        `sum(amount - coalesce((select sum(t.amount) from transactions t
-            where t.loan_id = loans.id and t.loan_part = 'repayment'), 0)) as outstanding`
-      )
-    )
-    .groupBy('direction')
-  const of = (direction: LoanDirection) =>
-    rows.find((row) => row.direction === direction)?.outstanding ?? 0
-
-  return { owedToUs: of('lent'), owedByUs: of('borrowed') }
-}
-
 /** Checks what needs no database */
 function toDetails(input: LoanInput) {
   const person = input.person.trim()
@@ -601,166 +486,4 @@ function checkAccountId(accountId: number | null): number {
   if (!isId(accountId)) throw new LoanException('accountId', 'Choose an account')
 
   return accountId
-}
-
-export const NO_LONGER_MEMBER = 'You are no longer in this household'
-const CANNOT_MANAGE = 'You cannot change this loan. Whoever added it can let you manage it'
-
-const GONE = {
-  loan: 'This loan no longer exists',
-  repayment: 'This repayment no longer exists',
-}
-
-/**
- * Refuses a loan that the member cannot see, or a repayment of it, like one that
- * does not exist. Call it with the loan locked and before anything else is said
- * about it. It first locks the accounts of all its entries, which decide that, with
- * the one that the change is about, so that the order is by id. Returns both.
- */
-export async function checkIsThere(
-  member: Member,
-  loan: Loan,
-  accountId: number | null,
-  client: TransactionClientContract,
-  whole: 'loan' | 'repayment' = 'loan'
-) {
-  const entries = await Transaction.query({ client }).where('loanId', loan.id).orderBy('id')
-  const accounts = await lockAccounts(
-    member,
-    [accountId, ...entries.flatMap((entry) => [entry.fromAccountId, entry.toAccountId])],
-    client
-  )
-  if (!(await canSeeLoan(member, loan, client))) throw new LoanException(whole, GONE[whole])
-
-  return { entries, accounts }
-}
-
-/** Call it with the loan locked, and once the member may know of it ("checkIsThere") */
-export async function checkCanManage(
-  member: Member,
-  loan: Loan,
-  client: TransactionClientContract
-) {
-  if (!(await canManageLoan(member, loan, client))) throw new LoanException('loan', CANNOT_MANAGE)
-}
-
-/**
- * Refuses whoever has left the household while this waited. Whoever added a loan can
- * manage it without anything that ends with their membership, so nothing else would.
- * Call it with the loan and the accounts locked.
- */
-async function checkIsMember(member: Member, client: TransactionClientContract) {
-  const members = await lockMembers(member, [member.id], client)
-  if (!members.has(member.id)) throw new LoanException('loan', NO_LONGER_MEMBER)
-}
-
-/** Call it with the accounts of the entries locked, and once the member may know of the loan */
-async function checkNoFormer(
-  member: Member,
-  entries: Transaction[],
-  client: TransactionClientContract
-) {
-  if (await hasFormerAccount(member, entries, client)) {
-    throw new LoanException(
-      'loan',
-      'This loan cannot be changed or deleted, because an entry of it is on an account of someone who has left the household. It can still be repaid on other accounts'
-    )
-  }
-}
-
-async function lockOpening(
-  loanId: number,
-  { householdId }: HouseholdRef,
-  client: TransactionClientContract
-) {
-  if (!isId(loanId)) return null
-
-  return Transaction.query({ client })
-    .where({ loanId, loanPart: 'opening', householdId })
-    .forUpdate()
-    .first()
-}
-
-async function lockRepayment(
-  id: number,
-  { householdId }: HouseholdRef,
-  client: TransactionClientContract
-) {
-  const entry = isId(id)
-    ? await Transaction.query({ client })
-        .where({ id, loanPart: 'repayment', householdId })
-        .forUpdate()
-        .first()
-    : null
-  if (!entry) throw new LoanException('repayment', GONE.repayment)
-
-  return entry
-}
-
-export async function lockLoan(
-  id: number,
-  { householdId }: HouseholdRef,
-  client: TransactionClientContract
-) {
-  const loan = isId(id)
-    ? await Loan.query({ client }).where({ id, householdId }).forUpdate().first()
-    : null
-  if (!loan) throw new LoanException('loan', GONE.loan)
-
-  return loan
-}
-
-/** The total repaid and the date of the first repayment. Call it with the loan locked. */
-export async function repaymentsOf(loanId: number, client: TransactionClientContract) {
-  const [row] = await client
-    .from('transactions')
-    .where({ loan_id: loanId, loan_part: 'repayment' })
-    .select(client.raw('coalesce(sum(amount), 0) as total'), client.raw('min(date) as first'))
-  const { total, first }: { total: number; first: string | null } = row
-
-  return { total, first }
-}
-
-/** Whoever added a loan can have left since */
-const creatorOf = (household: HouseholdRef) => (creator: Parameters<typeof withFormer>[0]) =>
-  void withFormer(creator, household)
-
-/** In one query, so that the amount and the repayments belong together */
-function withRepaid(client?: QueryClientContract) {
-  const query = Loan.query({ client })
-
-  return query.select('*').select(
-    query.client.raw(
-      `coalesce((select sum(amount) from transactions
-          where loan_id = loans.id and loan_part = 'repayment'), 0) as repaid`
-    )
-  )
-}
-
-function toSummary(loan: Loan): LoanSummary {
-  const repaid: number = loan.$extras.repaid
-  const outstanding = loan.amount - repaid
-
-  return { loan, repaid, outstanding, settled: outstanding === 0 }
-}
-
-/**
- * The ledger's errors as this service's own. Both accounts are one field here, and
- * "whole" is what stands for the entry itself.
- */
-function asLoanError(error: unknown, whole: 'loan' | 'repayment' = 'loan') {
-  if (!(error instanceof LedgerException)) return error
-
-  const { field, message } = error
-  if (field === 'entry') return new LoanException(whole, message)
-
-  return new LoanException(field === 'amount' || field === 'date' ? field : 'accountId', message)
-}
-
-async function fromLedger<T>(check: () => Promise<T>, whole?: 'loan' | 'repayment'): Promise<T> {
-  try {
-    return await check()
-  } catch (error) {
-    throw asLoanError(error, whole)
-  }
 }

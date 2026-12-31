@@ -18,9 +18,9 @@ import {
   changeableEntries,
   givenAccess,
   hasHiddenAccounts,
-  setAccess,
   viewersOf,
 } from '#services/access/account_access_service'
+import { setAccess } from '#services/access/account_sharing_service'
 import { accountOverview, findAccountOrFail, ownTotals } from '#services/accounts/account_service'
 import { deliverAlerts, saveAlert } from '#services/alerts/alert_delivery_service'
 import { saveWithAttachments } from '#services/attachments/attachment_service'
@@ -48,12 +48,10 @@ import {
   addRepayment,
   deleteLoan,
   deleteRepayment,
-  findLoan,
-  listLoans,
-  loanActions,
   updateLoan,
   updateRepayment,
 } from '#services/loans/loan_service'
+import { findLoan, listLoans, loanActions } from '#services/loans/loan_query_service'
 import {
   alertMessages,
   listNotifications,

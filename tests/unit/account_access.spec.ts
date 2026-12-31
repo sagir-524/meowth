@@ -16,15 +16,17 @@ import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import {
   accessTo,
+  changeableEntries,
+  viewableAccountIds,
+  type Rights,
+} from '#services/access/account_access_service'
+import {
   canManageLoan,
   canSeeEntry,
   canSeeLoan,
-  setAccess,
-  changeableEntries,
-  viewableAccountIds,
   viewersOfLoan,
-  type Rights,
-} from '#services/access/account_access_service'
+} from '#services/access/visibility_service'
+import { setAccess } from '#services/access/account_sharing_service'
 import {
   archiveAccount,
   deleteAccount,
@@ -41,11 +43,10 @@ import {
   createLoan,
   deleteLoan,
   deleteRepayment,
-  findLoan,
-  loanActions,
   updateLoan,
   updateRepayment,
 } from '#services/loans/loan_service'
+import { findLoan, loanActions } from '#services/loans/loan_query_service'
 import { setSharing, sharingOf } from '#services/loans/loan_sharing_service'
 import {
   createScheduledItem,

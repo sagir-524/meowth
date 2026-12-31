@@ -4,10 +4,10 @@ import Transaction from '#models/transaction'
 import {
   accessTo,
   accountInCharge,
-  canSeeEntry,
   cannotSpend,
   refusalToChange,
 } from '#services/access/account_access_service'
+import { canSeeEntry } from '#services/access/visibility_service'
 import { findBalance } from '#services/accounts/balance_service'
 import { isDate, today } from '#utils/dates'
 import { isMember, memberIds } from '#services/households/household_member_service'

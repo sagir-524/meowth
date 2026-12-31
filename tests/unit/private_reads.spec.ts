@@ -10,16 +10,15 @@ import { monthRange } from '#utils/dates'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
+import { hasHiddenAccounts, type Rights } from '#services/access/account_access_service'
 import {
   canSeeEntry,
   canSeeLoan,
-  hasHiddenAccounts,
   onlyVisibleEntries,
   loansVisibleTo,
   onlyVisibleLoans,
   viewersOfLoan,
-  type Rights,
-} from '#services/access/account_access_service'
+} from '#services/access/visibility_service'
 import { saveWithAttachments } from '#services/attachments/attachment_service'
 import { accountOverview } from '#services/accounts/account_service'
 import { budgetOverview, setMonthLimit } from '#services/planning/budget_service'
@@ -27,13 +26,8 @@ import { cardBills } from '#services/accounts/card_bill_service'
 import { categoryOverview, deleteCategory } from '#services/planning/category_service'
 import type { Member } from '#services/households/member'
 import { createEntry, updateEntry, type EntryInput } from '#services/ledger/ledger_service'
-import {
-  addRepayment,
-  createLoan,
-  findLoan,
-  listLoans,
-  loanTotals,
-} from '#services/loans/loan_service'
+import { addRepayment, createLoan } from '#services/loans/loan_service'
+import { findLoan, listLoans, loanTotals } from '#services/loans/loan_query_service'
 import { setSharing } from '#services/loans/loan_sharing_service'
 import { listNotifications, unreadCount } from '#services/alerts/notification_service'
 import { pushesSettled, startPushes } from '#services/alerts/push_delivery_service'

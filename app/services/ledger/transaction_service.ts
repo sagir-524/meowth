@@ -6,10 +6,9 @@ import db from '@adonisjs/lucid/services/db'
 import {
   accessTo,
   accountsToChoose,
-  onlyVisibleEntries,
-  onlyVisibleLoans,
   viewableAccountIds,
 } from '#services/access/account_access_service'
+import { onlyVisibleEntries, onlyVisibleLoans } from '#services/access/visibility_service'
 import { findBalance } from '#services/accounts/balance_service'
 import { monthRange, previousDay, today, type Period } from '#utils/dates'
 import { memberIds, membersOf, withFormer } from '#services/households/household_member_service'
@@ -21,7 +20,7 @@ import { safeId } from '#utils/ids'
 
 /**
  * Reading entries for the list and the entry form, always those of one household
- * that the member can see (see app/services/access/account_access_service.ts). To them, there are
+ * that the member can see (see app/services/access/visibility_service.ts). To them, there are
  * no others: no list, count, total or page number tells of one. The exception is
  * "OtherEntry". Entries are written only by the ledger service.
  */

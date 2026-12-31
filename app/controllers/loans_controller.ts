@@ -15,14 +15,16 @@ import {
   createLoan,
   deleteLoan,
   deleteRepayment,
+  updateLoan,
+  updateRepayment,
+} from '#services/loans/loan_service'
+import {
   findLoan,
   listLoans,
   loanActions,
   loanTotals,
   repaymentRoom,
-  updateLoan,
-  updateRepayment,
-} from '#services/loans/loan_service'
+} from '#services/loans/loan_query_service'
 import { loanSharingValidator, loanValidator, repaymentValidator } from '#validators/loan'
 import { validateRemovals } from '#validators/transaction'
 import { errors as lucidErrors } from '@adonisjs/lucid'

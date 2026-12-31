@@ -27,14 +27,12 @@ import {
   createLoan,
   deleteLoan,
   deleteRepayment,
-  findLoan,
-  listLoans,
-  loanTotals,
   updateLoan,
   updateRepayment,
   type NewLoanInput,
   type RepaymentInput,
 } from '#services/loans/loan_service'
+import { findLoan, listLoans, loanTotals } from '#services/loans/loan_query_service'
 import { setSharing } from '#services/loans/loan_sharing_service'
 import {
   categoryTotals,
