@@ -4,7 +4,7 @@ import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { createEntry } from '#services/ledger'
+import { createEntry } from '#services/ledger/ledger_service'
 import { today } from '#utils/dates'
 import {
   STARTER_EXPENSE,
@@ -16,7 +16,7 @@ import {
   deleteCategory,
   restoreCategory,
   updateCategory,
-} from '#services/categories'
+} from '#services/planning/category_service'
 import {
   createAccount,
   createCategory as category,

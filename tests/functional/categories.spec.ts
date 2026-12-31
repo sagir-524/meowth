@@ -1,7 +1,7 @@
 import Category from '#models/category'
 import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { archiveCategory } from '#services/categories'
+import { archiveCategory } from '#services/planning/category_service'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createCategory, createPerson } from '#tests/helpers/ledger'
 import { inDefaultHousehold } from '#tests/helpers/households'

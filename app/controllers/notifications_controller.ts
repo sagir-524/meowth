@@ -5,8 +5,8 @@ import {
   markAllRead,
   markRead,
   unreadCount,
-} from '#services/notifications'
-import { findMember, switchHousehold } from '#services/households'
+} from '#services/alerts/notification_service'
+import { findMember, switchHousehold } from '#services/households/household_service'
 import type Notification from '#models/notification'
 import type { HttpContext } from '@adonisjs/core/http'
 import { toastRefusal } from '#utils/refusals'

@@ -1,4 +1,4 @@
-import type { CategoryRow } from '#services/categories'
+import type { CategoryRow } from '#services/planning/category_service'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 
 export default class CategoryTransformer extends BaseTransformer<CategoryRow> {

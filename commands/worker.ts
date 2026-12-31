@@ -13,7 +13,7 @@ export default class Worker extends QueueWork {
 
   async run() {
     await import('#start/logging')
-    const { beginStop, doneInTime } = await import('#services/stopping')
+    const { beginStop, doneInTime } = await import('#services/system/stopping_service')
     // The time limit counts from the signal, not from the end of the running jobs
     process.once('SIGTERM', beginStop)
     process.once('SIGINT', beginStop)
@@ -33,12 +33,12 @@ export default class Worker extends QueueWork {
   /** At once, for what happened while no worker ran, then every minute */
   async #sweep(signal: AbortSignal) {
     // Imported here because models and services need the booted app
-    const { sweepLimitChecks } = await import('#services/limit_checks')
-    const { runReminders } = await import('#services/reminders')
-    const { sweepInvitations } = await import('#services/invitation_alerts')
-    const { sweepPushes } = await import('#services/push_delivery')
-    const { sweepRemovals } = await import('#services/onesignal_removals')
-    const { pushKeys } = await import('#services/push_keys')
+    const { sweepLimitChecks } = await import('#services/planning/limit_check_service')
+    const { runReminders } = await import('#services/planning/reminder_service')
+    const { sweepInvitations } = await import('#services/households/invitation_alert_service')
+    const { sweepPushes } = await import('#services/alerts/push_delivery_service')
+    const { sweepRemovals } = await import('#services/mail/onesignal_removal_service')
+    const { pushKeys } = await import('#services/alerts/push_keys')
     const logger = await this.app.container.make('logger')
 
     if (!pushKeys()) logger.info('Web push is not set up, so alerts only appear in the app')

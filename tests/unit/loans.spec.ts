@@ -8,12 +8,20 @@ import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import queue from '@adonisjs/queue/services/main'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { deleteAccount } from '#services/accounts'
-import { attachmentsPath, removeFiles, saveWithAttachments } from '#services/attachments'
-import { findBalance } from '#services/balances'
-import { budgetOverview, setDefaultLimit, setSavingsTarget } from '#services/budgets'
+import { deleteAccount } from '#services/accounts/account_service'
+import {
+  attachmentsPath,
+  removeFiles,
+  saveWithAttachments,
+} from '#services/attachments/attachment_service'
+import { findBalance } from '#services/accounts/balance_service'
+import {
+  budgetOverview,
+  setDefaultLimit,
+  setSavingsTarget,
+} from '#services/planning/budget_service'
 import { addDays, currentMonth, today } from '#utils/dates'
-import { countCash, createEntry, deleteEntry } from '#services/ledger'
+import { countCash, createEntry, deleteEntry } from '#services/ledger/ledger_service'
 import {
   addRepayment,
   createLoan,
@@ -26,9 +34,14 @@ import {
   updateRepayment,
   type NewLoanInput,
   type RepaymentInput,
-} from '#services/loans'
-import { setSharing } from '#services/loan_sharing'
-import { categoryTotals, compareMonths, monthSeries, monthTotals } from '#services/reports'
+} from '#services/loans/loan_service'
+import { setSharing } from '#services/loans/loan_sharing_service'
+import {
+  categoryTotals,
+  compareMonths,
+  monthSeries,
+  monthTotals,
+} from '#services/ledger/report_service'
 import {
   createAccount,
   createCategory,

@@ -5,18 +5,18 @@ import SavingsTarget from '#models/savings_target'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { budgetOverview, savingsTarget, setSavingsTarget } from '#services/budgets'
+import { budgetOverview, savingsTarget, setSavingsTarget } from '#services/planning/budget_service'
 import type { Member } from '#services/households/member'
-import { createEntry, type EntryInput } from '#services/ledger'
-import { addRepayment, createLoan } from '#services/loans'
-import { monthTotals, personalMonthTotals } from '#services/reports'
-import { safeToSpend } from '#services/safe_to_spend'
+import { createEntry, type EntryInput } from '#services/ledger/ledger_service'
+import { addRepayment, createLoan } from '#services/loans/loan_service'
+import { monthTotals, personalMonthTotals } from '#services/ledger/report_service'
+import { safeToSpend } from '#services/planning/safe_to_spend_service'
 import {
   createScheduledItem,
   markPaid,
   ownUnpaidOccurrences,
   type ScheduledItemInput,
-} from '#services/scheduled_items'
+} from '#services/planning/scheduled_item_service'
 import {
   createOtherHousehold,
   createPerson,

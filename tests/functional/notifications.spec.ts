@@ -5,17 +5,22 @@ import Account from '#models/account'
 import type User from '#models/user'
 import Category from '#models/category'
 import Notification from '#models/notification'
-import { alertChannel } from '#services/alert_text'
-import { setMonthLimit } from '#services/budgets'
+import { alertChannel } from '#services/alerts/alert_text'
+import { setMonthLimit } from '#services/planning/budget_service'
 import { currentMonth, today } from '#utils/dates'
-import { createEntry, deleteEntry } from '#services/ledger'
-import { setSharing } from '#services/loan_sharing'
-import { createLoan } from '#services/loans'
-import { closeOutdatedStreams } from '#services/live_streams'
-import { sweepLimitChecks } from '#services/limit_checks'
-import { listNotifications, markRead, PER_PAGE, unreadCount } from '#services/notifications'
-import { runReminders } from '#services/reminders'
-import { resetPassword } from '#services/user_accounts'
+import { createEntry, deleteEntry } from '#services/ledger/ledger_service'
+import { setSharing } from '#services/loans/loan_sharing_service'
+import { createLoan } from '#services/loans/loan_service'
+import { closeOutdatedStreams } from '#services/system/live_stream_service'
+import { sweepLimitChecks } from '#services/planning/limit_check_service'
+import {
+  listNotifications,
+  markRead,
+  PER_PAGE,
+  unreadCount,
+} from '#services/alerts/notification_service'
+import { runReminders } from '#services/planning/reminder_service'
+import { resetPassword } from '#services/auth/user_account_service'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import {
   cardFields,

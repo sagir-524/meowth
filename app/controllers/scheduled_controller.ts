@@ -8,8 +8,8 @@ import {
   markPaid,
   updateScheduledItem,
   type ScheduledItemInput,
-} from '#services/scheduled_items'
-import { upcoming } from '#services/upcoming'
+} from '#services/planning/scheduled_item_service'
+import { upcoming } from '#services/planning/upcoming_service'
 import { scheduledItemValidator, scheduledPaymentValidator } from '#validators/scheduled_item'
 import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext, HttpRequest } from '@adonisjs/core/http'

@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { memberOf } from '#middleware/household_middleware'
-import { leaveHousehold, removeMember } from '#services/leaving'
-import { passOnHousehold } from '#services/passing_on'
+import { leaveHousehold, removeMember } from '#services/households/leaving_service'
+import { passOnHousehold } from '#services/households/passing_on_service'
 import { toastRefusal } from '#utils/refusals'
 
 /** Who belongs to the open household, and who owns it. All are buttons without a form. */

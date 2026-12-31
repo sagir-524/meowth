@@ -2,7 +2,7 @@ import { BaseSchema } from '@adonisjs/lucid/schema'
 
 /**
  * A data migration: everyone added before "user:create" made cash accounts gets
- * one. It names them as app/services/accounts.ts does, but does not import it,
+ * one. It names them as app/services/accounts/account_service.ts does, but does not import it,
  * because a migration must keep working when the app changes.
  */
 export default class extends BaseSchema {

@@ -9,7 +9,7 @@ export default class UserCreate extends BaseCommand {
 
   async run() {
     // Imported here because models and services need the booted app
-    const { createUser } = await import('#services/user_accounts')
+    const { createUser } = await import('#services/auth/user_account_service')
 
     // Passwords are only ever read from hidden prompts, never from arguments
     const data = {

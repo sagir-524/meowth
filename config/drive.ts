@@ -1,6 +1,6 @@
 import env from '#start/env'
 import { defineConfig } from '@adonisjs/drive'
-import { attachmentsPath, PrivateFolderDriver } from '#services/attachment_disks'
+import { attachmentsPath, PrivateFolderDriver } from '#services/attachments/attachment_disks'
 import type { DriverContract, InferDriveDisks } from '@adonisjs/drive/types'
 
 /**
@@ -17,7 +17,7 @@ const driveConfig = defineConfig({
       async resolver(): Promise<() => DriverContract> {
         if (env.get('DRIVE_DISK') !== 's3') return () => new PrivateFolderDriver(attachmentsPath())
 
-        const { bucketDriver } = await import('#services/s3_driver')
+        const { bucketDriver } = await import('#services/attachments/s3_driver')
         return bucketDriver
       },
     },

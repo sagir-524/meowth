@@ -27,7 +27,7 @@ export function dueText(dueOn: string, today: string) {
   return `Due ${longDate(dueOn)}`
 }
 
-/** A row of app/services/upcoming.ts */
+/** A row of app/services/planning/upcoming_service.ts */
 export type UpcomingRow =
   | {
       kind: 'cost'

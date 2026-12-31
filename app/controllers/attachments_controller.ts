@@ -1,4 +1,4 @@
-import { openAttachment } from '#services/attachments'
+import { openAttachment } from '#services/attachments/attachment_service'
 import { errors } from '@adonisjs/lucid'
 import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'

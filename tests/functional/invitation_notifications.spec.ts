@@ -7,9 +7,13 @@ import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { alertChannel, alertTitle, type AlertMessage } from '#services/alert_text'
-import { sweepInvitations } from '#services/invitation_alerts'
-import { cancelInvitation, resendInvitation, statusOf } from '#services/invitations'
+import { alertChannel, alertTitle, type AlertMessage } from '#services/alerts/alert_text'
+import { sweepInvitations } from '#services/households/invitation_alert_service'
+import {
+  cancelInvitation,
+  resendInvitation,
+  statusOf,
+} from '#services/households/invitation_service'
 import { baseUrl, browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createOtherHousehold, createPerson, enter } from '#tests/helpers/households'
 import { invitationsSettled, inviteTo, IP, ownerOf } from '#tests/helpers/invitations'

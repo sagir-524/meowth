@@ -6,11 +6,15 @@ import Attachment from '#models/attachment'
 import Transaction from '#models/transaction'
 import { Disk } from '@adonisjs/drive'
 import { test } from '@japa/runner'
-import { attachmentMessages } from '#services/attachment_rules'
-import { openFile, removeFiles, storeFiles } from '#services/attachment_store'
-import { attachmentsPath, openAttachment, saveWithAttachments } from '#services/attachments'
+import { attachmentMessages } from '#services/attachments/attachment_rules'
+import { openFile, removeFiles, storeFiles } from '#services/attachments/attachment_store_service'
+import {
+  attachmentsPath,
+  openAttachment,
+  saveWithAttachments,
+} from '#services/attachments/attachment_service'
 import { today } from '#utils/dates'
-import { createEntry, updateEntry, type EntryInput } from '#services/ledger'
+import { createEntry, updateEntry, type EntryInput } from '#services/ledger/ledger_service'
 import { freePort, proxyTo, until, wait } from '#tests/helpers/app_process'
 import { createPerson, memberFor } from '#tests/helpers/households'
 import { createAccount, createCategory } from '#tests/helpers/ledger'

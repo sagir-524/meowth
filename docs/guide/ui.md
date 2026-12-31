@@ -16,13 +16,13 @@ The last two lines are required: the registry imports from the `cn` package, whi
 
 Dates are chosen with `inertia/components/date_picker.vue` (shadcn's calendar in a popover), never `<Input type="date">`. It takes and gives `YYYY-MM-DD` text, "" for none. Give it the server's `today`: the calendar's own mark for today follows the browser's time zone, so the picker hides it while that is another day than in Dhaka.
 
-The theme preference (`light`, `dark` or `system`, the default) is in the `app_theme` cookie. The server validates it (`app/services/theme.ts`), an inline script in `inertia_layout.edge` (with the policy's nonce) sets the `.dark` class before first paint, and `inertia/composables/use_theme.ts` handles changes.
+The theme preference (`light`, `dark` or `system`, the default) is in the `app_theme` cookie. The server validates it (`app/services/system/theme.ts`), an inline script in `inertia_layout.edge` (with the policy's nonce) sets the `.dark` class before first paint, and `inertia/composables/use_theme.ts` handles changes.
 
 A button that cannot be taken back is `destructive`, at least 44 px high on a phone, never focused first, and disabled while it sends. Its dialog returns focus to the button (`components/households/confirm_action.vue`). A person who has left a household is marked in words, never by colour alone (see [households.md](households.md)).
 
 ## Dashboard and reports
 
-- Figures come from `app/services/reports.ts` (income and expense entries only) and the accounts service. Pages do not add up money; changes between months come from the services too.
+- Figures come from `app/services/ledger/report_service.ts` (income and expense entries only) and the accounts service. Pages do not add up money; changes between months come from the services too.
 - `/reports` reads `month` and `kind` from the URL with `readReportFilters`, which ignores bad and future months. `from` and `to` go before `month` (`readPeriod` in `app/validators/period.ts`, which the list of entries uses too): from 1901 on, at most 10 years, and not starting after today, though it may end later. Anything else is ignored. `month` is then null in the props, and `period`, `previous` and `next` have the dates. The 12-month chart keeps to whole months. `period_picker.vue` has the same limits as `readPeriod`. Category links open the list with `category` and the same month or dates, and that total must equal the report's figure.
 - Charts are Unovis (`@unovis/vue`) inside the shadcn `ChartContainer`, used only by the reports page so that other pages do not load them. Use `useChartTooltip` and `chart_tooltip.vue` rather than Unovis's tooltip, which closes when a finger is lifted. Give every chart an accessible name and a table with the same figures.
 - Series colours are the tokens `--chart-income`, `--chart-expense` and `--chart-personal` (household and personal costs in "Who paid") in `inertia/css/app.css`, used as `var(...)` so that charts follow the theme. Do not colour a change as good or bad. Give `ChartContainer`'s config no colours (see Content-Security-Policy in [architecture.md](architecture.md)).

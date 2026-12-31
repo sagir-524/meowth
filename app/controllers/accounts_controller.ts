@@ -1,8 +1,8 @@
 import AccountTransformer from '#transformers/account_transformer'
 import UserTransformer from '#transformers/user_transformer'
-import { countCash, type CashCount } from '#services/ledger'
-import { accessTo, setAccessOfAll } from '#services/account_access'
-import { membersOf } from '#services/household_members'
+import { countCash, type CashCount } from '#services/ledger/ledger_service'
+import { accessTo, setAccessOfAll } from '#services/access/account_access_service'
+import { membersOf } from '#services/households/household_member_service'
 import { formatWithSign } from '#utils/money'
 import {
   accountOverview,
@@ -12,7 +12,7 @@ import {
   findAccountOrFail,
   restoreAccount,
   updateAccount,
-} from '#services/accounts'
+} from '#services/accounts/account_service'
 import {
   accountAccessValidator,
   accountTypeValidator,

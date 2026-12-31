@@ -19,19 +19,25 @@ import {
   onlyVisibleLoans,
   viewersOfLoan,
   type Rights,
-} from '#services/account_access'
-import { saveWithAttachments } from '#services/attachments'
-import { accountOverview } from '#services/accounts'
-import { budgetOverview, setMonthLimit } from '#services/budgets'
-import { cardBills } from '#services/card_bills'
-import { categoryOverview, deleteCategory } from '#services/categories'
+} from '#services/access/account_access_service'
+import { saveWithAttachments } from '#services/attachments/attachment_service'
+import { accountOverview } from '#services/accounts/account_service'
+import { budgetOverview, setMonthLimit } from '#services/planning/budget_service'
+import { cardBills } from '#services/accounts/card_bill_service'
+import { categoryOverview, deleteCategory } from '#services/planning/category_service'
 import type { Member } from '#services/households/member'
-import { createEntry, updateEntry, type EntryInput } from '#services/ledger'
-import { addRepayment, createLoan, findLoan, listLoans, loanTotals } from '#services/loans'
-import { setSharing } from '#services/loan_sharing'
-import { listNotifications, unreadCount } from '#services/notifications'
-import { pushesSettled, startPushes } from '#services/push_delivery'
-import { runReminders } from '#services/reminders'
+import { createEntry, updateEntry, type EntryInput } from '#services/ledger/ledger_service'
+import {
+  addRepayment,
+  createLoan,
+  findLoan,
+  listLoans,
+  loanTotals,
+} from '#services/loans/loan_service'
+import { setSharing } from '#services/loans/loan_sharing_service'
+import { listNotifications, unreadCount } from '#services/alerts/notification_service'
+import { pushesSettled, startPushes } from '#services/alerts/push_delivery_service'
+import { runReminders } from '#services/planning/reminder_service'
 import {
   categoryTotals,
   compareMonths,
@@ -39,16 +45,16 @@ import {
   monthSeries,
   monthTotals,
   periodTotals,
-} from '#services/reports'
-import { safeToSpend } from '#services/safe_to_spend'
+} from '#services/ledger/report_service'
+import { safeToSpend } from '#services/planning/safe_to_spend_service'
 import {
   entriesQuery,
   findEntryOrFail,
   listEntries,
   PER_PAGE,
   recentEntries,
-} from '#services/transactions'
-import { upcoming } from '#services/upcoming'
+} from '#services/ledger/transaction_service'
+import { upcoming } from '#services/planning/upcoming_service'
 import { readFilters } from '#validators/transaction'
 import {
   createOtherHousehold,

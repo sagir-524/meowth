@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { isQuietRequest } from '#middleware/quiet_session_middleware'
-import { isCurrentSession, settleSession } from '#services/sign_in'
+import { isCurrentSession, settleSession } from '#services/auth/sign_in_service'
 
 /**
  * Silent auth middleware can be used as a global middleware to silent check

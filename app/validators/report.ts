@@ -1,5 +1,5 @@
 import { currentMonth, isMonth } from '#utils/dates'
-import type { CategoryKind } from '#services/categories'
+import type { CategoryKind } from '#services/planning/category_service'
 
 /** The report reads the year before a month, which needs a four-digit year */
 const FIRST_MONTH = '1001-01'

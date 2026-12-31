@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import ace from '@adonisjs/core/services/ace'
 import LegalGaps from '../../commands/legal_gaps.js'
-import { LEGAL_DETAILS, openGaps } from '#services/legal'
+import { LEGAL_DETAILS, openGaps } from '#services/system/legal'
 
 test.group('What the legal pages still need', () => {
   test('is what has no value, or only spaces', ({ assert }) => {

@@ -5,7 +5,7 @@ import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { currentMonth, previousDay, today } from '#utils/dates'
-import { createEntry, type EntryInput } from '#services/ledger'
+import { createEntry, type EntryInput } from '#services/ledger/ledger_service'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import {
   cardFields,

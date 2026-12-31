@@ -1,5 +1,5 @@
 import { BaseMail } from '@adonisjs/mail'
-import { appUrl } from '#services/mails'
+import { appUrl } from '#services/mail/mail_service'
 
 /**
  * Asks someone to join a household. It goes to strangers, so it has no names in

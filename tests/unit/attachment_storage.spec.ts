@@ -5,11 +5,20 @@ import Attachment from '#models/attachment'
 import Transaction from '#models/transaction'
 import { test } from '@japa/runner'
 import { today } from '#utils/dates'
-import { attachmentMessages, MAX_HOUSEHOLD_STORAGE } from '#services/attachment_rules'
-import { attachmentsPath, saveWithAttachments, storageShare } from '#services/attachments'
-import { joinHousehold } from '#services/households'
+import { attachmentMessages, MAX_HOUSEHOLD_STORAGE } from '#services/attachments/attachment_rules'
+import {
+  attachmentsPath,
+  saveWithAttachments,
+  storageShare,
+} from '#services/attachments/attachment_service'
+import { joinHousehold } from '#services/households/household_service'
 import { parseFileSize } from '#utils/file_size'
-import { createEntry, deleteEntry, updateEntry, type EntryInput } from '#services/ledger'
+import {
+  createEntry,
+  deleteEntry,
+  updateEntry,
+  type EntryInput,
+} from '#services/ledger/ledger_service'
 import { createAccount, createCategory } from '#tests/helpers/ledger'
 import {
   createOtherHousehold,

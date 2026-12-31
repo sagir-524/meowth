@@ -1,4 +1,4 @@
-import type { AccountOverview } from '#services/accounts'
+import type { AccountOverview } from '#services/accounts/account_service'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 
 /**

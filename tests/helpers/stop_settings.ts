@@ -4,13 +4,13 @@
  * send a mail, as the worker has no other way to be asked for one.
  */
 
-import { STOP } from '#services/stopping'
+import { STOP } from '#services/system/stopping_service'
 
 STOP.work = Number(process.env.TEST_STOP_WORK || STOP.work)
 STOP.closing = Number(process.env.TEST_STOP_CLOSING || STOP.closing)
 
 process.on('SIGUSR2', async () => {
-  const { sendMail } = await import('#services/mails')
+  const { sendMail } = await import('#services/mail/mail_service')
   const { default: ResetPasswordMail } = await import('#mails/reset_password_mail')
   sendMail(new ResetPasswordMail({ email: 'worker@example.com', token: 'x', hours: 1 }))
 })

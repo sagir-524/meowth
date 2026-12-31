@@ -4,8 +4,8 @@ import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { countCash, createEntry } from '#services/ledger'
-import { findBalance } from '#services/balances'
+import { countCash, createEntry } from '#services/ledger/ledger_service'
+import { findBalance } from '#services/accounts/balance_service'
 import { today } from '#utils/dates'
 import {
   accountOverview,
@@ -15,7 +15,7 @@ import {
   MAX_ACCOUNTS,
   restoreAccount,
   updateAccount,
-} from '#services/accounts'
+} from '#services/accounts/account_service'
 import {
   createAccount as account,
   createCategory,
@@ -23,7 +23,7 @@ import {
   giveAccess,
   waitForLocks,
 } from '#tests/helpers/ledger'
-import { createHousehold, joinHousehold } from '#services/households'
+import { createHousehold, joinHousehold } from '#services/households/household_service'
 import { createOtherHousehold, firstMember, memberFor } from '#tests/helpers/households'
 import type User from '#models/user'
 import AccountException from '#exceptions/account_exception'

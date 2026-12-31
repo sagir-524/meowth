@@ -58,12 +58,12 @@ When a change makes a guide wrong, correct it in the same change. Put new detail
 
 ## Rules for every change
 
-- **Money** is whole paisa in a number. Write entries only through `ledger.ts` and `loans.ts`, and read balances from `balances.ts` and totals from `reports.ts`. Pages never add up money.
+- **Money** is whole paisa in a number. Write entries only through `ledger_service.ts` and `loan_service.ts`, and read balances from `balance_service.ts` and totals from `report_service.ts`. Pages never add up money.
 - **Helpers without business rules** are functions in `app/utils/` (`#utils/*`) and import no service. Among them are `isId` and `safeId` for ids from outside, `inTransaction` for a write that can join a larger transaction, and `isConflict` for a taken name.
 - **Dates** without a time are `YYYY-MM-DD` text. "Today" is in Asia/Dhaka and comes from `app/utils/dates.ts`.
-- **A member is a row with `left_at is null`.** Read them through `household_members.ts`. A new column that names one needs a trigger, see households.md.
+- **A member is a row with `left_at is null`.** Read them through `household_member_service.ts`. A new column that names one needs a trigger, see households.md.
 - **Household data needs a `Member`** (`memberOf(ctx)`). An id of another household behaves like one that does not exist.
-- **What someone may not see does not exist for them**, and no message or figure may hint at it. Only `account_access.ts` decides. Leave private figures out on the server, not on the screen.
+- **What someone may not see does not exist for them**, and no message or figure may hint at it. Only `account_access_service.ts` decides. Leave private figures out on the server, not on the screen.
 - **Every new route** needs a case in `tests/functional/isolation.spec.ts` and, if signed in, `tests/functional/privacy.spec.ts`. A new table is filled in `tests/helpers/full_household.ts`.
 - **Lock order**: entry, scheduled item or loan, accounts by id, category, members, household storage. Ask for rights after the accounts are locked.
 - **Sign people in only with `signIn`**, and set `email_verified_at` only through `confirming`.

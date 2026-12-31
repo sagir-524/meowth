@@ -10,12 +10,12 @@ import {
   ORPHAN_RULES,
   RefusedError,
   removeOrphans,
-} from '#services/attachment_orphans'
-import { storeFiles } from '#services/attachment_store'
-import { attachmentsPath } from '#services/attachments'
+} from '#services/attachments/attachment_orphan_service'
+import { storeFiles } from '#services/attachments/attachment_store_service'
+import { attachmentsPath } from '#services/attachments/attachment_service'
 import { today } from '#utils/dates'
-import type { Listing } from '#services/attachment_disks'
-import { createEntry } from '#services/ledger'
+import type { Listing } from '#services/attachments/attachment_disks'
+import { createEntry } from '#services/ledger/ledger_service'
 import { freePort } from '#tests/helpers/app_process'
 import { createPerson, memberFor } from '#tests/helpers/households'
 import { createAccount, createCategory } from '#tests/helpers/ledger'

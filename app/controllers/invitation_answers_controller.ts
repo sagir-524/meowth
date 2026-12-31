@@ -1,13 +1,13 @@
 import type User from '#models/user'
 import type { HttpContext } from '@adonisjs/core/http'
-import { invitationLink, keepInvitationLink } from '#services/invitation_links'
+import { invitationLink, keepInvitationLink } from '#services/households/invitation_link_service'
 import {
   answerInvitation,
   invitationOfLink,
   statusOf,
   type InvitationAnswer,
-} from '#services/invitations'
-import { returnAfterSignIn } from '#services/sign_in'
+} from '#services/households/invitation_service'
+import { returnAfterSignIn } from '#services/auth/sign_in_service'
 import ReceivedInvitationTransformer from '#transformers/received_invitation_transformer'
 import { toastRefusal } from '#utils/refusals'
 

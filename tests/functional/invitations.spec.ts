@@ -12,7 +12,11 @@ import db from '@adonisjs/lucid/services/db'
 import emitter from '@adonisjs/core/services/emitter'
 import limiter from '@adonisjs/limiter/services/main'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { cancelInvitation, INVITES_PER_INVITER_AND_EMAIL, statusOf } from '#services/invitations'
+import {
+  cancelInvitation,
+  INVITES_PER_INVITER_AND_EMAIL,
+  statusOf,
+} from '#services/households/invitation_service'
 import {
   baseUrl,
   browser,

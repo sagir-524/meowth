@@ -8,7 +8,7 @@ import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { cardFields, createAccount, createCategory } from '#tests/helpers/ledger'
 import { addItem, household, payment, type Home } from '#tests/helpers/scheduled'
-import { markPaid } from '#services/scheduled_items'
+import { markPaid } from '#services/planning/scheduled_item_service'
 import { memberFor } from '#tests/helpers/households'
 
 /** Runs in a savepoint, because a failed statement would end the transaction of the test */

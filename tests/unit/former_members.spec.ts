@@ -20,20 +20,30 @@ import {
   hasHiddenAccounts,
   setAccess,
   viewersOf,
-} from '#services/account_access'
-import { accountOverview, findAccountOrFail, ownTotals } from '#services/accounts'
-import { deliverAlerts, saveAlert } from '#services/alert_delivery'
-import { saveWithAttachments } from '#services/attachments'
-import { findBalance } from '#services/balances'
-import { budgetOverview, limitStatuses, setDefaultLimit, setSavingsTarget } from '#services/budgets'
+} from '#services/access/account_access_service'
+import { accountOverview, findAccountOrFail, ownTotals } from '#services/accounts/account_service'
+import { deliverAlerts, saveAlert } from '#services/alerts/alert_delivery_service'
+import { saveWithAttachments } from '#services/attachments/attachment_service'
+import { findBalance } from '#services/accounts/balance_service'
+import {
+  budgetOverview,
+  limitStatuses,
+  setDefaultLimit,
+  setSavingsTarget,
+} from '#services/planning/budget_service'
 import { currentMonth, monthRange, today } from '#utils/dates'
-import { findMemberIds, isFormer } from '#services/household_members'
-import { findMember, householdsOf, joinHousehold, switchHousehold } from '#services/households'
+import { findMemberIds, isFormer } from '#services/households/household_member_service'
+import {
+  findMember,
+  householdsOf,
+  joinHousehold,
+  switchHousehold,
+} from '#services/households/household_service'
 import type { Member } from '#services/households/member'
-import { invite } from '#services/invitations'
-import { laterWorkSettled } from '#services/after_answer'
-import { endMembership } from '#services/leaving'
-import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger'
+import { invite } from '#services/households/invitation_service'
+import { laterWorkSettled } from '#services/system/after_answer_service'
+import { endMembership } from '#services/households/leaving_service'
+import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger/ledger_service'
 import {
   addRepayment,
   deleteLoan,
@@ -43,25 +53,34 @@ import {
   loanActions,
   updateLoan,
   updateRepayment,
-} from '#services/loans'
-import { alertMessages, listNotifications, unreadCount } from '#services/notifications'
-import { pushesSettled, startPushes } from '#services/push_delivery'
-import { categoryTotals, contributions, monthSeries, personalMonthTotals } from '#services/reports'
-import { safeToSpend } from '#services/safe_to_spend'
+} from '#services/loans/loan_service'
+import {
+  alertMessages,
+  listNotifications,
+  unreadCount,
+} from '#services/alerts/notification_service'
+import { pushesSettled, startPushes } from '#services/alerts/push_delivery_service'
+import {
+  categoryTotals,
+  contributions,
+  monthSeries,
+  personalMonthTotals,
+} from '#services/ledger/report_service'
+import { safeToSpend } from '#services/planning/safe_to_spend_service'
 import {
   createScheduledItem,
   listScheduledItems,
   markPaid,
   ownUnpaidOccurrences,
   updateScheduledItem,
-} from '#services/scheduled_items'
+} from '#services/planning/scheduled_item_service'
 import {
   entriesWithDetails,
   entryFormOptions,
   filterOptions,
   listEntries,
   type EntryFilters,
-} from '#services/transactions'
+} from '#services/ledger/transaction_service'
 import TransactionTransformer from '#transformers/transaction_transformer'
 import {
   ALL,

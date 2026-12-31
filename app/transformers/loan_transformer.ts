@@ -1,5 +1,5 @@
-import type { LoanSummary } from '#services/loans'
-import { isFormer } from '#services/household_members'
+import type { LoanSummary } from '#services/loans/loan_service'
+import { isFormer } from '#services/households/household_member_service'
 import type { Member } from '#services/households/member'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 

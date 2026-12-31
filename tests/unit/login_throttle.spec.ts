@@ -7,8 +7,8 @@ import {
   FAILURES_PER_IP,
   forgetFailedLogins,
   throttleLogin,
-} from '#services/login_throttle'
-import { addressKey } from '#services/rate_limits'
+} from '#services/auth/login_throttle_service'
+import { addressKey } from '#services/auth/rate_limit_service'
 
 const email = 'guessed@example.com'
 

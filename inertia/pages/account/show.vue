@@ -3,7 +3,7 @@
 import { computed } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
-import type { BeforeDeletingLogin } from '#services/deleting_login'
+import type { BeforeDeletingLogin } from '#services/auth/login_deletion_service'
 import OwnLoginLayout from '~/layouts/own_login.vue'
 import Page from '~/components/page.vue'
 import DeleteLogin from '~/components/account/delete_login.vue'

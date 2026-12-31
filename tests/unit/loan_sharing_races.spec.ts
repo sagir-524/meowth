@@ -12,14 +12,14 @@ import { rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
-import { attachmentsPath, saveWithAttachments } from '#services/attachments'
-import { deleteHousehold } from '#services/deleting_household'
-import { deleteLogin } from '#services/deleting_login'
-import { joinHousehold } from '#services/households'
+import { attachmentsPath, saveWithAttachments } from '#services/attachments/attachment_service'
+import { deleteHousehold } from '#services/households/household_deletion_service'
+import { deleteLogin } from '#services/auth/login_deletion_service'
+import { joinHousehold } from '#services/households/household_service'
 import type { Member } from '#services/households/member'
-import { leaveHousehold, removeMember } from '#services/leaving'
-import { saveRepaidAlert } from '#services/loan_alerts'
-import { setSharing } from '#services/loan_sharing'
+import { leaveHousehold, removeMember } from '#services/households/leaving_service'
+import { saveRepaidAlert } from '#services/loans/loan_alert_service'
+import { setSharing } from '#services/loans/loan_sharing_service'
 import {
   addRepayment,
   createLoan,
@@ -27,8 +27,8 @@ import {
   findLoan,
   updateLoan,
   updateRepayment,
-} from '#services/loans'
-import { listNotifications, markAllRead } from '#services/notifications'
+} from '#services/loans/loan_service'
+import { listNotifications, markAllRead } from '#services/alerts/notification_service'
 import {
   ALL,
   family,

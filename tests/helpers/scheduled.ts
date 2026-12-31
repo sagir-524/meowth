@@ -8,7 +8,7 @@ import {
   createScheduledItem,
   type PaymentInput,
   type ScheduledItemInput,
-} from '#services/scheduled_items'
+} from '#services/planning/scheduled_item_service'
 
 /** Due dates in tests are in 2026 and later, however late the tests run */
 export const NOW = new Date('2026-03-15T06:00:00Z')

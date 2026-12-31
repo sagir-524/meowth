@@ -1,4 +1,4 @@
-import { trackStream } from '#services/live_streams'
+import { trackStream } from '#services/system/live_stream_service'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 

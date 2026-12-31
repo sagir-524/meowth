@@ -10,15 +10,15 @@ import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import logger from '@adonisjs/core/services/logger'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { laterWorkSettled } from '#services/after_answer'
-import { deleteLogin } from '#services/deleting_login'
-import { forgetAddress } from '#services/onesignal_forget'
+import { laterWorkSettled } from '#services/system/after_answer_service'
+import { deleteLogin } from '#services/auth/login_deletion_service'
+import { forgetAddress } from '#services/mail/onesignal_forget'
 import {
   queueRemoval,
   removalSettings,
   startRemovals,
   sweepRemovals,
-} from '#services/onesignal_removals'
+} from '#services/mail/onesignal_removal_service'
 import { createPerson } from '#tests/helpers/households'
 
 const APP_ID = '3b0c5f6e-1d2a-4c8b-9e7f-0a1b2c3d4e5f'

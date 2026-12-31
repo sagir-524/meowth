@@ -5,7 +5,7 @@
 - The add and edit form is `inertia/components/transactions/entry_form.vue`, hosted once by the app layout. Open it with `openNewEntry()` or `openEditEntry(entry)` from `inertia/lib/entry_form.ts`. An entry with `canChange` false opens read-only (`entry_view.vue`).
 - A select of the account that money leaves takes `usableAccounts(accounts, ...keep)` (`inertia/lib/accounts.ts`). Keep the saved and the chosen one, so that a right taken away meanwhile does not empty the field. The target of a transfer offers all.
 - A form whose entry or loan can disappear while it is open passes `onHttpException` and returns false on a 404, or the error page replaces it.
-- Its choices come from the shared prop `entryForm` (`entryFormOptions` in `app/services/transactions.ts`), sent with every signed-in page: the household's active accounts, with their owners and `canSpend`, categories, the members as `people` (the person first), own cash account, today. Keep it to three light queries.
+- Its choices come from the shared prop `entryForm` (`entryFormOptions` in `app/services/ledger/transaction_service.ts`), sent with every signed-in page: the household's active accounts, with their owners and `canSpend`, categories, the members as `people` (the person first), own cash account, today. Keep it to three light queries.
 - Saving redirects back with the query string (`response.redirect().withQs().back()`); plain `back()` drops the list's filters.
 - The list's filters are in the URL and read by `readFilters`, which ignores bad values. `from` and `to` (see [ui.md](ui.md)) go before `month`, which is then null; the reports page links with them, and the list keeps them while filters and pages change. `for` is `household`, `personal` or a member's id; it lists only expenses, and someone outside the household finds nothing. A former member is not among the choices, but their id still finds what they recorded or what was for them, and the select then shows them (`formerChosen`). The accounts of former members find nothing.
 - Choices side by side, such as the type of an entry, are `components/segmented.vue`.
@@ -16,7 +16,7 @@
 
 ## Attachments
 
-Files of an entry (any `transactions` row, loan repayments included) are handled only by `app/services/attachments.ts`. They are stored under a random name, a UUID, with details in `attachments`. `DRIVE_DISK` says where:
+Files of an entry (any `transactions` row, loan repayments included) are handled only by `app/services/attachments/attachment_service.ts`. They are stored under a random name, a UUID, with details in `attachments`. `DRIVE_DISK` says where:
 
 - `fs` (the default): in the folder `ATTACHMENTS_PATH` (default `storage/attachments` under the app root, ignored by git; set an absolute path on a persistent volume in production). Only the app's own user can read it.
 - `s3`: in the bucket `S3_BUCKET`, at its top level. The names are the same, so rows need no change when files are copied from one to the other. **Everything in the bucket belongs to this installation**, so no two may share one.
@@ -26,14 +26,14 @@ Files of an entry (any `transactions` row, loan repayments included) are handled
 - **No message or screen may say how much is used**, as that counts files on entries that a person may not see. `/household` shows it to the owner only, rounded to tens of a percent by `storageShare`. An exact figure would tell even the owner when a private entry gets a file, and how large it is. Other members do not get the prop at all.
 - Each person can send 60 requests with files an hour and 300 a day (`entry_uploads_middleware.ts`), counted before the body is read. Every multipart body counts, so forms send one only when they have files; without files nothing is counted or refused.
 - Uploads: `multipart.autoProcess` is off in `config/bodyparser.ts`, because the body parser runs before auth. A route that takes files must be inside the `auth` group and use `middleware.entryUploads()`, which sets `ctx.uploads`; elsewhere a multipart body is ignored. The CSRF token has to be in the header.
-- The type comes from the content (`app/services/file_type.ts`), never the name or the browser. Limits and messages are shared with the browser in `app/services/attachment_rules.ts`, so keep it free of server imports.
+- The type comes from the content (`app/services/attachments/file_type.ts`), never the name or the browser. Limits and messages are shared with the browser in `app/services/attachments/attachment_rules.ts`, so keep it free of server imports.
 - `GET /attachments/:id` needs sign-in, opens only files of the open household whose entry or loan the person can see, and sends a sandbox CSP and `no-store`; images and PDFs open inline, the rest download.
 - The form field is `inertia/components/transactions/attachment_field.vue`; loan screens can reuse it.
 - Tests get their own temporary folder (`tests/suite_env.ts`). Those of the S3 store use `useBucket` (`tests/helpers/s3_store.ts`): a bucket for each suite and slot in the local SeaweedFS, `meowth-test-<suite>-<slot>`, made at the start and removed at the end. Development has the bucket `meowth`.
 
 ### The store
 
-`app/services/attachment_store.ts` is the only user of the disk in `config/drive.ts`, and only `attachments.ts` and `attachment_orphans.ts` use it, because it does not ask for rights. The drivers are `attachment_disks.ts` (folder) and `s3_driver.ts` (bucket, imported only with `s3`).
+`app/services/attachments/attachment_store_service.ts` is the only user of the disk in `config/drive.ts`, and only `attachment_service.ts` and `attachment_orphan_service.ts` use it, because it does not ask for rights. The drivers are `attachment_disks.ts` (folder) and `s3_driver.ts` (bucket, imported only with `s3`).
 
 - **No links and no route of Drive.** The config has no `serveFiles`, `routeBasePath` or `urlBuilder`, and nothing calls `getUrl` or `getSignedUrl`: such a link works for anyone who has it.
 - **Never wait for the store inside a transaction**, which would keep rows and accounts locked for as long as it hangs.
@@ -47,7 +47,7 @@ Files of an entry (any `transactions` row, loan repayments included) are handled
 
 ### Files without a row
 
-`node ace attachments:orphans` (`commands/attachments_orphans.ts`, rules in `app/services/attachment_orphans.ts`) lists stored files that no row knows, and removes them only with `--delete`. Nothing runs it by itself. It also counts, with their ids, the attachments whose file is missing, and never changes those rows.
+`node ace attachments:orphans` (`commands/attachments_orphans.ts`, rules in `app/services/attachments/attachment_orphan_service.ts`) lists stored files that no row knows, and removes them only with `--delete`. Nothing runs it by itself. It also counts, with their ids, the attachments whose file is missing, and never changes those rows.
 
 The danger is removing files that are needed, so:
 

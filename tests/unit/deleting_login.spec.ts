@@ -14,15 +14,19 @@ import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { rm } from 'node:fs/promises'
-import { canSeeEntry, changeableEntries, lostRepayments } from '#services/account_access'
-import { alertBody, alertTitle } from '#services/alert_text'
-import { laterWorkSettled } from '#services/after_answer'
-import { openFile } from '#services/attachment_store'
-import { attachmentsPath } from '#services/attachments'
-import { setSavingsTarget } from '#services/budgets'
-import { beforeDeletingLogin, deleteLogin } from '#services/deleting_login'
-import { issueToken } from '#services/email_tokens'
-import { createHousehold, joinHousehold } from '#services/households'
+import {
+  canSeeEntry,
+  changeableEntries,
+  lostRepayments,
+} from '#services/access/account_access_service'
+import { alertBody, alertTitle } from '#services/alerts/alert_text'
+import { laterWorkSettled } from '#services/system/after_answer_service'
+import { openFile } from '#services/attachments/attachment_store_service'
+import { attachmentsPath } from '#services/attachments/attachment_service'
+import { setSavingsTarget } from '#services/planning/budget_service'
+import { beforeDeletingLogin, deleteLogin } from '#services/auth/login_deletion_service'
+import { issueToken } from '#services/auth/email_token_service'
+import { createHousehold, joinHousehold } from '#services/households/household_service'
 import type { Member } from '#services/households/member'
 import {
   answerInvitation,
@@ -31,15 +35,21 @@ import {
   invitationsFor,
   invitationsOf,
   invite,
-} from '#services/invitations'
-import { createEntry } from '#services/ledger'
-import { setSharing } from '#services/loan_sharing'
-import { addRepayment, createLoan, deleteLostRepayment, findLoan, listLoans } from '#services/loans'
-import { FAILURES_PER_EMAIL_AND_IP, throttleLogin } from '#services/login_throttle'
+} from '#services/households/invitation_service'
+import { createEntry } from '#services/ledger/ledger_service'
+import { setSharing } from '#services/loans/loan_sharing_service'
+import {
+  addRepayment,
+  createLoan,
+  deleteLostRepayment,
+  findLoan,
+  listLoans,
+} from '#services/loans/loan_service'
+import { FAILURES_PER_EMAIL_AND_IP, throttleLogin } from '#services/auth/login_throttle_service'
 import { errors as authErrors } from '@adonisjs/auth'
-import { alertMessages, listNotifications } from '#services/notifications'
-import { createScheduledItem } from '#services/scheduled_items'
-import { registerUser } from '#services/user_accounts'
+import { alertMessages, listNotifications } from '#services/alerts/notification_service'
+import { createScheduledItem } from '#services/planning/scheduled_item_service'
+import { registerUser } from '#services/auth/user_account_service'
 import { benEverywhere, figuresOf, giveFile, placesOf } from '#tests/helpers/deleted_login'
 import {
   costing,

@@ -9,7 +9,7 @@ The app is built, but has never run on a server. This lists only what is still o
 1. **Be sure of the address.** It is set up as `meowth.fatnerd.dev`. Moving to another domain later signs everyone out, and everyone has to turn notifications on again. If a domain of its own is likely, choose it before launch.
 2. **Infrastructure**, a project of its own. It is written, but has not run on the server yet, and has no backups. What the app needs from it is below.
 3. **Mail.** It starts with Gmail's SMTP server, which takes about 500 mails a day; OneSignal is described below. Without working mail nobody new gets in.
-4. **Fill in the terms and the privacy page.** `node ace legal:gaps` lists what only the operator knows; fill it in `app/services/legal.ts`. Then have both texts (`inertia/pages/legal/`) checked by someone with legal knowledge. They are a draft, not legal advice.
+4. **Fill in the terms and the privacy page.** `node ace legal:gaps` lists what only the operator knows; fill it in `app/services/system/legal.ts`. Then have both texts (`inertia/pages/legal/`) checked by someone with legal knowledge. They are a draft, not legal advice.
 5. **Make the texts true of what is launched.** The privacy page says that mails go through OneSignal and that it is asked to forget the address of a deleted login (`MAIL_DRIVER=onesignal`; change both for SMTP). Set the web server's logging as the filled-in text says.
 
 ## What the infrastructure has to provide
@@ -34,7 +34,7 @@ It sends mail only. Web push stays with the app's own keys, so that alert text i
 
 - An account, the app id and REST key, and a sending domain with DNS records at OneSignal are needed. Allow up to 48 hours for DNS.
 - Send one real mail of each kind. Check that links are not rewritten, whether opening is tracked, whether an unsubscribe link is added, and that the HTML looks right.
-- **Try that OneSignal really forgets an address** (`app/services/onesignal_forget.ts`). It documents no way to delete by address, so the app gives the address to a new user of its own and deletes that one. Send a mail to a test address, delete the login that has it, and look in OneSignal's list after some minutes. If the address is still there, the first request did not move it to the new user, and that file needs another way. Also see what the first request answers for an address that is there already, whether the address can get mail again after registering anew, and that both requests work with the key that sends mails.
+- **Try that OneSignal really forgets an address** (`app/services/mail/onesignal_forget.ts`). It documents no way to delete by address, so the app gives the address to a new user of its own and deletes that one. Send a mail to a test address, delete the login that has it, and look in OneSignal's list after some minutes. If the address is still there, the first request did not move it to the new user, and that file needs another way. Also see what the first request answers for an address that is there already, whether the address can get mail again after registering anew, and that both requests work with the key that sends mails.
 - The free plan had 10,000 mails a month when this was looked up. Check the current limits.
 
 ## The first release

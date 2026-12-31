@@ -10,7 +10,7 @@ import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import { today } from '#utils/dates'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { cardStatus, findBalance, listBalances } from '#services/balances'
+import { cardStatus, findBalance, listBalances } from '#services/accounts/balance_service'
 import {
   cardFields,
   createAccount,
@@ -20,7 +20,13 @@ import {
   loanColumns,
   insertEntry,
 } from '#tests/helpers/ledger'
-import { countCash, createEntry, deleteEntry, updateEntry, type EntryInput } from '#services/ledger'
+import {
+  countCash,
+  createEntry,
+  deleteEntry,
+  updateEntry,
+  type EntryInput,
+} from '#services/ledger/ledger_service'
 import { MAX_AMOUNT } from '#utils/money'
 import { removePeople, memberFor } from '#tests/helpers/households'
 import LedgerException from '#exceptions/ledger_exception'

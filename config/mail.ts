@@ -1,5 +1,5 @@
 import env from '#start/env'
-import { ONESIGNAL_URL, OneSignalTransport } from '#services/onesignal_transport'
+import { ONESIGNAL_URL, OneSignalTransport } from '#services/mail/onesignal_transport'
 import { defineConfig, transports } from '@adonisjs/mail'
 
 /** Mailpit from compose.yaml, which "start/env.ts" only allows outside production */
@@ -39,7 +39,7 @@ const mailConfig = defineConfig({
         : undefined,
 
       /**
-       * No request waits for a mail (app/services/mails.ts), but one to a dead
+       * No request waits for a mail (app/services/mail/mail_service.ts), but one to a dead
        * server should not stay in memory for minutes either.
        */
       connectionTimeout: 10_000,

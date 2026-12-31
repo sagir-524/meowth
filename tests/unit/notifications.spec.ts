@@ -9,7 +9,7 @@ import {
   markAllRead,
   markRead,
   unreadCount,
-} from '#services/notifications'
+} from '#services/alerts/notification_service'
 import { createPerson } from '#tests/helpers/ledger'
 
 /** Notifications for these people, oldest first */

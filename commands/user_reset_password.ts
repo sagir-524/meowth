@@ -9,7 +9,7 @@ export default class UserResetPassword extends BaseCommand {
 
   async run() {
     // Imported here because models and services need the booted app
-    const { findUserByEmail, resetPassword } = await import('#services/user_accounts')
+    const { findUserByEmail, resetPassword } = await import('#services/auth/user_account_service')
 
     try {
       const email = await this.prompt.ask('Email')

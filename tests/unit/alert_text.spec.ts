@@ -6,7 +6,7 @@ import {
   type LimitAlert,
   type LoanAlert,
   type ReminderAlert,
-} from '#services/alert_text'
+} from '#services/alerts/alert_text'
 
 const alert: LimitAlert = {
   kind: 'limit',

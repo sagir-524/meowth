@@ -5,8 +5,8 @@ import {
   setDefaultLimit,
   setSavingsTarget,
   type BudgetOverview,
-} from '#services/budgets'
-import { categoryOverview } from '#services/categories'
+} from '#services/planning/budget_service'
+import { categoryOverview } from '#services/planning/category_service'
 import { currentMonth } from '#utils/dates'
 import {
   lastBudgetMonth,

@@ -9,17 +9,23 @@ import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { today } from '#utils/dates'
-import { countCash, createEntry, deleteEntry, updateEntry, type EntryInput } from '#services/ledger'
-import { createLoan } from '#services/loans'
-import { categoryTotals, contributions, monthTotals } from '#services/reports'
+import {
+  countCash,
+  createEntry,
+  deleteEntry,
+  updateEntry,
+  type EntryInput,
+} from '#services/ledger/ledger_service'
+import { createLoan } from '#services/loans/loan_service'
+import { categoryTotals, contributions, monthTotals } from '#services/ledger/report_service'
 import {
   createScheduledItem,
   listScheduledItems,
   markPaid,
   updateScheduledItem,
   type ScheduledItemInput,
-} from '#services/scheduled_items'
-import { findEntryOrFail, recentEntries } from '#services/transactions'
+} from '#services/planning/scheduled_item_service'
+import { findEntryOrFail, recentEntries } from '#services/ledger/transaction_service'
 import ScheduledItemTransformer from '#transformers/scheduled_item_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
 import { createOtherHousehold, createPerson, enter, memberFor } from '#tests/helpers/households'

@@ -6,7 +6,7 @@ import { ScheduledItemSchema } from '#database/schema'
 import { belongsTo, hasMany } from '@adonisjs/lucid/orm'
 import type { BelongsTo, HasMany } from '@adonisjs/lucid/types/relations'
 
-/** A cost known in advance. Written by app/services/scheduled_items.ts. */
+/** A cost known in advance. Written by app/services/planning/scheduled_item_service.ts. */
 export default class ScheduledItem extends ScheduledItemSchema {
   @belongsTo(() => Category)
   declare category: BelongsTo<typeof Category>

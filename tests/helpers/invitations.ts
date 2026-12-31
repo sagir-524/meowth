@@ -1,9 +1,9 @@
 import type User from '#models/user'
 import type Household from '#models/household'
-import { invite } from '#services/invitations'
-import { laterWorkSettled } from '#services/after_answer'
-import { mailsSettled } from '#services/mails'
-import { pushesSettled } from '#services/push_delivery'
+import { invite } from '#services/households/invitation_service'
+import { laterWorkSettled } from '#services/system/after_answer_service'
+import { mailsSettled } from '#services/mail/mail_service'
+import { pushesSettled } from '#services/alerts/push_delivery_service'
 
 export const IP = '203.0.113.50'
 

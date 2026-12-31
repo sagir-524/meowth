@@ -1,10 +1,14 @@
 import db from '@adonisjs/lucid/services/db'
 import Attachment from '#models/attachment'
 import { test } from '@japa/runner'
-import { detectType } from '#services/file_type'
-import { createEntry, updateEntry, type EntryInput } from '#services/ledger'
+import { detectType } from '#services/attachments/file_type'
+import { createEntry, updateEntry, type EntryInput } from '#services/ledger/ledger_service'
 import { today } from '#utils/dates'
-import { attachmentsPath, cleanName, saveWithAttachments } from '#services/attachments'
+import {
+  attachmentsPath,
+  cleanName,
+  saveWithAttachments,
+} from '#services/attachments/attachment_service'
 import { contentDisposition } from '#controllers/attachments_controller'
 import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
 import { fakes, samples } from '#tests/helpers/files'

@@ -8,7 +8,7 @@ import {
   findCategoryOrFail,
   restoreCategory,
   updateCategory,
-} from '#services/categories'
+} from '#services/planning/category_service'
 import { validateCategory } from '#validators/category'
 import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'

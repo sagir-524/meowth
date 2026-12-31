@@ -4,7 +4,7 @@ import { belongsTo } from '@adonisjs/lucid/orm'
 import type { BelongsTo } from '@adonisjs/lucid/types/relations'
 
 /**
- * Money lent to or borrowed from "person". Written by app/services/loans.ts,
+ * Money lent to or borrowed from "person". Written by app/services/loans/loan_service.ts,
  * along with its entries ("transactions.loan_id").
  */
 export default class Loan extends LoanSchema {

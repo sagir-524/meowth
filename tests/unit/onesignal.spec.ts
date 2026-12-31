@@ -9,8 +9,12 @@ import { BaseMail, Mailer } from '@adonisjs/mail'
 import InvitationMail from '#mails/invitation_mail'
 import ResetPasswordMail from '#mails/reset_password_mail'
 import VerifyEmailMail from '#mails/verify_email_mail'
-import { mailsSettled, sendMail } from '#services/mails'
-import { ONESIGNAL_TIMES, ONESIGNAL_URL, OneSignalTransport } from '#services/onesignal_transport'
+import { mailsSettled, sendMail } from '#services/mail/mail_service'
+import {
+  ONESIGNAL_TIMES,
+  ONESIGNAL_URL,
+  OneSignalTransport,
+} from '#services/mail/onesignal_transport'
 import { sendMailsWith } from '../helpers/mail.js'
 
 const APP_ID = '3b0c5f6e-1d2a-4c8b-9e7f-0a1b2c3d4e5f'

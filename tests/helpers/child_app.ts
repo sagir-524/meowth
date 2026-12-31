@@ -141,7 +141,7 @@ const probes = {
 
   /** What "node ace user:reset-password" does, without its prompts */
   async resetPassword() {
-    const { findUserByEmail, resetPassword } = await import('#services/user_accounts')
+    const { findUserByEmail, resetPassword } = await import('#services/auth/user_account_service')
     const user = await findUserByEmail(process.env.RESET_EMAIL!)
     await resetPassword(user!, { password: 'another-one', passwordConfirmation: 'another-one' })
 

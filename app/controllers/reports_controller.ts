@@ -1,4 +1,4 @@
-import { hasHiddenAccounts } from '#services/account_access'
+import { hasHiddenAccounts } from '#services/access/account_access_service'
 import { monthOf, monthRange, nextPeriod, previousMonth, previousPeriod, today } from '#utils/dates'
 import {
   comparePeriods,
@@ -6,7 +6,7 @@ import {
   monthSeries,
   periodContributions,
   periodTotals,
-} from '#services/reports'
+} from '#services/ledger/report_service'
 import { readPeriod } from '#validators/period'
 import { readReportFilters } from '#validators/report'
 import { memberOf } from '#middleware/household_middleware'

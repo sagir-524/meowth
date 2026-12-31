@@ -2,9 +2,9 @@ import {
   attachmentMessages,
   MAX_ATTACHMENTS,
   MAX_ATTACHMENT_SIZE,
-} from '#services/attachment_rules'
-import { cleanName, type Upload } from '#services/attachments'
-import { countTowards, isTooMany, waitFor } from '#services/rate_limits'
+} from '#services/attachments/attachment_rules'
+import { cleanName, type Upload } from '#services/attachments/attachment_service'
+import { countTowards, isTooMany, waitFor } from '#services/auth/rate_limit_service'
 import { errors as vineErrors } from '@vinejs/vine'
 import { mkdtemp, open, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

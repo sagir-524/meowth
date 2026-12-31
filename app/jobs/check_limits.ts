@@ -1,6 +1,6 @@
 import { Job } from '@adonisjs/queue'
 import logger from '@adonisjs/core/services/logger'
-import { runLimitCheck } from '#services/limit_checks'
+import { runLimitCheck } from '#services/planning/limit_check_service'
 
 /** Checks the limits of one changed expense, by the id of its "limit_checks" row */
 export default class CheckLimits extends Job<{ id: number }> {

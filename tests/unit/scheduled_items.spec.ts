@@ -8,14 +8,14 @@ import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import queue from '@adonisjs/queue/services/main'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { deleteAccount } from '#services/accounts'
-import { findBalance } from '#services/balances'
-import { setMonthLimit } from '#services/budgets'
-import { deleteCategory } from '#services/categories'
-import { deleteEntry, updateEntry } from '#services/ledger'
-import { runLimitCheck } from '#services/limit_checks'
-import { categoryTotals, monthTotals } from '#services/reports'
-import { firstUnpaidDate, unpaidDates } from '#services/scheduled_payments'
+import { deleteAccount } from '#services/accounts/account_service'
+import { findBalance } from '#services/accounts/balance_service'
+import { setMonthLimit } from '#services/planning/budget_service'
+import { deleteCategory } from '#services/planning/category_service'
+import { deleteEntry, updateEntry } from '#services/ledger/ledger_service'
+import { runLimitCheck } from '#services/planning/limit_check_service'
+import { categoryTotals, monthTotals } from '#services/ledger/report_service'
+import { firstUnpaidDate, unpaidDates } from '#services/planning/scheduled_payment_service'
 import {
   createScheduledItem,
   deleteScheduledItem,
@@ -23,7 +23,7 @@ import {
   markPaid,
   unpaidOccurrences,
   updateScheduledItem,
-} from '#services/scheduled_items'
+} from '#services/planning/scheduled_item_service'
 import { createAccount, createCategory, waitForLocks } from '#tests/helpers/ledger'
 import {
   addItem,

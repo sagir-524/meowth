@@ -43,8 +43,9 @@ export default class AttachmentsOrphans extends BaseCommand {
   async run() {
     // Imported here because services need the booted app
     const { default: env } = await import('#start/env')
-    const { describeStore } = await import('#services/attachment_store')
-    const { findOrphans, removeOrphans } = await import('#services/attachment_orphans')
+    const { describeStore } = await import('#services/attachments/attachment_store_service')
+    const { findOrphans, removeOrphans } =
+      await import('#services/attachments/attachment_orphan_service')
     const { default: StoreUnavailableException } =
       await import('#exceptions/store_unavailable_exception')
 

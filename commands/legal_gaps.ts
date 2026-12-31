@@ -1,5 +1,5 @@
 import { BaseCommand } from '@adonisjs/core/ace'
-import { openGaps } from '#services/legal'
+import { openGaps } from '#services/system/legal'
 
 export default class LegalGaps extends BaseCommand {
   static commandName = 'legal:gaps'
@@ -12,7 +12,7 @@ export default class LegalGaps extends BaseCommand {
       return
     }
 
-    this.logger.log(`Still to be filled in, in app/services/legal.ts (${gaps.length}):`)
+    this.logger.log(`Still to be filled in, in app/services/system/legal.ts (${gaps.length}):`)
     for (const { key, label } of gaps) this.logger.log(`  ${key}: ${label}`)
   }
 }

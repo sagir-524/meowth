@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { test } from '@japa/runner'
-import { addPushKeys, PushKeyFileError } from '#services/push_key_file'
+import { addPushKeys, PushKeyFileError } from '#services/alerts/push_key_file'
 
 async function envFile(contents: string, cleanup: (callback: () => Promise<void>) => void) {
   const folder = await mkdtemp(join(tmpdir(), 'meowth-push-keys-'))

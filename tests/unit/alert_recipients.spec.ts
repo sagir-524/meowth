@@ -9,15 +9,20 @@ import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import transmit from '@adonisjs/transmit/services/main'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { deliverAlerts, saveAlert } from '#services/alert_delivery'
-import { alertBody, alertTitle, type AlertMessage } from '#services/alert_text'
-import { setMonthLimit } from '#services/budgets'
+import { deliverAlerts, saveAlert } from '#services/alerts/alert_delivery_service'
+import { alertBody, alertTitle, type AlertMessage } from '#services/alerts/alert_text'
+import { setMonthLimit } from '#services/planning/budget_service'
 import { currentMonth, today } from '#utils/dates'
-import { createEntry } from '#services/ledger'
-import { sweepLimitChecks } from '#services/limit_checks'
-import { alertMessage, listNotifications, unreadCount } from '#services/notifications'
-import { pushesSettled, queuePushes, startPushes, sweepPushes } from '#services/push_delivery'
-import { runReminders } from '#services/reminders'
+import { createEntry } from '#services/ledger/ledger_service'
+import { sweepLimitChecks } from '#services/planning/limit_check_service'
+import { alertMessage, listNotifications, unreadCount } from '#services/alerts/notification_service'
+import {
+  pushesSettled,
+  queuePushes,
+  startPushes,
+  sweepPushes,
+} from '#services/alerts/push_delivery_service'
+import { runReminders } from '#services/planning/reminder_service'
 import {
   createOtherHousehold,
   createPerson,

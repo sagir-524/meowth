@@ -1,11 +1,11 @@
-import { pushKeys } from '#services/push_keys'
-import { sendTestPush } from '#services/push_delivery'
+import { pushKeys } from '#services/alerts/push_keys'
+import { sendTestPush } from '#services/alerts/push_delivery_service'
 import {
   currentSubscription,
   deviceState,
   subscribeDevice,
   unsubscribeDevice,
-} from '#services/push_subscriptions'
+} from '#services/alerts/push_subscription_service'
 import { pushSubscriptionValidator } from '#validators/push'
 import type { HttpContext } from '@adonisjs/core/http'
 

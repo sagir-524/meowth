@@ -1,9 +1,9 @@
 import type Account from '#models/account'
 import type Category from '#models/category'
 import { currentMonth, previousMonth, today } from '#utils/dates'
-import { createEntry } from '#services/ledger'
-import { addRepayment, createLoan } from '#services/loans'
-import { createScheduledItem } from '#services/scheduled_items'
+import { createEntry } from '#services/ledger/ledger_service'
+import { addRepayment, createLoan } from '#services/loans/loan_service'
+import { createScheduledItem } from '#services/planning/scheduled_item_service'
 import { createOtherHousehold, createPerson, memberFor } from '#tests/helpers/households'
 import { createAccount, createCategory, giveAccess } from '#tests/helpers/ledger'
 

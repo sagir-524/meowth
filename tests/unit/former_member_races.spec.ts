@@ -3,13 +3,17 @@ import HouseholdMember from '#models/household_member'
 import Transaction from '#models/transaction'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
-import { setAccess } from '#services/account_access'
-import { findBalance } from '#services/balances'
+import { setAccess } from '#services/access/account_access_service'
+import { findBalance } from '#services/accounts/balance_service'
 import { today } from '#utils/dates'
-import { joinHousehold, switchHousehold } from '#services/households'
-import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger'
-import { addRepayment, createLoan, deleteRepayment } from '#services/loans'
-import { createScheduledItem, markPaid, updateScheduledItem } from '#services/scheduled_items'
+import { joinHousehold, switchHousehold } from '#services/households/household_service'
+import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger/ledger_service'
+import { addRepayment, createLoan, deleteRepayment } from '#services/loans/loan_service'
+import {
+  createScheduledItem,
+  markPaid,
+  updateScheduledItem,
+} from '#services/planning/scheduled_item_service'
 import {
   ALL,
   costing,

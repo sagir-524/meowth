@@ -1,6 +1,6 @@
 import vine, { SimpleMessagesProvider } from '@vinejs/vine'
 import { ECDH } from 'node:crypto'
-import { isPushService } from '#services/push_subscriptions'
+import { isPushService } from '#services/alerts/push_subscription_service'
 
 const pushService = vine.createRule((value, _, field) => {
   if (typeof value === 'string' && !isPushService(value)) {

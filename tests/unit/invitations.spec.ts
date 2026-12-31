@@ -11,8 +11,8 @@ import logger from '@adonisjs/core/services/logger'
 import limiter from '@adonisjs/limiter/services/main'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { plainAddress } from '#mails/invitation_mail'
-import { hashToken, issueToken, ownerOfToken } from '#services/email_tokens'
-import { joinHousehold } from '#services/households'
+import { hashToken, issueToken, ownerOfToken } from '#services/auth/email_token_service'
+import { joinHousehold } from '#services/households/household_service'
 import {
   answerInvitation,
   cancelInvitation,
@@ -30,7 +30,7 @@ import {
   provesAddress,
   resendInvitation,
   statusOf,
-} from '#services/invitations'
+} from '#services/households/invitation_service'
 import { visibleBindings } from '#utils/query_log'
 import { createOtherHousehold, createPerson, removePeople } from '#tests/helpers/households'
 import { invitationsSettled, inviteTo, IP, memberIn, ownerOf } from '#tests/helpers/invitations'

@@ -15,14 +15,14 @@ import {
   findAccountOrFail,
   restoreAccount,
   updateAccount,
-} from '#services/accounts'
-import { openAttachment, saveWithAttachments } from '#services/attachments'
-import { findBalance } from '#services/balances'
-import { budgetOverview, setDefaultLimit } from '#services/budgets'
+} from '#services/accounts/account_service'
+import { openAttachment, saveWithAttachments } from '#services/attachments/attachment_service'
+import { findBalance } from '#services/accounts/balance_service'
+import { budgetOverview, setDefaultLimit } from '#services/planning/budget_service'
 import { currentMonth, today } from '#utils/dates'
-import { membersOf } from '#services/household_members'
+import { membersOf } from '#services/households/household_member_service'
 import type { Member } from '#services/households/member'
-import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger'
+import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger/ledger_service'
 import {
   addRepayment,
   createLoan,
@@ -31,9 +31,14 @@ import {
   findLoan,
   updateLoan,
   updateRepayment,
-} from '#services/loans'
-import { categoryTotals, compareMonths, monthSeries, monthTotals } from '#services/reports'
-import { createScheduledItem, updateScheduledItem } from '#services/scheduled_items'
+} from '#services/loans/loan_service'
+import {
+  categoryTotals,
+  compareMonths,
+  monthSeries,
+  monthTotals,
+} from '#services/ledger/report_service'
+import { createScheduledItem, updateScheduledItem } from '#services/planning/scheduled_item_service'
 import {
   archivedBalanceWarnings,
   entryFormOptions,
@@ -41,7 +46,7 @@ import {
   findEntryOrFail,
   listEntries,
   recentEntries,
-} from '#services/transactions'
+} from '#services/ledger/transaction_service'
 import { readFilters } from '#validators/transaction'
 import { createOtherHousehold, createPerson, enter, memberFor } from '#tests/helpers/households'
 import {

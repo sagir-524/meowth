@@ -1,6 +1,6 @@
 import vine, { SimpleMessagesProvider } from '@vinejs/vine'
 import type { HttpRequest } from '@adonisjs/core/http'
-import type { CategoryInput } from '#services/categories'
+import type { CategoryInput } from '#services/planning/category_service'
 
 const messagesProvider = new SimpleMessagesProvider(
   {

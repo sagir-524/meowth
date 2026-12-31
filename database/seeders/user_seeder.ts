@@ -2,8 +2,12 @@ import type User from '#models/user'
 import ace from '@adonisjs/core/services/ace'
 import { BaseSeeder } from '@adonisjs/lucid/seeders'
 import { errors } from '@vinejs/vine'
-import { createHousehold, householdsOf, joinHousehold } from '#services/households'
-import { createUser, findUserByEmail } from '#services/user_accounts'
+import {
+  createHousehold,
+  householdsOf,
+  joinHousehold,
+} from '#services/households/household_service'
+import { createUser, findUserByEmail } from '#services/auth/user_account_service'
 
 /**
  * Creates the default people and puts them in one household, "Home", which the

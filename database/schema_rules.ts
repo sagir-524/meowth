@@ -10,7 +10,7 @@ const oneOf = (...values: string[]) => ({
 
 export default {
   types: {
-    // app/services/pg_types.ts reads bigint as a safe integer and date as
+    // app/utils/pg_types.ts reads bigint as a safe integer and date as
     // "YYYY-MM-DD"
     bigint: { tsType: 'number', decorators: [{ name: '@column' }] },
     date: { tsType: 'string', imports: [], decorators: [{ name: '@column' }] },

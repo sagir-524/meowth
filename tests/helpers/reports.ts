@@ -1,5 +1,5 @@
 import { currentMonth, previousMonth, today } from '#utils/dates'
-import { createEntry, type EntryInput } from '#services/ledger'
+import { createEntry, type EntryInput } from '#services/ledger/ledger_service'
 import { browser } from '#tests/helpers/browser'
 import {
   cardFields,

@@ -1,5 +1,5 @@
 /**
- * "pg" ships without types. Only the parts used by app/services/pg_types.ts and
+ * "pg" ships without types. Only the parts used by app/utils/pg_types.ts and
  * tests/suite_env.ts are declared here.
  */
 declare module 'pg' {

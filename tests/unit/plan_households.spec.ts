@@ -13,11 +13,11 @@ import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
-import { accountOverview, deleteAccount } from '#services/accounts'
-import { findBalance } from '#services/balances'
-import { cardBills } from '#services/card_bills'
+import { accountOverview, deleteAccount } from '#services/accounts/account_service'
+import { findBalance } from '#services/accounts/balance_service'
+import { cardBills } from '#services/accounts/card_bill_service'
 import type { Member } from '#services/households/member'
-import { deleteEntry } from '#services/ledger'
+import { deleteEntry } from '#services/ledger/ledger_service'
 import {
   addRepayment,
   createLoan,
@@ -27,9 +27,9 @@ import {
   loanTotals,
   updateLoan,
   type NewLoanInput,
-} from '#services/loans'
-import { runReminders } from '#services/reminders'
-import { safeToSpend } from '#services/safe_to_spend'
+} from '#services/loans/loan_service'
+import { runReminders } from '#services/planning/reminder_service'
+import { safeToSpend } from '#services/planning/safe_to_spend_service'
 import {
   createScheduledItem,
   deleteScheduledItem,
@@ -38,9 +38,9 @@ import {
   unpaidOccurrences,
   updateScheduledItem,
   type ScheduledItemInput,
-} from '#services/scheduled_items'
-import { costPaidBy } from '#services/scheduled_payments'
-import { upcoming } from '#services/upcoming'
+} from '#services/planning/scheduled_item_service'
+import { costPaidBy } from '#services/planning/scheduled_payment_service'
+import { upcoming } from '#services/planning/upcoming_service'
 import { createOtherHousehold, createPerson, enter, memberFor } from '#tests/helpers/households'
 import {
   cardFields,

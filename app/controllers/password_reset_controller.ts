@@ -1,10 +1,14 @@
 import { finished } from 'node:stream/promises'
 import type { HttpContext } from '@adonisjs/core/http'
-import { hashToken } from '#services/email_tokens'
-import { forgetFailedLogins } from '#services/login_throttle'
-import { requestPasswordReset, resetAddress, resetPasswordWithLink } from '#services/password_reset'
-import { unsubscribeDevice } from '#services/push_subscriptions'
-import { formError, isTooMany, waitFor } from '#services/rate_limits'
+import { hashToken } from '#services/auth/email_token_service'
+import { forgetFailedLogins } from '#services/auth/login_throttle_service'
+import {
+  requestPasswordReset,
+  resetAddress,
+  resetPasswordWithLink,
+} from '#services/auth/password_reset_service'
+import { unsubscribeDevice } from '#services/alerts/push_subscription_service'
+import { formError, isTooMany, waitFor } from '#services/auth/rate_limit_service'
 import { emailValidator, newPasswordValidator } from '#validators/user'
 
 /** The hash of the token in the link that this browser opened last */

@@ -2,8 +2,8 @@ import app from '@adonisjs/core/services/app'
 import env from '#start/env'
 import logger from '@adonisjs/core/services/logger'
 import { Disk } from '@adonisjs/drive'
-import { STORE_LIMITS } from '#services/attachment_disks'
-import { BucketDriver } from '#services/s3_driver'
+import { STORE_LIMITS } from '#services/attachments/attachment_disks'
+import { BucketDriver } from '#services/attachments/s3_driver'
 import {
   CreateBucketCommand,
   DeleteBucketCommand,

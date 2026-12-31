@@ -16,19 +16,23 @@ import {
   findCategoryOrFail,
   restoreCategory,
   updateCategory,
-} from '#services/categories'
+} from '#services/planning/category_service'
 import {
   budgetOverview,
   clearMonthLimit,
   limitStatuses,
   setDefaultLimit,
   setMonthLimit,
-} from '#services/budgets'
-import { createHousehold } from '#services/households'
-import { countCash, createEntry, updateEntry } from '#services/ledger'
-import { runLimitCheck } from '#services/limit_checks'
-import { createScheduledItem, markPaid, updateScheduledItem } from '#services/scheduled_items'
-import { entryFormOptions, filterOptions } from '#services/transactions'
+} from '#services/planning/budget_service'
+import { createHousehold } from '#services/households/household_service'
+import { countCash, createEntry, updateEntry } from '#services/ledger/ledger_service'
+import { runLimitCheck } from '#services/planning/limit_check_service'
+import {
+  createScheduledItem,
+  markPaid,
+  updateScheduledItem,
+} from '#services/planning/scheduled_item_service'
+import { entryFormOptions, filterOptions } from '#services/ledger/transaction_service'
 import { currentMonth, today } from '#utils/dates'
 import LimitCheck from '#models/limit_check'
 import {

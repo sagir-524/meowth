@@ -1,12 +1,16 @@
 import AccountTransformer from '#transformers/account_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
-import { changeableEntries, hasHiddenAccounts, lostRepayments } from '#services/account_access'
-import { accountOverview } from '#services/accounts'
-import { categoryTotals, contributions, monthTotals } from '#services/reports'
-import { recentEntries } from '#services/transactions'
-import { safeToSpend } from '#services/safe_to_spend'
+import {
+  changeableEntries,
+  hasHiddenAccounts,
+  lostRepayments,
+} from '#services/access/account_access_service'
+import { accountOverview } from '#services/accounts/account_service'
+import { categoryTotals, contributions, monthTotals } from '#services/ledger/report_service'
+import { recentEntries } from '#services/ledger/transaction_service'
+import { safeToSpend } from '#services/planning/safe_to_spend_service'
 import { currentMonth, today } from '#utils/dates'
-import { upcoming } from '#services/upcoming'
+import { upcoming } from '#services/planning/upcoming_service'
 import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'
 

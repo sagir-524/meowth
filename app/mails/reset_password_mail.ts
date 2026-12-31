@@ -1,6 +1,6 @@
 import { BaseMail } from '@adonisjs/mail'
-import { appUrl } from '#services/mails'
-import { includeUnsubscribed } from '#services/onesignal_transport'
+import { appUrl } from '#services/mail/mail_service'
+import { includeUnsubscribed } from '#services/mail/onesignal_transport'
 
 /** The link to set a new password. It has nothing that anyone typed in it. */
 export default class ResetPasswordMail extends BaseMail {

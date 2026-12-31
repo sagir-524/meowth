@@ -1,7 +1,7 @@
 import type User from '#models/user'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
-import { findMember } from '#services/households'
+import { findMember } from '#services/households/household_service'
 import type { Member } from '#services/households/member'
 import StaleHouseholdException from '#exceptions/stale_household_exception'
 

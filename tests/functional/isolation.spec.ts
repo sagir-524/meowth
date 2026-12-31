@@ -3,22 +3,22 @@ import Category from '#models/category'
 import Loan from '#models/loan'
 import ScheduledItem from '#models/scheduled_item'
 import { test } from '@japa/runner'
-import { setAccess } from '#services/account_access'
-import { alertChannel } from '#services/alert_text'
-import { limitStatuses } from '#services/budgets'
+import { setAccess } from '#services/access/account_access_service'
+import { alertChannel } from '#services/alerts/alert_text'
+import { limitStatuses } from '#services/planning/budget_service'
 import { currentMonth, monthRange, today } from '#utils/dates'
-import { createScheduledItem, updateScheduledItem } from '#services/scheduled_items'
-import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger'
+import { createScheduledItem, updateScheduledItem } from '#services/planning/scheduled_item_service'
+import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger/ledger_service'
 import type { Member } from '#services/households/member'
-import { setSharing } from '#services/loan_sharing'
+import { setSharing } from '#services/loans/loan_sharing_service'
 import {
   addRepayment,
   deleteLoan,
   deleteRepayment,
   updateLoan,
   updateRepayment,
-} from '#services/loans'
-import { costPaidBy } from '#services/scheduled_payments'
+} from '#services/loans/loan_service'
+import { costPaidBy } from '#services/planning/scheduled_payment_service'
 import { inertiaPage } from '#tests/helpers/browser'
 import { MARK } from '#tests/helpers/full_household'
 import {

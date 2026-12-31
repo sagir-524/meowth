@@ -2,7 +2,7 @@ import { BaseSchema } from '@adonisjs/lucid/schema'
 
 /**
  * Invitations to a household, by email address. Whether an address has an
- * account is not stored. Written only by app/services/invitations.ts.
+ * account is not stored. Written only by app/services/households/invitation_service.ts.
  */
 export default class extends BaseSchema {
   protected tableName = 'invitations'

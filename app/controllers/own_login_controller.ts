@@ -1,6 +1,6 @@
-import { beforeDeletingLogin, deleteLogin } from '#services/deleting_login'
-import { unsubscribeDevice } from '#services/push_subscriptions'
-import { formError, isTooMany, waitFor } from '#services/rate_limits'
+import { beforeDeletingLogin, deleteLogin } from '#services/auth/login_deletion_service'
+import { unsubscribeDevice } from '#services/alerts/push_subscription_service'
+import { formError, isTooMany, waitFor } from '#services/auth/rate_limit_service'
 import { deleteLoginValidator } from '#validators/login'
 import type { HttpContext } from '@adonisjs/core/http'
 

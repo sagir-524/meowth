@@ -13,16 +13,16 @@ import logger from '@adonisjs/core/services/logger'
 import limiter from '@adonisjs/limiter/services/main'
 import { SessionCollection } from '@adonisjs/session'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { resetPassword } from '#services/user_accounts'
-import { trackStream } from '#services/live_streams'
-import { FAILURES_PER_EMAIL_AND_IP } from '#services/login_throttle'
+import { resetPassword } from '#services/auth/user_account_service'
+import { trackStream } from '#services/system/live_stream_service'
+import { FAILURES_PER_EMAIL_AND_IP } from '#services/auth/login_throttle_service'
 import {
   RESET_MAILS_PER_DAY,
   RESET_MAILS_PER_HOUR,
   RESET_MAILS_PER_IP,
   resetLinksSettled,
   RESETS_PER_IP,
-} from '#services/password_reset'
+} from '#services/auth/password_reset_service'
 import {
   baseUrl,
   browser,

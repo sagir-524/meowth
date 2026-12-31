@@ -1,8 +1,8 @@
 import type { HttpContext } from '@adonisjs/core/http'
-import { hashToken, ownerOfToken } from '#services/email_tokens'
-import { sendVerification, verifyEmail } from '#services/email_verification'
-import { formError, isTooMany, waitFor } from '#services/rate_limits'
-import { returnAfterSignIn } from '#services/sign_in'
+import { hashToken, ownerOfToken } from '#services/auth/email_token_service'
+import { sendVerification, verifyEmail } from '#services/auth/email_verification_service'
+import { formError, isTooMany, waitFor } from '#services/auth/rate_limit_service'
+import { returnAfterSignIn } from '#services/auth/sign_in_service'
 
 /** The hash of the token in the link that this browser opened last */
 const LINK = 'verify_email_link'

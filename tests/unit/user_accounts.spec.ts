@@ -9,8 +9,12 @@ import { errors } from '@vinejs/vine'
 import UserCreate from '../../commands/user_create.js'
 import UserResetPassword from '../../commands/user_reset_password.js'
 import UserSeeder from '#database/seeders/user_seeder'
-import { createUser, findUserByEmail, resetPassword } from '#services/user_accounts'
-import { createHousehold, householdsOf, joinHousehold } from '#services/households'
+import { createUser, findUserByEmail, resetPassword } from '#services/auth/user_account_service'
+import {
+  createHousehold,
+  householdsOf,
+  joinHousehold,
+} from '#services/households/household_service'
 
 const email = 'accounts@example.com'
 const valid = {

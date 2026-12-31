@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
  * The terms. Every statement about the app has to be true of the code: change
- * the text, and the date in "app/services/legal.ts", with what it describes.
+ * the text, and the date in "app/services/system/legal.ts", with what it describes.
  */
 import { Head } from '@inertiajs/vue3'
-import type { LegalDetails } from '#services/legal'
+import type { LegalDetails } from '#services/system/legal'
 import LegalLayout from '~/layouts/legal.vue'
 import LegalDocument from '~/components/legal/legal_document.vue'
 import Gap from '~/components/legal/legal_gap.vue'

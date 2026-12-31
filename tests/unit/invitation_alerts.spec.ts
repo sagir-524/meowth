@@ -13,26 +13,26 @@ import logger from '@adonisjs/core/services/logger'
 import limiter from '@adonisjs/limiter/services/main'
 import transmit from '@adonisjs/transmit/services/main'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { saveAlert } from '#services/alert_delivery'
-import { alertTitle, type AlertMessage } from '#services/alert_text'
-import { hashToken, issueToken } from '#services/email_tokens'
-import { verifyEmail } from '#services/email_verification'
+import { saveAlert } from '#services/alerts/alert_delivery_service'
+import { alertTitle, type AlertMessage } from '#services/alerts/alert_text'
+import { hashToken, issueToken } from '#services/auth/email_token_service'
+import { verifyEmail } from '#services/auth/email_verification_service'
 import {
   INVITED_PER_DAY,
   INVITED_PER_WEEK,
   notifyInvited,
   sweepInvitations,
-} from '#services/invitation_alerts'
+} from '#services/households/invitation_alert_service'
 import {
   answerInvitation,
   cancelInvitation,
   resendInvitation,
   statusOf,
-} from '#services/invitations'
-import { listNotifications, unreadCount } from '#services/notifications'
-import { resetPasswordWithLink } from '#services/password_reset'
-import { pushesSettled, sweepPushes } from '#services/push_delivery'
-import { createUser, registerUser } from '#services/user_accounts'
+} from '#services/households/invitation_service'
+import { listNotifications, unreadCount } from '#services/alerts/notification_service'
+import { resetPasswordWithLink } from '#services/auth/password_reset_service'
+import { pushesSettled, sweepPushes } from '#services/alerts/push_delivery_service'
+import { createUser, registerUser } from '#services/auth/user_account_service'
 import { createOtherHousehold, createPerson, enter, removePeople } from '#tests/helpers/households'
 import { invitationsSettled, inviteTo, IP, ownerOf } from '#tests/helpers/invitations'
 import { waitForLocks } from '#tests/helpers/ledger'

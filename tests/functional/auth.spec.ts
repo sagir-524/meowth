@@ -2,7 +2,7 @@ import User from '#models/user'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
-import { resetPassword } from '#services/user_accounts'
+import { resetPassword } from '#services/auth/user_account_service'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createPerson, removePeople } from '#tests/helpers/households'
 

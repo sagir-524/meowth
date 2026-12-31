@@ -18,7 +18,7 @@ export default class PushKeys extends BaseCommand {
       return
     }
 
-    const { addPushKeys, PushKeyFileError } = await import('#services/push_key_file')
+    const { addPushKeys, PushKeyFileError } = await import('#services/alerts/push_key_file')
     try {
       const added = await addPushKeys(
         this.app.makePath('.env'),

@@ -4,7 +4,7 @@ import { InvitationSchema } from '#database/schema'
 import { belongsTo } from '@adonisjs/lucid/orm'
 import type { BelongsTo } from '@adonisjs/lucid/types/relations'
 
-/** Someone's invitation to a household. Written by app/services/invitations.ts. */
+/** Someone's invitation to a household. Written by app/services/households/invitation_service.ts. */
 export default class Invitation extends InvitationSchema {
   @belongsTo(() => Household)
   declare household: BelongsTo<typeof Household>

@@ -55,7 +55,7 @@ A save that was cut off or a removal that failed can leave a file that nothing r
 
 ## Stopping
 
-On SIGTERM, and for the worker also on SIGINT, a process finishes what it has (`app/services/stopping.ts`, `providers/stop_provider.ts`):
+On SIGTERM, and for the worker also on SIGINT, a process finishes what it has (`app/services/system/stopping_service.ts`, `providers/stop_provider.ts`):
 
 1. Live streams are closed, and the server takes no new connections. The worker takes no new jobs.
 2. Requests are answered, and running jobs and sweeps end.

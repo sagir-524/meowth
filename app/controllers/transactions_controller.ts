@@ -2,12 +2,12 @@ import AccountOptionTransformer from '#transformers/account_option_transformer'
 import CategoryOptionTransformer from '#transformers/category_option_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
 import UserTransformer from '#transformers/user_transformer'
-import { createEntry, deleteEntry, updateEntry } from '#services/ledger'
-import { changeableEntries, lostRepayments } from '#services/account_access'
-import { deleteLostRepayment } from '#services/loans'
-import { removeFiles, saveWithAttachments } from '#services/attachments'
+import { createEntry, deleteEntry, updateEntry } from '#services/ledger/ledger_service'
+import { changeableEntries, lostRepayments } from '#services/access/account_access_service'
+import { deleteLostRepayment } from '#services/loans/loan_service'
+import { removeFiles, saveWithAttachments } from '#services/attachments/attachment_service'
 import { currentMonth } from '#utils/dates'
-import { costPaidBy } from '#services/scheduled_payments'
+import { costPaidBy } from '#services/planning/scheduled_payment_service'
 import { formatWithSign } from '#utils/money'
 import {
   archivedBalanceWarnings,
@@ -15,7 +15,7 @@ import {
   findEntryOrFail,
   formerChosen,
   listEntries,
-} from '#services/transactions'
+} from '#services/ledger/transaction_service'
 import { readFilters, validateEntry, validateRemovals } from '#validators/transaction'
 import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'

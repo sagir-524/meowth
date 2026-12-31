@@ -6,14 +6,23 @@ import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import limiter from '@adonisjs/limiter/services/main'
-import { createHousehold, joinHousehold, switchHousehold } from '#services/households'
+import {
+  createHousehold,
+  joinHousehold,
+  switchHousehold,
+} from '#services/households/household_service'
 import type { Member } from '#services/households/member'
-import { answerInvitation, cancelInvitation, invite, resendInvitation } from '#services/invitations'
-import { leaveHousehold, removeMember } from '#services/leaving'
+import {
+  answerInvitation,
+  cancelInvitation,
+  invite,
+  resendInvitation,
+} from '#services/households/invitation_service'
+import { leaveHousehold, removeMember } from '#services/households/leaving_service'
 import { addDays, today } from '#utils/dates'
-import { createEntry } from '#services/ledger'
-import { passOnHousehold } from '#services/passing_on'
-import { runReminders } from '#services/reminders'
+import { createEntry } from '#services/ledger/ledger_service'
+import { passOnHousehold } from '#services/households/passing_on_service'
+import { runReminders } from '#services/planning/reminder_service'
 import { family, spend, type Family } from '#tests/helpers/former_member'
 import { createOtherHousehold, createPerson, enter } from '#tests/helpers/households'
 import { invitationsSettled, inviteTo, IP, memberIn } from '#tests/helpers/invitations'

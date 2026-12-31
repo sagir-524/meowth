@@ -1,6 +1,6 @@
 /**
  * Web push in this browser. The server says whether this browser has it on
- * (`push.device`, see app/services/push_subscriptions.ts); the browser holds the
+ * (`push.device`, see app/services/alerts/push_subscription_service.ts); the browser holds the
  * permission and the subscription. The signed-in layout keeps the two in step.
  */
 

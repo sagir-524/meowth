@@ -25,7 +25,7 @@ const redisConfig = defineConfig({
     main,
 
     /**
-     * Messages between processes (app/services/stream_messages.ts). They wait
+     * Messages between processes (app/services/system/stream_messages.ts). They wait
      * for Redis as long as it takes: a subscription that failed would not be
      * tried again. Connects on its first use, which most commands never make.
      */

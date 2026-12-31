@@ -1,13 +1,13 @@
-import { MAX_ACCOUNTS } from '#services/accounts'
+import { MAX_ACCOUNTS } from '#services/accounts/account_service'
 import {
   MAX_ATTACHMENTS,
   MAX_ATTACHMENT_SIZE,
   MAX_HOUSEHOLD_STORAGE,
-} from '#services/attachment_rules'
-import { RESET_PASSWORD_HOURS, VERIFY_EMAIL_HOURS } from '#services/email_tokens'
-import { MAX_HOUSEHOLDS } from '#services/households'
-import { INVITATION_DAYS } from '#services/invitations'
-import { LEGAL_CHANGED_ON, LEGAL_DETAILS } from '#services/legal'
+} from '#services/attachments/attachment_rules'
+import { RESET_PASSWORD_HOURS, VERIFY_EMAIL_HOURS } from '#services/auth/email_token_service'
+import { MAX_HOUSEHOLDS } from '#services/households/household_service'
+import { INVITATION_DAYS } from '#services/households/invitation_service'
+import { LEGAL_CHANGED_ON, LEGAL_DETAILS } from '#services/system/legal'
 import type { HttpContext } from '@adonisjs/core/http'
 
 const MB = 1024 * 1024

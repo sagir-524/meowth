@@ -11,8 +11,8 @@
 import app from '@adonisjs/core/services/app'
 import transmit from '@adonisjs/transmit/services/main'
 import { middleware } from '#start/kernel'
-import { alertChannel } from '#services/alert_text'
-import { followClosings } from '#services/live_streams'
+import { alertChannel } from '#services/alerts/alert_text'
+import { followClosings } from '#services/system/live_stream_service'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 

@@ -3,7 +3,7 @@ import { BaseSchema } from '@adonisjs/lucid/schema'
 /**
  * What the owner of an account lets another member of a household do with it.
  * Without a row that is nothing, so every account starts private. Read and
- * written only by app/services/account_access.ts.
+ * written only by app/services/access/account_access_service.ts.
  *
  * The row has the owner of the account beside it, as entries do. With that,
  * PostgreSQL itself makes sure that both people are members of the household, and

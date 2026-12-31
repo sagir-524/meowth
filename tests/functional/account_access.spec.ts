@@ -3,10 +3,16 @@ import Transaction from '#models/transaction'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
-import type { Rights } from '#services/account_access'
-import { updateAccount } from '#services/accounts'
+import type { Rights } from '#services/access/account_access_service'
+import { updateAccount } from '#services/accounts/account_service'
 import { today } from '#utils/dates'
-import { countCash, createEntry, deleteEntry, updateEntry, type EntryInput } from '#services/ledger'
+import {
+  countCash,
+  createEntry,
+  deleteEntry,
+  updateEntry,
+  type EntryInput,
+} from '#services/ledger/ledger_service'
 import {
   addRepayment,
   createLoan,
@@ -14,9 +20,9 @@ import {
   deleteRepayment,
   updateLoan,
   updateRepayment,
-} from '#services/loans'
-import { setSharing } from '#services/loan_sharing'
-import { createScheduledItem } from '#services/scheduled_items'
+} from '#services/loans/loan_service'
+import { setSharing } from '#services/loans/loan_sharing_service'
+import { createScheduledItem } from '#services/planning/scheduled_item_service'
 import { inertiaPage, type Browser } from '#tests/helpers/browser'
 import {
   cardFields,

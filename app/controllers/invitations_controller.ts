@@ -1,8 +1,13 @@
 import { finished } from 'node:stream/promises'
 import type { HttpContext } from '@adonisjs/core/http'
 import { memberOf } from '#middleware/household_middleware'
-import { cancelInvitation, INVITATION_DAYS, invite, resendInvitation } from '#services/invitations'
-import { formError, isTooMany, waitFor } from '#services/rate_limits'
+import {
+  cancelInvitation,
+  INVITATION_DAYS,
+  invite,
+  resendInvitation,
+} from '#services/households/invitation_service'
+import { formError, isTooMany, waitFor } from '#services/auth/rate_limit_service'
 import { emailValidator } from '#validators/user'
 import { toastRefusal } from '#utils/refusals'
 

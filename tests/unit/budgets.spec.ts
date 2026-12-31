@@ -15,18 +15,18 @@ import {
   setDefaultLimit,
   setMonthLimit,
   setSavingsTarget,
-} from '#services/budgets'
+} from '#services/planning/budget_service'
 import {
   archiveCategory,
   createCategory as addCategory,
   deleteCategory,
   restoreCategory,
   updateCategory,
-} from '#services/categories'
-import { createEntry } from '#services/ledger'
+} from '#services/planning/category_service'
+import { createEntry } from '#services/ledger/ledger_service'
 import { MAX_AMOUNT } from '#utils/money'
 import { currentMonth } from '#utils/dates'
-import { monthTotals } from '#services/reports'
+import { monthTotals } from '#services/ledger/report_service'
 import {
   cardFields,
   createAccount,

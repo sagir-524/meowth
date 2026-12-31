@@ -1,5 +1,5 @@
 import type Invitation from '#models/invitation'
-import { statusOf } from '#services/invitations'
+import { statusOf } from '#services/households/invitation_service'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 
 /**

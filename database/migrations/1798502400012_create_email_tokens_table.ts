@@ -1,6 +1,6 @@
 import { BaseSchema } from '@adonisjs/lucid/schema'
 
-/** Links sent by email. Written only by app/services/email_tokens.ts. */
+/** Links sent by email. Written only by app/services/auth/email_token_service.ts. */
 export default class extends BaseSchema {
   protected tableName = 'email_tokens'
 

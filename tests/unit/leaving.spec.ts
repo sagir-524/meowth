@@ -11,8 +11,8 @@ import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { accessTo } from '#services/account_access'
-import { findBalance } from '#services/balances'
+import { accessTo } from '#services/access/account_access_service'
+import { findBalance } from '#services/accounts/balance_service'
 import { currentMonth, today } from '#utils/dates'
 import {
   createHousehold,
@@ -20,7 +20,7 @@ import {
   joinHousehold,
   MAX_HOUSEHOLDS,
   switchHousehold,
-} from '#services/households'
+} from '#services/households/household_service'
 import type { Member } from '#services/households/member'
 import {
   answerInvitation,
@@ -29,16 +29,16 @@ import {
   invitationsOf,
   invite,
   resendInvitation,
-} from '#services/invitations'
+} from '#services/households/invitation_service'
 import {
   asOwnerStays,
   beforeLeaving,
   endMembership,
   leaveHousehold,
   removeMember,
-} from '#services/leaving'
-import { createEntry } from '#services/ledger'
-import { setSharing, sharingOf } from '#services/loan_sharing'
+} from '#services/households/leaving_service'
+import { createEntry } from '#services/ledger/ledger_service'
+import { setSharing, sharingOf } from '#services/loans/loan_sharing_service'
 import {
   addRepayment,
   createLoan,
@@ -49,10 +49,10 @@ import {
   listLoans,
   updateLoan,
   updateRepayment,
-} from '#services/loans'
-import { passOnHousehold } from '#services/passing_on'
-import { categoryTotals, contributions, monthSeries } from '#services/reports'
-import { markPaid, updateScheduledItem } from '#services/scheduled_items'
+} from '#services/loans/loan_service'
+import { passOnHousehold } from '#services/households/passing_on_service'
+import { categoryTotals, contributions, monthSeries } from '#services/ledger/report_service'
+import { markPaid, updateScheduledItem } from '#services/planning/scheduled_item_service'
 import {
   costing,
   earn,

@@ -8,7 +8,10 @@ import { addDays, today } from '#utils/dates'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createAccount, createPerson, waitForLocks } from '#tests/helpers/ledger'
 import { household, itemInput, removeAll, type Home } from '#tests/helpers/scheduled'
-import { createScheduledItem, type ScheduledItemInput } from '#services/scheduled_items'
+import {
+  createScheduledItem,
+  type ScheduledItemInput,
+} from '#services/planning/scheduled_item_service'
 import { memberFor } from '#tests/helpers/households'
 
 /** The pages use the real date, so due dates here are counted from it */

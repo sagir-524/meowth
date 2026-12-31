@@ -1,6 +1,6 @@
 import type Account from '#models/account'
 import type Transaction from '#models/transaction'
-import { isFormer } from '#services/household_members'
+import { isFormer } from '#services/households/household_member_service'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 
 /**

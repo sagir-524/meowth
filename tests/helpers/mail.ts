@@ -2,8 +2,8 @@ import mail from '@adonisjs/mail/services/main'
 import VerifyEmailMail from '#mails/verify_email_mail'
 import ResetPasswordMail from '#mails/reset_password_mail'
 import InvitationMail from '#mails/invitation_mail'
-import { mailsSettled } from '#services/mails'
-import { resetLinksSettled } from '#services/password_reset'
+import { mailsSettled } from '#services/mail/mail_service'
+import { resetLinksSettled } from '#services/auth/password_reset_service'
 
 /** What "tests/bootstrap.ts" puts in place of the mail server */
 type Fake = ReturnType<typeof mail.fake>

@@ -6,7 +6,7 @@
  */
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { router, useForm, usePage } from '@inertiajs/vue3'
-import type { BeforeDeletingLogin } from '#services/deleting_login'
+import type { BeforeDeletingLogin } from '#services/auth/login_deletion_service'
 import { urlFor } from '~/client'
 import FormField from '~/components/form_field.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'

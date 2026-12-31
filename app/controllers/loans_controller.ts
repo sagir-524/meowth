@@ -1,15 +1,15 @@
 import LoanTransformer from '#transformers/loan_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
 import UserTransformer from '#transformers/user_transformer'
-import { changeableEntries } from '#services/account_access'
-import { deliverAlerts } from '#services/alert_delivery'
-import { removeFiles, saveWithAttachments } from '#services/attachments'
+import { changeableEntries } from '#services/access/account_access_service'
+import { deliverAlerts } from '#services/alerts/alert_delivery_service'
+import { removeFiles, saveWithAttachments } from '#services/attachments/attachment_service'
 import { today } from '#utils/dates'
-import { membersOf } from '#services/household_members'
-import { saveRepaidAlert } from '#services/loan_alerts'
-import { setSharing, sharingOf } from '#services/loan_sharing'
+import { membersOf } from '#services/households/household_member_service'
+import { saveRepaidAlert } from '#services/loans/loan_alert_service'
+import { setSharing, sharingOf } from '#services/loans/loan_sharing_service'
 import { formatWithSign } from '#utils/money'
-import { archivedBalanceWarnings } from '#services/transactions'
+import { archivedBalanceWarnings } from '#services/ledger/transaction_service'
 import {
   addRepayment,
   createLoan,
@@ -22,7 +22,7 @@ import {
   repaymentRoom,
   updateLoan,
   updateRepayment,
-} from '#services/loans'
+} from '#services/loans/loan_service'
 import { loanSharingValidator, loanValidator, repaymentValidator } from '#validators/loan'
 import { validateRemovals } from '#validators/transaction'
 import { errors as lucidErrors } from '@adonisjs/lucid'

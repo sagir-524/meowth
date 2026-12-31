@@ -1,6 +1,6 @@
 import User from '#models/user'
 import env from '#start/env'
-import { findMember } from '#services/households'
+import { findMember } from '#services/households/household_service'
 
 export const baseUrl = () => `http://${env.get('HOST')}:${env.get('PORT')}`
 

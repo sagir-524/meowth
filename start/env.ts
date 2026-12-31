@@ -79,10 +79,10 @@ export default await Env.create(new URL('../', import.meta.url), {
   S3_BUCKET: Env.schema.string.optionalWhen(filesNotInS3),
   S3_ACCESS_KEY: Env.schema.secret.optionalWhen(filesNotInS3),
   S3_SECRET_KEY: Env.schema.secret.optionalWhen(filesNotInS3),
-  // All of them together, such as "20gb", which is the default (app/services/attachments.ts)
+  // All of them together, such as "20gb", which is the default (app/services/attachments/attachment_service.ts)
   ATTACHMENTS_TOTAL_LIMIT: optionalFileSize,
 
-  // Web push. Without all three it is off (app/services/push_keys.ts)
+  // Web push. Without all three it is off (app/services/alerts/push_keys.ts)
   VAPID_PUBLIC_KEY: Env.schema.string.optional(),
   VAPID_PRIVATE_KEY: Env.schema.secret.optional(),
   VAPID_SUBJECT: Env.schema.string.optional(),

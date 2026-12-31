@@ -2,7 +2,7 @@ import { BaseSchema } from '@adonisjs/lucid/schema'
 
 /**
  * Addresses that OneSignal still has to forget. A row is deleted once it has. It names
- * no person, as nobody is left to name. Written only by app/services/onesignal_removals.ts.
+ * no person, as nobody is left to name. Written only by app/services/mail/onesignal_removal_service.ts.
  */
 export default class extends BaseSchema {
   protected tableName = 'onesignal_removals'

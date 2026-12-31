@@ -6,13 +6,13 @@ import hash from '@adonisjs/core/services/hash'
 import limiter from '@adonisjs/limiter/services/main'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { errors } from '@vinejs/vine'
-import { endTokens, hashToken, issueToken, ownerOfToken } from '#services/email_tokens'
-import { verifyEmail } from '#services/email_verification'
+import { endTokens, hashToken, issueToken, ownerOfToken } from '#services/auth/email_token_service'
+import { verifyEmail } from '#services/auth/email_verification_service'
 import {
   requestPasswordReset,
   resetLinksSettled,
   resetPasswordWithLink,
-} from '#services/password_reset'
+} from '#services/auth/password_reset_service'
 import { createPerson, removePeople } from '#tests/helpers/households'
 import { forgetMails, resetMails } from '#tests/helpers/mail'
 

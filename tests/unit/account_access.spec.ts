@@ -24,18 +24,18 @@ import {
   viewableAccountIds,
   viewersOfLoan,
   type Rights,
-} from '#services/account_access'
+} from '#services/access/account_access_service'
 import {
   archiveAccount,
   deleteAccount,
   restoreAccount,
   updateAccount,
   type AccountInput,
-} from '#services/accounts'
-import { attachmentsPath, saveWithAttachments } from '#services/attachments'
+} from '#services/accounts/account_service'
+import { attachmentsPath, saveWithAttachments } from '#services/attachments/attachment_service'
 import { addDays, today } from '#utils/dates'
 import type { Member } from '#services/households/member'
-import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger'
+import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger/ledger_service'
 import {
   addRepayment,
   createLoan,
@@ -45,16 +45,16 @@ import {
   loanActions,
   updateLoan,
   updateRepayment,
-} from '#services/loans'
-import { setSharing, sharingOf } from '#services/loan_sharing'
+} from '#services/loans/loan_service'
+import { setSharing, sharingOf } from '#services/loans/loan_sharing_service'
 import {
   createScheduledItem,
   deleteScheduledItem,
   markPaid,
   updateScheduledItem,
   type ScheduledItemInput,
-} from '#services/scheduled_items'
-import { archivedBalanceWarnings } from '#services/transactions'
+} from '#services/planning/scheduled_item_service'
+import { archivedBalanceWarnings } from '#services/ledger/transaction_service'
 import {
   createOtherHousehold,
   createPerson,

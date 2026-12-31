@@ -6,8 +6,8 @@ import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { createCashAccountFor } from '#services/accounts'
-import { deleteHousehold } from '#services/deleting_household'
+import { createCashAccountFor } from '#services/accounts/account_service'
+import { deleteHousehold } from '#services/households/household_deletion_service'
 import {
   createHousehold,
   findMember,
@@ -15,7 +15,7 @@ import {
   joinHousehold,
   MAX_HOUSEHOLDS,
   switchHousehold,
-} from '#services/households'
+} from '#services/households/household_service'
 import { createOtherHousehold, createPerson, removePeople } from '#tests/helpers/households'
 import { waitForLocks } from '#tests/helpers/ledger'
 import HouseholdException from '#exceptions/household_exception'
