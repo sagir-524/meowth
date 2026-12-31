@@ -59,6 +59,8 @@ When a change makes a guide wrong, correct it in the same change. Put new detail
 ## Rules for every change
 
 - **Money** is whole paisa in a number. Write entries only through `ledger_service.ts` and `loan_service.ts`, and read balances from `balance_service.ts` and totals from `report_service.ts`. Pages never add up money.
+- **Services** are in `app/services/<area>/`. A file that does work ends in `_service`; one with only rules, texts or a driver does not. They are functions for now, see [docs/CLASS_SERVICES.md](docs/CLASS_SERVICES.md).
+- **A refusal** is an exception of its area in `app/exceptions/`, which goes back to the form by itself. A button without a form uses `toastRefusal`. See architecture.md.
 - **Helpers without business rules** are functions in `app/utils/` (`#utils/*`) and import no service. Among them are `isId` and `safeId` for ids from outside, `inTransaction` for a write that can join a larger transaction, and `isConflict` for a taken name.
 - **Dates** without a time are `YYYY-MM-DD` text. "Today" is in Asia/Dhaka and comes from `app/utils/dates.ts`.
 - **A member is a row with `left_at is null`.** Read them through `household_member_service.ts`. A new column that names one needs a trigger, see households.md.
