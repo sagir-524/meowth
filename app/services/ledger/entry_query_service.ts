@@ -13,10 +13,10 @@ import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybu
 import { safeId } from '#utils/ids'
 
 /**
- * Reading entries, for the list and wherever else they are shown, always those of one household
- * that the member can see (see app/services/access/visibility_service.ts). To them, there are
- * no others: no list, count, total or page number tells of one. The exception is
- * "OtherEntry". Entries are written only by the ledger service.
+ * Reading entries, for the list and wherever else they are shown, always those of one
+ * household that the member can see (see app/services/access/visibility_service.ts). To
+ * them, there are no others: no list, count, total or page number tells of one. The
+ * exception is "OtherEntry". Entries are written only by the ledger service.
  */
 
 export const PER_PAGE = 30

@@ -9,7 +9,7 @@ import {
   checkAccounts,
   checkAmountAndDate,
   checkCanChange,
-  checkIsThere,
+  checkEntryIsThere,
   checkPerson,
   lockAccounts,
   lockEntry,
@@ -128,7 +128,7 @@ export async function updateEntry(
       [row.fromAccountId, row.toAccountId, entry.fromAccountId, entry.toAccountId],
       client
     )
-    await checkIsThere(member, entry, client)
+    await checkEntryIsThere(member, entry, client)
     const personalForId = row.personalForId === undefined ? entry.personalForId : row.personalForId
     const values = { ...row, personalForId }
     const owners = await checkReferences(member, values, entry, client)
@@ -155,7 +155,7 @@ export async function deleteEntry(
     const entry = await lockEntry(id, member, client)
     const payment = await lockPaymentOf(entry, client)
     const accounts = await lockAccounts(member, [entry.fromAccountId, entry.toAccountId], client)
-    await checkIsThere(member, entry, client)
+    await checkEntryIsThere(member, entry, client)
     await checkCanChange(member, entry, accounts, client)
 
     if (payment) await reopenPayment(payment, client)

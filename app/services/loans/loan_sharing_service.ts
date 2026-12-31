@@ -8,7 +8,7 @@ import { isId } from '#utils/ids'
 import { saveSharedAlert } from '#services/loans/loan_alert_service'
 import {
   checkCanManage,
-  checkIsThere,
+  checkLoanIsThere,
   lockLoan,
   NO_LONGER_MEMBER,
 } from '#services/loans/loan_rules'
@@ -80,7 +80,7 @@ export async function setSharing(
 ): Promise<{ added: number[]; alert: Notification | null }> {
   const write = async (trx: TransactionClientContract) => {
     const loan = await lockLoan(loanId, member, trx)
-    await checkIsThere(member, loan, null, trx)
+    await checkLoanIsThere(member, loan, null, trx)
     await checkCanManage(member, loan, trx)
     await checkPeople(loan, people, trx)
 

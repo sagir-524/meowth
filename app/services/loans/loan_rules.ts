@@ -30,7 +30,7 @@ const GONE = {
  * about it. It first locks the accounts of all its entries, which decide that, with
  * the one that the change is about, so that the order is by id. Returns both.
  */
-export async function checkIsThere(
+export async function checkLoanIsThere(
   member: Member,
   loan: Loan,
   accountId: number | null,
@@ -48,7 +48,7 @@ export async function checkIsThere(
   return { entries, accounts }
 }
 
-/** Call it with the loan locked, and once the member may know of it ("checkIsThere") */
+/** Call it with the loan locked, and once the member may know of it ("checkLoanIsThere") */
 export async function checkCanManage(
   member: Member,
   loan: Loan,

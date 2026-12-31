@@ -6,7 +6,7 @@ import {
   fromLedger,
   lockOpening,
   lockLoan,
-  checkIsThere,
+  checkLoanIsThere,
   checkCanManage,
   checkNoFormer,
   checkIsMember,
@@ -19,7 +19,7 @@ import {
   checkCanChange,
   checkAmountAndDate,
   lockAccounts,
-  checkIsThere as checkEntryIsThere,
+  checkEntryIsThere,
 } from '#services/ledger/entry_rules'
 import LoanException from '#exceptions/loan_exception'
 import { formatWithSign } from '#utils/money'
@@ -63,7 +63,7 @@ import { isId } from '#utils/ids'
  * unless it predates the app, those who can view an account that one of its entries is
  * on ("canSeeLoan"). They see all of it. For anyone else it does not exist: it is in no
  * list or total, and every write refuses it like one that is gone, before anything that
- * would tell an amount ("checkIsThere").
+ * would tell an amount ("checkLoanIsThere").
  *
  * Households: a loan belongs to the household it was made in, for good, with all
  * its entries. One of another household does not exist here. Every query says so
@@ -192,7 +192,7 @@ export async function updateLoan(
   return inTransaction(options, async (client) => {
     const opening = await lockOpening(id, member, client)
     const loan = await lockLoan(id, member, client)
-    const { entries } = await checkIsThere(member, loan, input.accountId, client)
+    const { entries } = await checkLoanIsThere(member, loan, input.accountId, client)
     await checkCanManage(member, loan, client)
     await checkNoFormer(member, entries, client)
 
@@ -246,7 +246,7 @@ export async function deleteLoan(
     const loan = await lockLoan(id, member, client)
 
     // Holding the loan, no other entry can be added to it
-    const { entries, accounts } = await checkIsThere(member, loan, null, client)
+    const { entries, accounts } = await checkLoanIsThere(member, loan, null, client)
     await checkCanManage(member, loan, client)
     await checkNoFormer(member, entries, client)
     for (const entry of entries) {
@@ -294,7 +294,7 @@ export async function addRepayment(
 
   return inTransaction(options, async (client) => {
     const loan = await lockLoan(loanId, member, client)
-    await checkIsThere(member, loan, input.accountId, client)
+    await checkLoanIsThere(member, loan, input.accountId, client)
     const moved = sides(loan.direction, 'repayment', checkAccountId(input.accountId))
     const owners = await fromLedger(() => checkAccounts(member, moved, null, client))
     const { total } = await repaymentsOf(loan.id, client)
@@ -320,7 +320,7 @@ export async function updateRepayment(
     // The loan of an entry never changes, so the locked row names the right one
     const entry = await lockRepayment(entryId, member, client)
     const loan = await lockLoan(entry.loanId!, member, client)
-    await checkIsThere(member, loan, input.accountId, client, 'repayment')
+    await checkLoanIsThere(member, loan, input.accountId, client, 'repayment')
     const moved = sides(loan.direction, 'repayment', checkAccountId(input.accountId))
     const owners = await fromLedger(() => checkAccounts(member, moved, entry, client), 'repayment')
     const { total } = await repaymentsOf(loan.id, client)
@@ -343,7 +343,7 @@ export async function deleteRepayment(
   return inTransaction(options, async (client) => {
     const entry = await lockRepayment(entryId, member, client)
     const loan = await lockLoan(entry.loanId!, member, client)
-    const { accounts } = await checkIsThere(member, loan, null, client, 'repayment')
+    const { accounts } = await checkLoanIsThere(member, loan, null, client, 'repayment')
     await fromLedger(() => checkCanChange(member, entry, accounts, client), 'repayment')
     await entry.load('attachments')
     await entry.delete()

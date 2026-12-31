@@ -131,7 +131,7 @@ export async function checkCanChange(
 const GONE = 'This entry no longer exists'
 const OF_A_LOAN = 'This entry belongs to a loan. Change it from the loan instead'
 
-/** Loan entries too, so that "checkIsThere" can say the right thing about them */
+/** Loan entries too, so that "checkEntryIsThere" can say the right thing about them */
 export async function lockEntry(
   id: number,
   { householdId }: HouseholdRef,
@@ -151,7 +151,7 @@ export async function lockEntry(
  * the entry locked, and before anything else is said about it. "withoutLoan" is for a
  * repayment of a loan that nobody can see any more.
  */
-export async function checkIsThere(
+export async function checkEntryIsThere(
   member: Member,
   entry: Transaction,
   client: TransactionClientContract,
