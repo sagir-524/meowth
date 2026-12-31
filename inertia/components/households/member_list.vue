@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /** Who belongs to the household. Its owner can pass it on to another member, or remove one. */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { router, usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
+import { useConfirm } from '~/composables/use_confirm'
 import { personName } from '~/lib/accounts'
 import { useHousehold } from '~/lib/household'
 import ConfirmAction from '~/components/confirm_action.vue'
@@ -17,36 +18,24 @@ const page = usePage()
 const household = useHousehold()
 const isOwner = computed(() => page.props.user?.id === props.ownerId)
 
-/* The dialog keeps its person while it fades out, also once they are no longer listed */
-const asking = ref<{ action: 'remove' | 'passOn'; person: Data.User }>()
-const open = ref(false)
-const busy = ref(false)
-
-function ask(action: 'remove' | 'passOn', person: Data.User) {
-  asking.value = { action, person }
-  open.value = true
-}
+/* It keeps its person while it fades out, also once they are no longer listed */
+const {
+  confirmOpen,
+  confirming: asking,
+  busy,
+  confirm,
+  visit,
+} = useConfirm<{ action: 'remove' | 'passOn'; person: Data.User }>()
 
 const name = computed(() => (asking.value ? personName(asking.value.person) : ''))
 const removing = computed(() => asking.value?.action === 'remove')
 
-function confirm() {
+function run() {
   if (busy.value) return
   const { action, person } = asking.value!
   const route = action === 'remove' ? 'household_members.remove' : 'household_members.pass_on'
 
-  router.post(
-    urlFor(route, { id: person.id }),
-    {},
-    {
-      preserveScroll: true,
-      onStart: () => (busy.value = true),
-      onFinish: () => {
-        busy.value = false
-        open.value = false
-      },
-    }
-  )
+  router.post(urlFor(route, { id: person.id }), {}, visit({ preserveScroll: true }))
 }
 </script>
 
@@ -76,7 +65,7 @@ function confirm() {
             class="text-destructive hover:text-destructive h-11 md:h-9"
             :disabled="busy"
             :aria-label="`Remove ${personName(member)}`"
-            @click="ask('remove', member)"
+            @click="confirm({ action: 'remove', person: member })"
           >
             Remove
           </Button>
@@ -85,7 +74,7 @@ function confirm() {
             class="h-11 md:h-9"
             :disabled="busy"
             :aria-label="`Pass on to ${personName(member)}`"
-            @click="ask('passOn', member)"
+            @click="confirm({ action: 'passOn', person: member })"
           >
             Pass on
           </Button>
@@ -95,7 +84,7 @@ function confirm() {
   </Card>
 
   <ConfirmAction
-    v-model:open="open"
+    v-model:open="confirmOpen"
     :title="
       removing
         ? `Remove ${name} from &quot;${household?.name}&quot;?`
@@ -103,7 +92,7 @@ function confirm() {
     "
     :action="removing ? 'Remove' : 'Pass on'"
     :busy="busy"
-    @confirm="confirm"
+    @confirm="run"
     ><template #points>
       <template v-if="removing">
         <li>They can no longer see this household.</li>

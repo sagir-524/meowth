@@ -5,6 +5,7 @@ import { router, usePage } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
+import { useConfirm } from '~/composables/use_confirm'
 import { personName, usableAccounts } from '~/lib/accounts'
 import { formerLabel } from '~/lib/entries'
 import { directionLabel, outstandingLabel, repaidShare } from '~/lib/loans'
@@ -113,14 +114,7 @@ function openRepayment(entry?: Data.Transaction) {
 }
 
 /** What is about to be deleted: a repayment, or else the loan */
-const confirming = ref<Data.Transaction>()
-const confirmOpen = ref(false)
-const busy = ref(false)
-
-function confirmDelete(entry?: Data.Transaction) {
-  confirming.value = entry
-  confirmOpen.value = true
-}
+const { confirmOpen, confirming, busy, confirm, visit } = useConfirm<Data.Transaction>()
 
 function remove() {
   const id = props.loan.id
@@ -128,14 +122,7 @@ function remove() {
     ? urlFor('loans.destroy_repayment', { id, entryId: confirming.value.id })
     : urlFor('loans.destroy', { id })
 
-  router.delete(url, {
-    preserveScroll: true,
-    onStart: () => (busy.value = true),
-    onFinish: () => {
-      busy.value = false
-      confirmOpen.value = false
-    },
-  })
+  router.delete(url, visit({ preserveScroll: true }))
 }
 
 const action = 'h-11 md:h-9'
@@ -169,7 +156,7 @@ const action = 'h-11 md:h-9'
           variant="ghost"
           class="text-destructive hover:text-destructive"
           :class="action"
-          @click="confirmDelete()"
+          @click="confirm()"
         >
           <Trash2 />
           Delete loan
@@ -246,7 +233,7 @@ const action = 'h-11 md:h-9'
         </CardContent>
       </Card>
 
-      <LoanHistory :loan="loan" :entries="entries" @edit="openRepayment" @delete="confirmDelete" />
+      <LoanHistory :loan="loan" :entries="entries" @edit="openRepayment" @delete="confirm" />
     </Page>
 
     <ResponsiveDialog v-model:open="loanOpen" title="Edit loan">

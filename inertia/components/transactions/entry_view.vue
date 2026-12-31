@@ -3,10 +3,11 @@
  * All of an entry that the person can see but not change, with its files. A repayment
  * of a loan that nobody can open any more can be deleted here.
  */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { router } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
+import { useConfirm } from '~/composables/use_confirm'
 import { useAccountNames, usePersonalLabel } from '~/lib/accounts'
 import { archivedLabel, categoryLabel, formerLabel } from '~/lib/entries'
 import { longDate } from '~/lib/scheduled'
@@ -54,30 +55,27 @@ const details = computed(() => {
   ].filter((row) => row !== null)
 })
 
-const confirmOpen = ref(false)
-const deleting = ref(false)
+const { confirmOpen, busy: deleting, confirm, visit } = useConfirm()
 
 function remove() {
   if (deleting.value) return
 
-  router.delete(urlFor('transactions.destroy', { id: props.entry.id }), {
-    preserveScroll: true,
-    preserveState: true,
-    onStart: () => (deleting.value = true),
-    // A refusal comes back as a toast
-    onSuccess: () => emit('done'),
-    // Deleted by somebody else meanwhile, so the list is out of date
-    onHttpException: (response) => {
-      if (response.status !== 404) return
-      emit('done')
-      router.reload()
-      return false
-    },
-    onFinish: () => {
-      deleting.value = false
-      confirmOpen.value = false
-    },
-  })
+  router.delete(
+    urlFor('transactions.destroy', { id: props.entry.id }),
+    visit({
+      preserveScroll: true,
+      preserveState: true,
+      // A refusal comes back as a toast
+      onSuccess: () => emit('done'),
+      // Deleted by somebody else meanwhile, so the list is out of date
+      onHttpException: (response) => {
+        if (response.status !== 404) return
+        emit('done')
+        router.reload()
+        return false
+      },
+    })
+  )
 }
 </script>
 
@@ -115,7 +113,7 @@ function remove() {
         variant="outline"
         class="text-destructive h-11 justify-self-start md:h-9"
         :disabled="deleting"
-        @click="confirmOpen = true"
+        @click="confirm()"
       >
         Delete
       </Button>

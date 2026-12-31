@@ -9,6 +9,7 @@ import { router, useForm } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
+import { useConfirm } from '~/composables/use_confirm'
 import { formatTaka } from '~/lib/money'
 import { usableAccounts } from '~/lib/accounts'
 import DatePicker from '~/components/date_picker.vue'
@@ -209,24 +210,21 @@ function save(another: boolean) {
   else form.post(urlFor('transactions.store'), options)
 }
 
-const confirmOpen = ref(false)
-const deleting = ref(false)
+const { confirmOpen, busy: deleting, confirm, visit } = useConfirm()
 
 function remove() {
-  router.delete(urlFor('transactions.destroy', { id: entry!.id }), {
-    preserveScroll: true,
-    preserveState: true,
-    onStart: () => (deleting.value = true),
-    onHttpException: keepOpen,
-    // A refusal comes back as a toast, and the form stays
-    onSuccess: (next) => {
-      if (!next.flash.error) emit('done')
-    },
-    onFinish: () => {
-      deleting.value = false
-      confirmOpen.value = false
-    },
-  })
+  router.delete(
+    urlFor('transactions.destroy', { id: entry!.id }),
+    visit({
+      preserveScroll: true,
+      preserveState: true,
+      onHttpException: keepOpen,
+      // A refusal comes back as a toast, and the form stays
+      onSuccess: (next) => {
+        if (!next.flash.error) emit('done')
+      },
+    })
+  )
 }
 </script>
 
@@ -368,7 +366,7 @@ function remove() {
         variant="outline"
         class="text-destructive hover:text-destructive h-11"
         :disabled="form.processing || deleting"
-        @click="confirmOpen = true"
+        @click="confirm()"
       >
         <Trash2 />
         Delete

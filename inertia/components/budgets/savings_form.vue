@@ -8,6 +8,7 @@ import { ref } from 'vue'
 import { router } from '@inertiajs/vue3'
 import { Form } from '@adonisjs/inertia/vue'
 import { urlFor } from '~/client'
+import { useRequest } from '~/composables/use_request'
 import { formatTaka } from '~/lib/money'
 import { monthName } from '~/lib/months'
 import FormField from '~/components/form_field.vue'
@@ -20,15 +21,13 @@ const emit = defineEmits<{ saved: [] }>()
 const allErrors = (errors: object) => errors as Partial<Record<string, string>>
 
 const amount = ref(props.target === null ? '' : formatTaka(props.target))
-const busy = ref(false)
+const { busy, visit } = useRequest()
 
 function remove() {
-  router.delete(urlFor('budgets.remove_savings'), {
-    preserveScroll: true,
-    onStart: () => (busy.value = true),
-    onFinish: () => (busy.value = false),
-    onSuccess: () => emit('saved'),
-  })
+  router.delete(
+    urlFor('budgets.remove_savings'),
+    visit({ preserveScroll: true, onSuccess: () => emit('saved') })
+  )
 }
 </script>
 

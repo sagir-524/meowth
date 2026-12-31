@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { router } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import { urlFor } from '~/client'
+import { useRequest } from '~/composables/use_request'
 import { monthName } from '~/lib/months'
 import { taka } from '~/lib/money'
 import { type BudgetCategory, type BudgetOverview } from '~/lib/budgets'
@@ -58,16 +59,13 @@ const limitOpen = ref(false)
 const editing = ref<BudgetCategory>()
 const savingsOpen = ref(false)
 
-const busy = ref(false)
+const { busy, visit } = useRequest()
 
 /** The buttons of the limit form. The page closes the form when the request is done. */
 function runAction(url: string, method: 'post' | 'delete') {
   router.visit(url, {
     method,
-    preserveScroll: true,
-    onStart: () => (busy.value = true),
-    onFinish: () => (busy.value = false),
-    onSuccess: () => (limitOpen.value = false),
+    ...visit({ preserveScroll: true, onSuccess: () => (limitOpen.value = false) }),
   })
 }
 

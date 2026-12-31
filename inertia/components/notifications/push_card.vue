@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /** Notifications on this device, for when the app is closed: on, off, or why not */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { router, usePage } from '@inertiajs/vue3'
 import { toast } from 'vue-sonner'
 import { urlFor } from '~/client'
+import { useRequest } from '~/composables/use_request'
 import {
   isAppleMobile,
   PushRefused,
@@ -18,7 +19,7 @@ import { Card, CardContent } from '~/components/ui/card'
 
 const page = usePage()
 const status = usePushStatus()
-const busy = ref(false)
+const { busy, visit } = useRequest()
 
 const texts: Record<PushStatus, string> = {
   'on': 'Limit alerts, reminders and loan news reach this device even when Meowth is closed.',
@@ -67,15 +68,7 @@ async function turnOff() {
 }
 
 function sendTest() {
-  router.post(
-    urlFor('push.test'),
-    {},
-    {
-      preserveScroll: true,
-      onStart: () => (busy.value = true),
-      onFinish: () => (busy.value = false),
-    }
-  )
+  router.post(urlFor('push.test'), {}, visit({ preserveScroll: true }))
 }
 
 const action = 'h-11 md:h-9'

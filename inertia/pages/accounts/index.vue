@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef } from 'vue'
+import { computed, ref } from 'vue'
 import { ChevronRight, Plus, Wallet } from '@lucide/vue'
 import { router, usePage } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
+import { useConfirm } from '~/composables/use_confirm'
 import { accountTypes, personName, rightsText } from '~/lib/accounts'
 import { entriesHref } from '~/lib/entries'
 import AppLayout from '~/layouts/app.vue'
@@ -63,11 +64,7 @@ const sharing = ref<Data.Account>()
 /** A new form each time, with what is saved now */
 const accessSession = ref(0)
 
-/** Where focus goes back to once the dialogs are closed */
-const opener = shallowRef<HTMLElement | null>(null)
-
 function openForm(account?: Data.Account) {
-  opener.value = document.activeElement as HTMLElement | null
   editing.value = account
   formOpen.value = true
 }
@@ -83,39 +80,21 @@ function openAccess(account: Data.Account) {
   accessOpen.value = true
 }
 
-const confirmOpen = ref(false)
-const confirming = ref<{ action: 'archive' | 'delete'; account: Data.Account }>()
-const busy = ref(false)
-
-async function confirm(action: 'archive' | 'delete', account: Data.Account) {
-  confirming.value = { action, account }
-  // From the form, the opener is the button that opened the form
-  if (!formOpen.value) opener.value = document.activeElement as HTMLElement | null
-  formOpen.value = false
-  // Lets the form give focus back first, so that the alert returns it there too
-  await nextTick()
-  confirmOpen.value = true
-}
-
-const visit = {
-  preserveScroll: true,
-  onStart: () => (busy.value = true),
-  onFinish: () => {
-    busy.value = false
-    confirmOpen.value = false
-  },
-}
+const { confirmOpen, confirming, opener, busy, confirm, visit } = useConfirm<{
+  action: 'archive' | 'delete'
+  account: Data.Account
+}>(formOpen)
 
 function archive(account: Data.Account) {
-  router.post(urlFor('accounts.archive', { id: account.id }), {}, visit)
+  router.post(urlFor('accounts.archive', { id: account.id }), {}, visit({ preserveScroll: true }))
 }
 
 function remove(account: Data.Account) {
-  router.delete(urlFor('accounts.destroy', { id: account.id }), visit)
+  router.delete(urlFor('accounts.destroy', { id: account.id }), visit({ preserveScroll: true }))
 }
 
 function restore(account: Data.Account) {
-  router.post(urlFor('accounts.restore', { id: account.id }), {}, visit)
+  router.post(urlFor('accounts.restore', { id: account.id }), {}, visit({ preserveScroll: true }))
 }
 
 function runConfirmed() {
@@ -271,7 +250,7 @@ function runConfirmed() {
                 variant="ghost"
                 class="text-destructive hover:text-destructive h-11 md:h-9"
                 :aria-label="`Delete ${account.name}`"
-                @click="confirm('delete', account)"
+                @click="confirm({ action: 'delete', account })"
               >
                 Delete
               </Button>
@@ -286,8 +265,8 @@ function runConfirmed() {
         :key="editing?.id ?? 'new'"
         :account="editing"
         @saved="formOpen = false"
-        @archive="confirm('archive', editing!)"
-        @remove="confirm('delete', editing!)"
+        @archive="confirm({ action: 'archive', account: editing! })"
+        @remove="confirm({ action: 'delete', account: editing! })"
       />
     </ResponsiveDialog>
 

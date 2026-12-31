@@ -1,20 +1,16 @@
 <script setup lang="ts">
 /** Accept and decline, for the invited person. The server says how it went. */
-import { ref } from 'vue'
 import { router } from '@inertiajs/vue3'
 import { urlFor } from '~/client'
+import { useRequest } from '~/composables/use_request'
 import { Button } from '~/components/ui/button'
 
 const props = defineProps<{ id: number; household: string }>()
 
-const busy = ref(false)
+const { busy, visit } = useRequest()
 
 function answer(route: 'invitation_answers.accept' | 'invitation_answers.decline') {
-  router.post(
-    urlFor(route, { id: props.id }),
-    {},
-    { onStart: () => (busy.value = true), onFinish: () => (busy.value = false) }
-  )
+  router.post(urlFor(route, { id: props.id }), {}, visit())
 }
 </script>
 

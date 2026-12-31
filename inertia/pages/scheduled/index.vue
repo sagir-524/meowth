@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef } from 'vue'
+import { computed, ref } from 'vue'
 import { CalendarClock, Plus } from '@lucide/vue'
 import { router } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
+import { useConfirm } from '~/composables/use_confirm'
 import { useAccountNames, usePersonalLabel } from '~/lib/accounts'
 import { archivedLabel, categoryLabel } from '~/lib/entries'
 import { dueText, frequencyLabel, type UpcomingRow } from '~/lib/scheduled'
@@ -48,14 +49,10 @@ const editing = ref<Data.ScheduledItem>()
 const payOpen = ref(false)
 const paying = ref<{ item: Data.ScheduledItem; dueOn: string }>()
 
-/** Where focus goes back to once the alert is closed */
-const opener = shallowRef<HTMLElement | null>(null)
-
 /** The page may have been open since before midnight, or choices may be new */
 const refreshChoices = () => router.reload({ only: ['entryForm'] })
 
 function openForm(item?: Data.ScheduledItem) {
-  opener.value = document.activeElement as HTMLElement | null
   editing.value = item
   formOpen.value = true
   refreshChoices()
@@ -67,29 +64,12 @@ function openPay(itemId: number, dueOn: string) {
   refreshChoices()
 }
 
-const confirmOpen = ref(false)
-const confirming = ref<Data.ScheduledItem>()
-const busy = ref(false)
-
-async function confirmDelete(item: Data.ScheduledItem) {
-  confirming.value = item
-  // From the form, the opener is the button that opened the form
-  if (!formOpen.value) opener.value = document.activeElement as HTMLElement | null
-  formOpen.value = false
-  // Lets the form give focus back first, so that the alert returns it there too
-  await nextTick()
-  confirmOpen.value = true
-}
+const { confirmOpen, confirming, opener, busy, confirm, visit } =
+  useConfirm<Data.ScheduledItem>(formOpen)
 
 function remove() {
-  router.delete(urlFor('scheduled.destroy', { id: confirming.value!.id }), {
-    preserveScroll: true,
-    onStart: () => (busy.value = true),
-    onFinish: () => {
-      busy.value = false
-      confirmOpen.value = false
-    },
-  })
+  const url = urlFor('scheduled.destroy', { id: confirming.value!.id })
+  router.delete(url, visit({ preserveScroll: true }))
 }
 
 const action = 'h-11 md:h-9'
@@ -190,7 +170,7 @@ const action = 'h-11 md:h-9'
                   class="text-destructive hover:text-destructive"
                   :class="action"
                   :aria-label="`Delete ${item.name}`"
-                  @click="confirmDelete(item)"
+                  @click="confirm(item)"
                 >
                   Delete
                 </Button>
@@ -209,7 +189,7 @@ const action = 'h-11 md:h-9'
         :key="editing?.id ?? 'new'"
         :item="editing"
         @saved="formOpen = false"
-        @remove="confirmDelete(editing!)"
+        @remove="confirm(editing!)"
       />
     </ResponsiveDialog>
 

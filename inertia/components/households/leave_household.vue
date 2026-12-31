@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /** For a member who is not the owner: leaving the household, and what comes of it */
-import { ref } from 'vue'
 import { router } from '@inertiajs/vue3'
 import { urlFor } from '~/client'
+import { useConfirm } from '~/composables/use_confirm'
 import { useHousehold } from '~/lib/household'
 import ConfirmAction from '~/components/confirm_action.vue'
 import { Button } from '~/components/ui/button'
@@ -18,23 +18,12 @@ defineProps<{
 }>()
 
 const household = useHousehold()
-const open = ref(false)
-const busy = ref(false)
+const { confirmOpen, busy, confirm, visit } = useConfirm()
 
 function leave() {
   if (busy.value) return
 
-  router.post(
-    urlFor('household_members.leave'),
-    {},
-    {
-      onStart: () => (busy.value = true),
-      onFinish: () => {
-        busy.value = false
-        open.value = false
-      },
-    }
-  )
+  router.post(urlFor('household_members.leave'), {}, visit())
 }
 </script>
 
@@ -46,14 +35,14 @@ function leave() {
         <p class="text-muted-foreground min-w-0 flex-1 basis-60 text-sm">
           You will no longer see it. Expenses that you entered stay.
         </p>
-        <Button variant="destructive" class="ml-auto h-11 md:h-9" @click="open = true">
+        <Button variant="destructive" class="ml-auto h-11 md:h-9" @click="confirm()">
           Leave household
         </Button>
       </CardContent>
     </Card>
 
     <ConfirmAction
-      v-model:open="open"
+      v-model:open="confirmOpen"
       :title="`Leave &quot;${household?.name}&quot;?`"
       action="Leave"
       :busy="busy"

@@ -5,6 +5,7 @@ import { UserPlus } from '@lucide/vue'
 import { router, usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
+import { useConfirm } from '~/composables/use_confirm'
 import { alertsReceived } from '~/lib/alerts'
 import { useHousehold } from '~/lib/household'
 import { lastDay, STATUS } from '~/lib/invitations'
@@ -61,6 +62,7 @@ watch(alertsReceived, () =>
 )
 
 const inviting = ref(false)
+const { confirmOpen, confirming: cancelling, busy, confirm, visit } = useConfirm<Data.Invitation>()
 watch(
   () => page.props.householdId,
   () => {
@@ -68,32 +70,15 @@ watch(
     confirmOpen.value = false
   }
 )
-const busy = ref(false)
-const visit = {
-  preserveScroll: true,
-  onStart: () => (busy.value = true),
-  onFinish: () => {
-    busy.value = false
-    confirmOpen.value = false
-  },
-}
 
 function resend({ id }: Data.Invitation) {
   inviting.value = false
-  router.post(urlFor('invitations.resend', { id }), {}, visit)
-}
-
-/* The dialog keeps its invitation while it fades out */
-const confirmOpen = ref(false)
-const cancelling = ref<Data.Invitation>()
-
-function confirmCancel(invitation: Data.Invitation) {
-  cancelling.value = invitation
-  confirmOpen.value = true
+  router.post(urlFor('invitations.resend', { id }), {}, visit({ preserveScroll: true }))
 }
 
 function cancel() {
-  router.post(urlFor('invitations.cancel', { id: cancelling.value!.id }), {}, visit)
+  const url = urlFor('invitations.cancel', { id: cancelling.value!.id })
+  router.post(url, {}, visit({ preserveScroll: true }))
 }
 </script>
 
@@ -142,7 +127,7 @@ function cancel() {
                 class="h-11 md:h-9"
                 :disabled="busy"
                 :aria-label="`Cancel the invitation of ${invitation.email}`"
-                @click="confirmCancel(invitation)"
+                @click="confirm(invitation)"
               >
                 Cancel
               </Button>

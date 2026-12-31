@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef } from 'vue'
+import { computed, ref } from 'vue'
 import { ChevronRight, Plus, Tags } from '@lucide/vue'
 import { router } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
+import { useConfirm } from '~/composables/use_confirm'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
@@ -48,56 +49,38 @@ const editing = ref<Data.Category>()
 const newKind = ref<Kind>('expense')
 const newParent = ref<number>()
 
-/** Where focus goes back to once the dialogs are closed */
-const opener = shallowRef<HTMLElement | null>(null)
-
 function openForm(options: { category?: Data.Category; kind?: Kind; parentId?: number } = {}) {
-  opener.value = document.activeElement as HTMLElement | null
   editing.value = options.category
   newKind.value = options.kind ?? 'expense'
   newParent.value = options.parentId
   formOpen.value = true
 }
 
-const confirmOpen = ref(false)
-const confirming = ref<{ action: 'archive' | 'delete'; category: Data.Category }>()
-const busy = ref(false)
-
-async function confirm(action: 'archive' | 'delete', category: Data.Category) {
-  confirming.value = { action, category }
-  // From the form, the opener is the button that opened the form
-  if (!formOpen.value) opener.value = document.activeElement as HTMLElement | null
-  formOpen.value = false
-  // Lets the form give focus back first, so that the alert returns it there too
-  await nextTick()
-  confirmOpen.value = true
-}
-
-const visit = {
-  preserveScroll: true,
-  onStart: () => (busy.value = true),
-  onFinish: () => {
-    busy.value = false
-    confirmOpen.value = false
-  },
-}
+const { confirmOpen, confirming, opener, busy, confirm, visit } = useConfirm<{
+  action: 'archive' | 'delete'
+  category: Data.Category
+}>(formOpen)
 
 function runConfirmed() {
   const { action, category } = confirming.value!
   const route = action === 'archive' ? 'categories.archive' : 'categories.destroy'
   if (action === 'archive') {
-    router.post(urlFor(route, { id: category.id }), {}, visit)
+    router.post(urlFor(route, { id: category.id }), {}, visit({ preserveScroll: true }))
   } else {
-    router.delete(urlFor(route, { id: category.id }), visit)
+    router.delete(urlFor(route, { id: category.id }), visit({ preserveScroll: true }))
   }
 }
 
 function restore(category: Data.Category) {
-  router.post(urlFor('categories.restore', { id: category.id }), {}, visit)
+  router.post(
+    urlFor('categories.restore', { id: category.id }),
+    {},
+    visit({ preserveScroll: true })
+  )
 }
 
 function addStarter() {
-  router.post(urlFor('categories.starter'), {}, visit)
+  router.post(urlFor('categories.starter'), {}, visit({ preserveScroll: true }))
 }
 </script>
 
@@ -198,7 +181,7 @@ function addStarter() {
                 class="text-destructive hover:text-destructive h-11 md:h-9"
                 :disabled="busy"
                 :aria-label="`Delete ${category.name}`"
-                @click="confirm('delete', category)"
+                @click="confirm({ action: 'delete', category })"
               >
                 Delete
               </Button>
@@ -220,8 +203,8 @@ function addStarter() {
         :parent-id="newParent"
         :deletable="editing ? deletable(editing) : false"
         @saved="formOpen = false"
-        @archive="confirm('archive', editing!)"
-        @remove="confirm('delete', editing!)"
+        @archive="confirm({ action: 'archive', category: editing! })"
+        @remove="confirm({ action: 'delete', category: editing! })"
       />
     </ResponsiveDialog>
 

@@ -8,6 +8,7 @@ import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { router, useForm, usePage } from '@inertiajs/vue3'
 import type { BeforeDeletingLogin } from '#services/workflows/login_deletion_service'
 import { urlFor } from '~/client'
+import { useRequest } from '~/composables/use_request'
 import FormField from '~/components/form_field.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
 import { Button } from '~/components/ui/button'
@@ -20,7 +21,7 @@ const blocked = computed(() => props.deleting.blockedBy.length > 0)
 /** The households of someone who has not confirmed their address cannot be opened */
 const canOpen = computed(() => page.props.householdId !== undefined)
 
-const opening = ref(false)
+const { busy: opening, visit } = useRequest()
 
 /** "/household" shows the open household only, so that one is opened first */
 function openHousehold(id: number) {
@@ -30,14 +31,12 @@ function openHousehold(id: number) {
   router.post(
     urlFor('households.open', { id }),
     {},
-    {
-      onStart: () => (opening.value = true),
-      onFinish: () => (opening.value = false),
+    visit({
       // Not if it was refused, as then another household is still open
       onSuccess: (next) => {
         if (next.props.householdId === id) router.visit(urlFor('households.show'))
       },
-    }
+    })
   )
 }
 
