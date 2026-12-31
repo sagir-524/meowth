@@ -20,7 +20,7 @@ import {
   checkAmountAndDate,
   lockAccounts,
   checkIsThere as checkEntryIsThere,
-} from '#services/ledger/ledger_service'
+} from '#services/ledger/entry_rules'
 import LoanException from '#exceptions/loan_exception'
 import { formatWithSign } from '#utils/money'
 import { dateText, isDate, addDays, today } from '#utils/dates'

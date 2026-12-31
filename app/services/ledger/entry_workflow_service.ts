@@ -1,7 +1,7 @@
 import { accountsOf } from '#services/access/account_access_service'
 import { removeFiles } from '#services/attachments/attachment_service'
 import { deleteEntry } from '#services/ledger/ledger_service'
-import { archivedBalanceWarnings } from '#services/ledger/transaction_service'
+import { archivedBalanceWarnings } from '#services/ledger/entry_query_service'
 import { deleteLostRepayment } from '#services/loans/loan_service'
 import { costPaidBy } from '#services/planning/scheduled_payment_service'
 import type Transaction from '#models/transaction'

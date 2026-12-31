@@ -72,13 +72,12 @@ import {
   ownUnpaidOccurrences,
   updateScheduledItem,
 } from '#services/planning/scheduled_item_service'
+import { entryFormOptions, filterOptions } from '#services/ledger/entry_options_service'
 import {
   entriesWithDetails,
-  entryFormOptions,
-  filterOptions,
   listEntries,
   type EntryFilters,
-} from '#services/ledger/transaction_service'
+} from '#services/ledger/entry_query_service'
 import TransactionTransformer from '#transformers/transaction_transformer'
 import {
   ALL,

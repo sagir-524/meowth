@@ -32,7 +32,7 @@ import {
   markPaid,
   updateScheduledItem,
 } from '#services/planning/scheduled_item_service'
-import { entryFormOptions, filterOptions } from '#services/ledger/transaction_service'
+import { entryFormOptions, filterOptions } from '#services/ledger/entry_options_service'
 import { currentMonth, today } from '#utils/dates'
 import LimitCheck from '#models/limit_check'
 import {

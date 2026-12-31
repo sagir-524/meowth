@@ -1,17 +1,11 @@
 import Account from '#models/account'
-import User from '#models/user'
-import Category from '#models/category'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
-import {
-  accessTo,
-  accountsToChoose,
-  viewableAccountIds,
-} from '#services/access/account_access_service'
+import { accessTo, viewableAccountIds } from '#services/access/account_access_service'
 import { onlyVisibleEntries, onlyVisibleLoans } from '#services/access/visibility_service'
 import { findBalance } from '#services/accounts/balance_service'
-import { monthRange, previousDay, today, type Period } from '#utils/dates'
-import { memberIds, membersOf, withFormer } from '#services/households/household_member_service'
+import { monthRange, type Period } from '#utils/dates'
+import { memberIds, withFormer } from '#services/households/household_member_service'
 import { formatWithSign } from '#utils/money'
 import type { HouseholdRef, Member } from '#services/households/member'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
@@ -19,7 +13,7 @@ import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybu
 import { safeId } from '#utils/ids'
 
 /**
- * Reading entries for the list and the entry form, always those of one household
+ * Reading entries, for the list and wherever else they are shown, always those of one household
  * that the member can see (see app/services/access/visibility_service.ts). To them, there are
  * no others: no list, count, total or page number tells of one. The exception is
  * "OtherEntry". Entries are written only by the ledger service.
@@ -266,118 +260,6 @@ function applyFilters(
  */
 export async function findEntryOrFail(member: Member, id: number) {
   return onlyVisibleEntries(Transaction.query(), member).where('id', safeId(id)).firstOrFail()
-}
-
-/**
- * Whom the list is filtered by although they have left, so that the filter can name
- * them: they are not among the choices. Only for someone that an entry of the list
- * can name anyway, so that an id in the address tells nothing more.
- */
-export async function formerChosen(member: Member, { personId, forWhom }: EntryFilters) {
-  const find = async (column: 'created_by' | 'personal_for_id', id: number | null) => {
-    if (!id) return null
-    const person = await User.query()
-      .where('id', id)
-      .whereIn(
-        'id',
-        db
-          .from('household_members')
-          .select('user_id')
-          .where('household_id', member.householdId)
-          .whereNotNull('left_at')
-      )
-      .whereIn('id', onlyVisibleEntries(db.from('transactions'), member).select(column))
-      .first()
-
-    return person && { id: person.id, name: person.displayName }
-  }
-
-  return {
-    person: await find('created_by', personId),
-    for: await find('personal_for_id', typeof forWhom === 'number' ? forWhom : null),
-  }
-}
-
-/** Everything the list can be filtered by, archived accounts and categories too */
-export async function filterOptions(household: HouseholdRef) {
-  const accounts = await Account.query()
-    .whereIn('userId', memberIds(household))
-    .preload('user')
-    .orderByRaw('lower(name), id')
-  const categories = await Category.query()
-    .where('householdId', household.householdId)
-    .orderByRaw('lower(name), id')
-  const people = await membersOf(household)
-
-  return { accounts, categories, people }
-}
-
-export type EntryFormOptions = {
-  /** Active accounts of the household's members, by name */
-  accounts: {
-    id: number
-    name: string
-    type: Account['type']
-    /** Two people can use the same name, so the owner is shown beside it */
-    userId: number
-    owner: string
-    /** Whether the person can add expenses to it, which others' accounts need leave for */
-    canSpend: boolean
-  }[]
-  /** Active categories, by name */
-  categories: {
-    id: number
-    name: string
-    kind: Category['kind']
-    parentId: number | null
-  }[]
-  /** The members of the household, the signed-in person first, the others by name */
-  people: { id: number; name: string }[]
-  /** The signed-in person's active cash account, the oldest if they have several */
-  ownCashAccountId: number | null
-  today: string
-  yesterday: string
-}
-
-/**
- * What the entry form offers. It is sent with every page, so it takes three light
- * queries and reads no balances.
- */
-export async function entryFormOptions(member: Member): Promise<EntryFormOptions> {
-  const { id: userId, householdId } = member
-  const accounts: EntryFormOptions['accounts'] = await accountsToChoose(member)
-    .join('users', 'users.id', 'accounts.user_id')
-    .whereNull('accounts.archived_at')
-    .select('accounts.id', 'accounts.name', 'accounts.type', 'accounts.user_id as userId')
-    // As "displayName" of the user model
-    .select(db.raw(`coalesce(nullif(users.full_name, ''), users.email) as owner`))
-    .orderByRaw('lower(accounts.name), accounts.id')
-  const categories: EntryFormOptions['categories'] = await db
-    .from('categories')
-    .select('id', 'name', 'kind', 'parent_id as parentId')
-    .where('household_id', householdId)
-    .whereNull('archived_at')
-    .orderByRaw('lower(name), id')
-  // As "displayName" of the user model
-  const name = `coalesce(nullif(full_name, ''), email)`
-  const people: EntryFormOptions['people'] = await db
-    .from('users')
-    .whereIn('id', memberIds(member))
-    .select('id', db.raw(`${name} as name`))
-    .orderByRaw(`id = ? desc, lower(${name}), id`, [userId])
-  const ownCash = accounts
-    .filter((account) => account.type === 'cash' && account.userId === userId)
-    .map((account) => account.id)
-  const now = today()
-
-  return {
-    accounts,
-    categories,
-    people,
-    ownCashAccountId: ownCash.length ? Math.min(...ownCash) : null,
-    today: now,
-    yesterday: previousDay(now),
-  }
 }
 
 /**

@@ -55,7 +55,7 @@ import {
   updateScheduledItem,
   type ScheduledItemInput,
 } from '#services/planning/scheduled_item_service'
-import { archivedBalanceWarnings } from '#services/ledger/transaction_service'
+import { archivedBalanceWarnings } from '#services/ledger/entry_query_service'
 import {
   createOtherHousehold,
   createPerson,

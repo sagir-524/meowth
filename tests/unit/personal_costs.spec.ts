@@ -25,7 +25,7 @@ import {
   updateScheduledItem,
   type ScheduledItemInput,
 } from '#services/planning/scheduled_item_service'
-import { findEntryOrFail, recentEntries } from '#services/ledger/transaction_service'
+import { findEntryOrFail, recentEntries } from '#services/ledger/entry_query_service'
 import ScheduledItemTransformer from '#transformers/scheduled_item_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
 import { createOtherHousehold, createPerson, enter, memberFor } from '#tests/helpers/households'

@@ -29,7 +29,7 @@
 
 - A file that does work ends in `_service`. One with only rules, texts, a driver or a transport does not.
 - `member` and `client` are arguments of each call, never kept in a module. The worker and the commands work for many people, and a write joins the transaction of its caller.
-- `access/access_sql.ts` and `loans/loan_rules.ts` are only for their own folders.
+- `access/access_sql.ts` and `loans/loan_rules.ts` are only for their own folders. `ledger/entry_rules.ts` is also for the loans and scheduled costs, which write entries too, and never imports `ledger_service.ts`.
 - State for the whole process, such as mails being sent and open live streams, stays in a variable of its module that is not exported.
 - Write a class where something has several implementations, or a library expects one, as with the drivers in `attachments/` and `OneSignalTransport`. What has to be replaced as a whole goes through the container, as `Disk` does.
 

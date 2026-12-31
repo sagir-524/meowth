@@ -4,7 +4,7 @@ import { changeableEntries, hasHiddenAccounts } from '#services/access/account_a
 import { lostRepayments } from '#services/access/departure_service'
 import { accountOverview } from '#services/accounts/account_service'
 import { categoryTotals, contributions, monthTotals } from '#services/ledger/report_service'
-import { recentEntries } from '#services/ledger/transaction_service'
+import { recentEntries } from '#services/ledger/entry_query_service'
 import { safeToSpend } from '#services/planning/safe_to_spend_service'
 import { currentMonth, today } from '#utils/dates'
 import { upcoming } from '#services/planning/upcoming_service'

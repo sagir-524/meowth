@@ -4,7 +4,7 @@ import { currentMonth, isMonth } from '#utils/dates'
 import { readPeriod } from '#validators/period'
 import type { HttpRequest } from '@adonisjs/core/http'
 import type { EntryInput } from '#services/ledger/ledger_service'
-import type { EntryFilters } from '#services/ledger/transaction_service'
+import type { EntryFilters } from '#services/ledger/entry_query_service'
 
 const account = 'Choose an account'
 const category = 'Choose a category'

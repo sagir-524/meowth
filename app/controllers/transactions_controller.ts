@@ -9,12 +9,8 @@ import { removeEntry, warnOfArchived } from '#services/ledger/entry_workflow_ser
 import { saveWithAttachments } from '#services/attachments/attachment_service'
 import { currentMonth } from '#utils/dates'
 import { formatWithSign } from '#utils/money'
-import {
-  filterOptions,
-  findEntryOrFail,
-  formerChosen,
-  listEntries,
-} from '#services/ledger/transaction_service'
+import { filterOptions, formerChosen } from '#services/ledger/entry_options_service'
+import { findEntryOrFail, listEntries } from '#services/ledger/entry_query_service'
 import { readFilters, validateEntry, validateRemovals } from '#validators/transaction'
 import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'

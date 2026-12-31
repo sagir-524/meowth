@@ -39,14 +39,13 @@ import {
   monthTotals,
 } from '#services/ledger/report_service'
 import { createScheduledItem, updateScheduledItem } from '#services/planning/scheduled_item_service'
+import { entryFormOptions, filterOptions } from '#services/ledger/entry_options_service'
 import {
   archivedBalanceWarnings,
-  entryFormOptions,
-  filterOptions,
   findEntryOrFail,
   listEntries,
   recentEntries,
-} from '#services/ledger/transaction_service'
+} from '#services/ledger/entry_query_service'
 import { readFilters } from '#validators/transaction'
 import { createOtherHousehold, createPerson, enter, memberFor } from '#tests/helpers/households'
 import {

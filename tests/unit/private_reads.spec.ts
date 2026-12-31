@@ -47,7 +47,7 @@ import {
   listEntries,
   PER_PAGE,
   recentEntries,
-} from '#services/ledger/transaction_service'
+} from '#services/ledger/entry_query_service'
 import { upcoming } from '#services/planning/upcoming_service'
 import { readFilters } from '#validators/transaction'
 import {
