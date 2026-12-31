@@ -2,9 +2,9 @@
 
 ## Money, dates and the ledger
 
-**Money** is whole paisa in a JavaScript number. `app/services/pg_types.ts` (set in `config/database.ts`) makes every `bigint` and `numeric` value, including `SUM` and `COUNT` in raw queries, a safe integer, and throws if it is not one. So cast fractions such as `AVG` to `float8`. Use `parseTaka` and `formatTaka` from `app/services/money.ts` for text. Both sides can import it as `#services/money`, so keep it free of server imports.
+**Money** is whole paisa in a JavaScript number. `app/utils/pg_types.ts` (set in `config/database.ts`) makes every `bigint` and `numeric` value, including `SUM` and `COUNT` in raw queries, a safe integer, and throws if it is not one. So cast fractions such as `AVG` to `float8`. Use `parseTaka`, `formatTaka` and `formatWithSign` (with the ৳) from `app/utils/money.ts` for text. Both sides can import it as `#utils/money`, so keep it free of server imports.
 
-**Dates** without a time are `YYYY-MM-DD` strings in models and queries, not `DateTime`, and months are `YYYY-MM`. Get "today" and "this month" (Asia/Dhaka) and month ranges from `app/services/dates.ts`, never from `DateTime.now()`.
+**Dates** without a time are `YYYY-MM-DD` strings in models and queries, not `DateTime`, and months are `YYYY-MM`. Get "today" and "this month" (Asia/Dhaka) and month ranges from `app/utils/dates.ts`, never from `DateTime.now()`.
 
 **An entry stays in the household it was made in.** Its row has `household_id`, and `from_owner_id` and `to_owner_id`, the owners of its accounts. With those, PostgreSQL refuses a category of another household, and an account owner or creator who is not a member, or is no longer one. `checkAccounts` returns the owners: save them whenever you save the accounts. A balance counts the entries of **all** households, while lists, totals and reports count one. Deleting a household adds what its entries did to accounts of former members to `opening_balance` (`keepBalancesOfFormer`), so that can be over `MAX_AMOUNT`, and changes without its owner doing anything.
 

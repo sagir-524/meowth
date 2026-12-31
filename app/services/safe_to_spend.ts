@@ -1,8 +1,8 @@
-import { currentMonth, monthRange } from '#services/dates'
+import { currentMonth, monthRange } from '#utils/dates'
 import { ownTotals } from '#services/accounts'
 import { savingsTarget } from '#services/budgets'
 import { ownUnpaidOccurrences } from '#services/scheduled_items'
-import type { PersonRef } from '#services/households'
+import type { PersonRef } from '#services/households/member'
 
 /**
  * Safe to spend: the money in a person's bank, wallets and cash, minus what is

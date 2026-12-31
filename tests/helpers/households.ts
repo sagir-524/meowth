@@ -4,7 +4,7 @@ import HouseholdMember from '#models/household_member'
 import db from '@adonisjs/lucid/services/db'
 import { addBuiltInCategories } from '#services/categories'
 import { endMembership } from '#services/leaving'
-import type { Member } from '#services/households'
+import type { Member } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { DateTime } from 'luxon'
 

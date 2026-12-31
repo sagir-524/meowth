@@ -1,11 +1,5 @@
 import { test } from '@japa/runner'
-import {
-  compactTaka,
-  formatTaka,
-  InvalidAmountError,
-  parseTaka,
-  percentChange,
-} from '#services/money'
+import { compactTaka, formatTaka, InvalidAmountError, parseTaka, percentChange } from '#utils/money'
 
 test.group('Money', () => {
   test('reads "{text}" as {paisa} paisa')

@@ -31,7 +31,7 @@ import {
   resendInvitation,
   statusOf,
 } from '#services/invitations'
-import { visibleBindings } from '#services/query_log'
+import { visibleBindings } from '#utils/query_log'
 import { createOtherHousehold, createPerson, removePeople } from '#tests/helpers/households'
 import { invitationsSettled, inviteTo, IP, memberIn, ownerOf } from '#tests/helpers/invitations'
 import { waitForLocks } from '#tests/helpers/ledger'

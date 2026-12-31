@@ -4,12 +4,13 @@ import CategoryLimit from '#models/category_limit'
 import { archiveCategory } from '#services/categories'
 import { setDefaultLimit, setSavingsTarget } from '#services/budgets'
 import SavingsTarget from '#models/savings_target'
-import { currentMonth, nextMonth, previousMonth } from '#services/dates'
-import { createEntry, MAX_AMOUNT } from '#services/ledger'
+import { currentMonth, nextMonth, previousMonth } from '#utils/dates'
+import { createEntry } from '#services/ledger'
+import { MAX_AMOUNT } from '#utils/money'
 import { baseUrl, browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
 import { inDefaultHousehold, memberFor } from '#tests/helpers/households'
-import type { HouseholdRef } from '#services/households'
+import type { HouseholdRef } from '#services/households/member'
 
 /** The household that "createCategory" and "createPerson" use. Set before each test. */
 let ours: HouseholdRef

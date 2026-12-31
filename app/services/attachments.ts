@@ -7,7 +7,7 @@ import { onlyVisibleEntries, onlyVisibleLoans, refusalToChange } from '#services
 import { openFile, removeFiles, storeFiles } from '#services/attachment_store'
 import { StoreUnavailableException } from '#exceptions/store_unavailable_exception'
 import { memberIds } from '#services/household_members'
-import { parseFileSize } from '#services/file_size'
+import { parseFileSize } from '#utils/file_size'
 import { detectType } from '#services/file_type'
 import {
   attachmentMessages,
@@ -18,9 +18,10 @@ import {
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type Transaction from '#models/transaction'
-import type { HouseholdRef, Member } from '#services/households'
+import type { HouseholdRef, Member } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
+import { isId } from '#utils/ids'
 
 export { attachmentsPath } from '#services/attachment_disks'
 export { removeFiles }
@@ -56,7 +57,6 @@ export class AttachmentError extends Error {
 type EntryRow = Pick<Transaction, 'id' | 'householdId' | 'fromAccountId' | 'toAccountId'>
 
 const MAX_NAME = 200
-const MAX_ID = 2_147_483_647
 
 /** For the files of all households, unless "ATTACHMENTS_TOTAL_LIMIT" says otherwise */
 const DEFAULT_TOTAL_LIMIT = '20gb'
@@ -286,7 +286,7 @@ async function removeRows(
   member: Member,
   client: TransactionClientContract
 ) {
-  const safeIds = ids.filter((id) => Number.isInteger(id) && id > 0 && id <= MAX_ID)
+  const safeIds = ids.filter(isId)
   if (safeIds.length === 0) return []
 
   const rows = await Attachment.query({ client })
@@ -327,7 +327,7 @@ function onlyVisibleFiles(query: ModelQueryBuilderContract<typeof Attachment>, m
  * may open it learns that the store is not available, by a StoreUnavailableException.
  */
 export async function openAttachment(member: Member, id: number) {
-  if (!Number.isInteger(id) || id <= 0 || id > MAX_ID) return null
+  if (!isId(id)) return null
 
   const attachment = await onlyVisibleFiles(Attachment.query().where('id', id), member).first()
   if (!attachment) return null

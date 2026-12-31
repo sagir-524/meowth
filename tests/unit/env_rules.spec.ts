@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { defineConfig } from '@adonisjs/core/http'
-import { proxyList, serverAddress, wholeNumberFrom } from '#services/env_rules'
+import { proxyList, serverAddress, wholeNumberFrom } from '#utils/env_rules'
 
 test.group('Environment rules | whole numbers', () => {
   test('reads a whole number from the minimum up', ({ assert }) => {

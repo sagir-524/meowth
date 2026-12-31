@@ -1,7 +1,6 @@
 import Account from '#models/account'
 import Category from '#models/category'
 import Transaction from '#models/transaction'
-import db from '@adonisjs/lucid/services/db'
 import {
   accessTo,
   accountInCharge,
@@ -10,12 +9,15 @@ import {
   refusalToChange,
 } from '#services/account_access'
 import { findBalance } from '#services/balances'
-import { isDate, today } from '#services/dates'
+import { isDate, today } from '#utils/dates'
 import { isMember, memberIds } from '#services/household_members'
 import { queueLimitCheck, spendingOf } from '#services/limit_check_queue'
 import { lockPaymentOf, reopenPayment } from '#services/scheduled_payments'
-import type { HouseholdRef, Member } from '#services/households'
+import type { HouseholdRef, Member } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { isId } from '#utils/ids'
+import { inTransaction, type WriteOptions } from '#utils/in_transaction'
+import { MAX_AMOUNT } from '#utils/money'
 
 /**
  * The only place that writes income, expense and transfer entries. Loan entries
@@ -53,14 +55,6 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * Limits: every write that adds or changes an expense ends with
  * "queueLimitCheck", so that people are alerted once a limit is reached.
  */
-
-/**
- * The largest single amount, 1,000 crore taka in paisa. Thousands of these can
- * be added up before a balance is no longer a safe integer.
- */
-export const MAX_AMOUNT = 1_000_000_000_000
-
-const MAX_ID = 2_147_483_647
 
 export type LedgerField =
   | 'entry'
@@ -112,12 +106,6 @@ export type EntryInput = EntryDetails &
       }
     | { type: 'transfer'; fromAccountId: number; toAccountId: number }
   )
-
-/**
- * Pass "client" to make the write part of a larger transaction. It has to use
- * the default isolation level, and its locks last until it ends.
- */
-type WriteOptions = { client?: TransactionClientContract }
 
 export async function createEntry(
   input: EntryInput,
@@ -537,19 +525,4 @@ export function lockAccounts(
     .whereIn('userId', memberIds(household))
     .orderBy('id')
     .forShare()
-}
-
-/**
- * Whether a value fits an id column. Others would be a database error, which
- * also ends the transaction around it.
- */
-export function isId(id: unknown): id is number {
-  return Number.isInteger(id) && Number(id) > 0 && Number(id) <= MAX_ID
-}
-
-function inTransaction<T>(
-  { client }: WriteOptions,
-  write: (client: TransactionClientContract) => Promise<T>
-): Promise<T> {
-  return client ? write(client) : db.transaction(write)
 }

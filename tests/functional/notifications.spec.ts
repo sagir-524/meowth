@@ -7,7 +7,7 @@ import Category from '#models/category'
 import Notification from '#models/notification'
 import { alertChannel } from '#services/alert_text'
 import { setMonthLimit } from '#services/budgets'
-import { currentMonth, today } from '#services/dates'
+import { currentMonth, today } from '#utils/dates'
 import { createEntry, deleteEntry } from '#services/ledger'
 import { setSharing } from '#services/loan_sharing'
 import { createLoan } from '#services/loans'
@@ -31,7 +31,7 @@ import {
   inDefaultHousehold,
   memberFor,
 } from '#tests/helpers/households'
-import type { HouseholdRef } from '#services/households'
+import type { HouseholdRef } from '#services/households/member'
 
 /** The household that "createCategory" and "createPerson" use. Set before each test. */
 let ours: HouseholdRef

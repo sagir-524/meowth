@@ -19,7 +19,7 @@ import {
 import { readPeriod } from '#validators/period'
 import { readReportFilters } from '#validators/report'
 import { countCash, createEntry, deleteEntry, updateEntry, type EntryInput } from '#services/ledger'
-import { currentMonth, monthRange, previousPeriod } from '#services/dates'
+import { currentMonth, monthRange, previousPeriod } from '#utils/dates'
 import {
   cardFields,
   createAccount,
@@ -30,7 +30,7 @@ import {
   insertEntry,
 } from '#tests/helpers/ledger'
 import { firstMember, memberFor } from '#tests/helpers/households'
-import type { Member } from '#services/households'
+import type { Member } from '#services/households/member'
 
 /** The first person, in the household that "createCategory" and "createPerson" use. Set before each test. */
 let ours: Member

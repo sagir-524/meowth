@@ -1,13 +1,13 @@
 import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { currentMonth, today } from '#services/dates'
+import { currentMonth, today } from '#utils/dates'
 import { setMonthLimit } from '#services/budgets'
 import { sweepLimitChecks } from '#services/limit_checks'
 import { listNotifications, unreadCount } from '#services/notifications'
 import { browser } from '#tests/helpers/browser'
 import { createAccount, createCategory, createPerson, giveAccess } from '#tests/helpers/ledger'
 import { inDefaultHousehold } from '#tests/helpers/households'
-import type { HouseholdRef } from '#services/households'
+import type { HouseholdRef } from '#services/households/member'
 
 /** The household that "createCategory" and "createPerson" use. Set before each test. */
 let ours: HouseholdRef

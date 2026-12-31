@@ -8,7 +8,7 @@ import {
   type BudgetOverview,
 } from '#services/budgets'
 import { categoryOverview } from '#services/categories'
-import { currentMonth } from '#services/dates'
+import { currentMonth } from '#utils/dates'
 import {
   lastBudgetMonth,
   limitValidator,

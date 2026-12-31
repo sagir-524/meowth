@@ -2,12 +2,13 @@ import Budget from '#models/budget'
 import Category from '#models/category'
 import SavingsTarget from '#models/savings_target'
 import { DateTime } from 'luxon'
-import db from '@adonisjs/lucid/services/db'
-import { currentMonth, isMonth } from '#services/dates'
-import { MAX_AMOUNT, isId } from '#services/ledger'
+import { currentMonth, isMonth } from '#utils/dates'
+import { MAX_AMOUNT } from '#utils/money'
+import { isId } from '#utils/ids'
 import { categoryTotals, personalMonthTotals } from '#services/reports'
-import type { HouseholdRef, Member, PersonRef } from '#services/households'
-import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
+import type { HouseholdRef, Member, PersonRef } from '#services/households/member'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { inTransaction, type ReadOptions, type WriteOptions } from '#utils/in_transaction'
 
 /**
  * Limits of expense categories, and savings targets. Amounts are
@@ -46,11 +47,6 @@ export class BudgetError extends Error {
   }
 }
 
-type ReadOptions = { client?: QueryClientContract }
-
-/** Pass "client" to make the write part of a larger transaction */
-type WriteOptions = { client?: TransactionClientContract }
-
 /** Tests pass their own "now", which decides the current month */
 type DefaultOptions = WriteOptions & { now?: Date }
 
@@ -67,7 +63,7 @@ export async function setDefaultLimit(
   checkAmount(amount, 'limit')
   const fromMonth = currentMonth(now)
 
-  await inTransaction(client, async (trx) => {
+  await inTransaction({ client }, async (trx) => {
     await lockCategory(household, categoryId, amount, trx)
     await upsert('category_limits', { category_id: categoryId, from_month: fromMonth }, amount, trx)
   })
@@ -87,7 +83,7 @@ export async function setMonthLimit(
   checkMonth(month)
   checkAmount(amount, 'limit')
 
-  await inTransaction(client, async (trx) => {
+  await inTransaction({ client }, async (trx) => {
     await lockCategory(household, categoryId, amount, trx)
     await upsert('budgets', { category_id: categoryId, month }, amount, trx)
   })
@@ -102,7 +98,7 @@ export async function clearMonthLimit(
 ): Promise<void> {
   checkMonth(month)
 
-  await inTransaction(client, async (trx) => {
+  await inTransaction({ client }, async (trx) => {
     await lockCategory(household, categoryId, null, trx)
     await Budget.query({ client: trx }).where({ categoryId, month }).delete()
   })
@@ -120,7 +116,7 @@ export async function setSavingsTarget(
   checkAmount(amount, 'target')
   const fromMonth = currentMonth(now)
 
-  await inTransaction(client, (trx) =>
+  await inTransaction({ client }, (trx) =>
     upsert('savings_targets', { user_id: person.id, from_month: fromMonth }, amount, trx)
   )
 }
@@ -434,11 +430,4 @@ async function upsert(
     .insert({ ...keys, amount, created_at: now, updated_at: now })
     .onConflict(Object.keys(keys))
     .merge(['amount', 'updated_at'])
-}
-
-function inTransaction(
-  client: TransactionClientContract | undefined,
-  write: (client: TransactionClientContract) => Promise<void>
-): Promise<void> {
-  return client ? write(client) : db.transaction(write)
 }

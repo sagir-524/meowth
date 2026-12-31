@@ -1,6 +1,6 @@
 import type Account from '#models/account'
 import type Category from '#models/category'
-import { currentMonth, previousMonth, today } from '#services/dates'
+import { currentMonth, previousMonth, today } from '#utils/dates'
 import { createEntry } from '#services/ledger'
 import { addRepayment, createLoan } from '#services/loans'
 import { createScheduledItem } from '#services/scheduled_items'

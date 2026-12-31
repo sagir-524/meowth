@@ -1,6 +1,6 @@
 import LimitCheck from '#models/limit_check'
 import logger from '@adonisjs/core/services/logger'
-import { monthOf } from '#services/dates'
+import { monthOf } from '#utils/dates'
 import type Transaction from '#models/transaction'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 

@@ -10,8 +10,8 @@
 */
 
 import { Env } from '@adonisjs/core/env'
-import { proxyList, serverAddress, wholeNumberFrom } from '#services/env_rules'
-import { parseFileSize } from '#services/file_size'
+import { proxyList, serverAddress, wholeNumberFrom } from '#utils/env_rules'
+import { parseFileSize } from '#utils/file_size'
 
 /** Asked while validating, when NODE_ENV has been read from ".env" as well */
 const notInProduction = () => process.env.NODE_ENV !== 'production'

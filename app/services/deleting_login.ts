@@ -10,7 +10,7 @@ import {
   onlyVisibleLoans,
 } from '#services/account_access'
 import { storagePathsOfEntries } from '#services/attachments'
-import { retryDeadlocks } from '#services/deadlocks'
+import { retryDeadlocks } from '#utils/deadlocks'
 import { beforeDeleting, eraseLocked, removeFilesLater } from '#services/deleting_household'
 import { findMemberIds } from '#services/household_members'
 import { HouseholdError, householdsOf, lockHousehold } from '#services/households'

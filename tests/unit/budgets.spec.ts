@@ -25,8 +25,9 @@ import {
   restoreCategory,
   updateCategory,
 } from '#services/categories'
-import { MAX_AMOUNT, createEntry } from '#services/ledger'
-import { currentMonth } from '#services/dates'
+import { createEntry } from '#services/ledger'
+import { MAX_AMOUNT } from '#utils/money'
+import { currentMonth } from '#utils/dates'
 import { monthTotals } from '#services/reports'
 import {
   cardFields,
@@ -38,7 +39,7 @@ import {
   insertEntry,
 } from '#tests/helpers/ledger'
 import { removePeople, defaultHousehold, memberFor } from '#tests/helpers/households'
-import type { Member } from '#services/households'
+import type { Member } from '#services/households/member'
 
 /**
  * The first person, who owns the accounts that "createAccount" makes, in the

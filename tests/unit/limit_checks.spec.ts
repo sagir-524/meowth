@@ -18,7 +18,7 @@ import { drivers, Worker } from '@adonisjs/queue'
 import CheckLimits from '#jobs/check_limits'
 import { clearMonthLimit, setDefaultLimit, setMonthLimit } from '#services/budgets'
 import { archiveCategory, deleteCategory } from '#services/categories'
-import { monthOf } from '#services/dates'
+import { monthOf } from '#utils/dates'
 import { countCash, createEntry, deleteEntry, updateEntry, type EntryInput } from '#services/ledger'
 import { runLimitCheck, sweepLimitChecks } from '#services/limit_checks'
 import {

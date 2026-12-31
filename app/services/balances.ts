@@ -1,7 +1,8 @@
 import Account from '#models/account'
 import { memberIds } from '#services/household_members'
-import type { HouseholdRef, Member, PersonRef } from '#services/households'
+import type { HouseholdRef, Member, PersonRef } from '#services/households/member'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
+import type { ReadOptions } from '#utils/in_transaction'
 
 /**
  * An account has one real balance. Its owner can use it in several households,
@@ -32,8 +33,6 @@ export type AccountBalance = {
   /** Only on card accounts */
   card: CardStatus | null
 }
-
-type ReadOptions = { client?: QueryClientContract }
 
 /**
  * The balance of every account of a household's members in one query, by name.

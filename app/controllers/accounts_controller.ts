@@ -3,7 +3,7 @@ import UserTransformer from '#transformers/user_transformer'
 import { countCash, LedgerError, type CashCount } from '#services/ledger'
 import { AccessError, accessTo, setAccessOfAll } from '#services/account_access'
 import { membersOf } from '#services/household_members'
-import { formatTaka } from '#services/money'
+import { formatWithSign } from '#utils/money'
 import {
   AccountError,
   accountOverview,
@@ -45,7 +45,7 @@ function countMessage({ difference }: CashCount) {
   if (difference === 0) return 'The balance already matches. Nothing was recorded'
 
   const what = difference < 0 ? 'spending' : 'income'
-  return `Recorded ৳${formatTaka(Math.abs(difference))} as ${what} under Unrecorded cash`
+  return `Recorded ${formatWithSign(Math.abs(difference))} as ${what} under Unrecorded cash`
 }
 
 export default class AccountsController {

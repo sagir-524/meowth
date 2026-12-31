@@ -2,14 +2,16 @@ import Account from '#models/account'
 import Category from '#models/category'
 import ScheduledItem from '#models/scheduled_item'
 import ScheduledPayment from '#models/scheduled_payment'
-import db from '@adonisjs/lucid/services/db'
-import { addDays, isDate, today, type Frequency } from '#services/dates'
+import { addDays, isDate, today, type Frequency } from '#utils/dates'
 import { accessTo, cannotSpend } from '#services/account_access'
-import { checkPerson, createEntry, isId, LedgerError, MAX_AMOUNT } from '#services/ledger'
+import { checkPerson, createEntry, LedgerError } from '#services/ledger'
+import { isId } from '#utils/ids'
+import { MAX_AMOUNT } from '#utils/money'
 import { householdIdsOf, memberIds } from '#services/household_members'
 import { saveNextDue, unpaidDates } from '#services/scheduled_payments'
-import type { HouseholdRef, Member, PersonRef } from '#services/households'
+import type { HouseholdRef, Member, PersonRef } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { inTransaction, type WriteOptions } from '#utils/in_transaction'
 
 /**
  * Scheduled costs: rent, bills and subscriptions. They are only plans. One
@@ -105,9 +107,6 @@ export type UnpaidOccurrence = {
   item: ScheduledItem
   dueOn: string
 }
-
-/** Pass "client" to make the write part of a larger transaction */
-type WriteOptions = { client?: TransactionClientContract }
 
 /** Tests pass their own "now" */
 type ScheduleOptions = WriteOptions & { now?: Date }
@@ -484,11 +483,4 @@ async function fromLedger<T>(write: () => Promise<T>): Promise<T> {
     // A payment has no field for the category, which was archived since
     throw new ScheduledItemError('item', `${message} for this scheduled cost first`)
   }
-}
-
-function inTransaction<T>(
-  { client }: WriteOptions,
-  write: (client: TransactionClientContract) => Promise<T>
-): Promise<T> {
-  return client ? write(client) : db.transaction(write)
 }

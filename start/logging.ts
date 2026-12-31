@@ -12,7 +12,7 @@
 import app from '@adonisjs/core/services/app'
 import emitter from '@adonisjs/core/services/emitter'
 import logger from '@adonisjs/core/services/logger'
-import { milliseconds, visibleBindings, visibleUrl } from '#services/query_log'
+import { milliseconds, visibleBindings, visibleUrl } from '#utils/query_log'
 
 emitter.on('http:request_completed', ({ ctx, duration }) => {
   const { request, response, route } = ctx

@@ -6,7 +6,7 @@ import type { Assert } from '@japa/assert'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { findBalance } from '#services/balances'
 import Transaction from '#models/transaction'
-import { today } from '#services/dates'
+import { today } from '#utils/dates'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import {
   cardFields,

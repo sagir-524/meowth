@@ -1,4 +1,4 @@
-import { cspDirectives } from '#services/content_security_policy'
+import { cspDirectives } from '#utils/content_security_policy'
 import { test } from '@japa/runner'
 
 test.group('Content-Security-Policy directives', () => {

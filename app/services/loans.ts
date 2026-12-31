@@ -11,22 +11,23 @@ import {
   onlyLostLoans,
   onlyVisibleLoans,
 } from '#services/account_access'
-import { retryDeadlocks } from '#services/deadlocks'
-import { addDays, dateText, isDate, today } from '#services/dates'
+import { retryDeadlocks } from '#utils/deadlocks'
+import { addDays, dateText, isDate, today } from '#utils/dates'
 import {
   checkAccounts,
   checkAmountAndDate,
   checkCanChange,
   checkIsThere as checkEntryIsThere,
-  isId,
   LedgerError,
   lockAccounts,
 } from '#services/ledger'
+import { isId } from '#utils/ids'
 import { isFormer, lockMembers, withFormer } from '#services/household_members'
-import { formatTaka } from '#services/money'
+import { formatWithSign } from '#utils/money'
 import { entriesWithDetails } from '#services/transactions'
-import type { HouseholdRef, Member } from '#services/households'
+import type { HouseholdRef, Member } from '#services/households/member'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { inTransaction, type ReadOptions, type WriteOptions } from '#utils/in_transaction'
 
 /**
  * Money lent and borrowed. The only place that writes loans and their entries:
@@ -167,14 +168,6 @@ export type LoanTotals = {
 }
 
 /**
- * Pass "client" to make the write part of a larger transaction. It has to use
- * the default isolation level, and its locks last until it ends.
- */
-type WriteOptions = { client?: TransactionClientContract }
-
-type ReadOptions = { client?: QueryClientContract }
-
-/**
  * Saves a loan and, unless it predates the app, its opening entry. To attach
  * files to that entry:
  *
@@ -270,7 +263,7 @@ export async function updateLoan(
     if (details.amount < total) {
       throw new LoanError(
         'amount',
-        `${taka(total)} has been repaid already, so the amount cannot be less`
+        `${formatWithSign(total)} has been repaid already, so the amount cannot be less`
       )
     }
     if (first !== null && details.date > first) {
@@ -610,7 +603,7 @@ function repaymentRow(loan: Loan, input: RepaymentInput, room: number) {
     throw new LoanError('amount', 'This loan is already repaid in full')
   }
   if (amount > room) {
-    throw new LoanError('amount', `Only ${taka(room)} is still owed`)
+    throw new LoanError('amount', `Only ${formatWithSign(room)} is still owed`)
   }
   if (date < loan.date) {
     throw new LoanError(
@@ -778,8 +771,6 @@ function toSummary(loan: Loan): LoanSummary {
   return { loan, repaid, outstanding, settled: outstanding === 0 }
 }
 
-const taka = (paisa: number) => `৳${formatTaka(paisa)}`
-
 /**
  * The ledger's errors as this service's own. Both accounts are one field here, and
  * "whole" is what stands for the entry itself.
@@ -799,11 +790,4 @@ async function fromLedger<T>(check: () => Promise<T>, whole?: 'loan' | 'repaymen
   } catch (error) {
     throw asLoanError(error, whole)
   }
-}
-
-function inTransaction<T>(
-  { client }: WriteOptions,
-  write: (client: TransactionClientContract) => Promise<T>
-): Promise<T> {
-  return client ? write(client) : db.transaction(write)
 }

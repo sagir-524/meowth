@@ -5,7 +5,7 @@ import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type { Rights } from '#services/account_access'
 import { AccountError, updateAccount } from '#services/accounts'
-import { today } from '#services/dates'
+import { today } from '#utils/dates'
 import {
   countCash,
   createEntry,

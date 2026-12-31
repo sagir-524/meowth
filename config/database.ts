@@ -1,7 +1,7 @@
 import env from '#start/env'
 import app from '@adonisjs/core/services/app'
 import { defineConfig } from '@adonisjs/lucid'
-import { pgTypes } from '#services/pg_types'
+import { pgTypes } from '#utils/pg_types'
 
 /**
  * Connections each process may open. PostgreSQL has about 100 for everything on

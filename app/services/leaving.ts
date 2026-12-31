@@ -4,9 +4,11 @@ import type Household from '#models/household'
 import HouseholdMember from '#models/household_member'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
-import { retryDeadlocks } from '#services/deadlocks'
+import { retryDeadlocks } from '#utils/deadlocks'
 import { findMemberById, findMemberIds } from '#services/household_members'
-import { HouseholdError, lockHousehold, safeId, type Member } from '#services/households'
+import { HouseholdError, lockHousehold } from '#services/households'
+import { safeId } from '#utils/ids'
+import type { Member } from '#services/households/member'
 import { countLoansLostWith } from '#services/loans'
 import {
   hasScheduledItems,

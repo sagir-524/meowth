@@ -1,4 +1,4 @@
-import { formatTaka } from '#services/money'
+import { formatWithSign } from '#utils/money'
 
 /**
  * What a notification says: a limit that was reached, a payment that is due, or
@@ -143,26 +143,27 @@ export function alertBody(alert: AlertMessage): string {
       const owed =
         outstanding === 0
           ? 'It is repaid in full.'
-          : `${taka(outstanding)} of ${taka(amount)} is still owed.`
+          : `${formatWithSign(outstanding)} of ${formatWithSign(amount)} is still owed.`
       return `${actor} shared it. ${owed}`
     }
-    const owed = outstanding === 0 ? 'It is repaid in full.' : `${taka(outstanding)} is still owed.`
-    return `${actor} recorded ${taka(amount)}. ${owed}`
+    const owed =
+      outstanding === 0 ? 'It is repaid in full.' : `${formatWithSign(outstanding)} is still owed.`
+    return `${actor} recorded ${formatWithSign(amount)}. ${owed}`
   }
   if (alert.kind !== 'limit') {
     const date = format(alert.dueOn, { day: 'numeric', month: 'long', year: 'numeric' })
     return alert.kind === 'card_due'
-      ? `${taka(alert.amount)} of the bill due on ${date} is still unpaid.`
-      : `${taka(alert.amount)}, due on ${date}. Not marked as paid yet.`
+      ? `${formatWithSign(alert.amount)} of the bill due on ${date} is still unpaid.`
+      : `${formatWithSign(alert.amount)}, due on ${date}. Not marked as paid yet.`
   }
 
   const { total, limitAmount, month, creatorName, amount, expenseCategoryName } = alert
-  const over = total > limitAmount ? `, ${taka(total - limitAmount)} over` : ''
+  const over = total > limitAmount ? `, ${formatWithSign(total - limitAmount)} over` : ''
   const name = format(`${month}-01`, { month: 'long', year: 'numeric' })
 
   return (
-    `${taka(total)} of ${taka(limitAmount)} spent in ${name}${over}. ` +
-    `${creatorName} added ${taka(amount)} for ${expenseCategoryName}.`
+    `${formatWithSign(total)} of ${formatWithSign(limitAmount)} spent in ${name}${over}. ` +
+    `${creatorName} added ${formatWithSign(amount)} for ${expenseCategoryName}.`
   )
 }
 
@@ -207,8 +208,4 @@ function shortEmail(email: string) {
 /** A plain date is midnight UTC, wherever this runs */
 function format(date: string, options: Intl.DateTimeFormatOptions) {
   return new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(new Date(date))
-}
-
-function taka(paisa: number) {
-  return `৳${formatTaka(paisa)}`
 }

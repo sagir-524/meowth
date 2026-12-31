@@ -1,4 +1,4 @@
-import { currentMonth, isMonth } from '#services/dates'
+import { currentMonth, isMonth } from '#utils/dates'
 import type { CategoryKind } from '#services/categories'
 
 /** The report reads the year before a month, which needs a four-digit year */

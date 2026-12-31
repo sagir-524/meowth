@@ -4,11 +4,11 @@ import UserTransformer from '#transformers/user_transformer'
 import { changeableEntries } from '#services/account_access'
 import { deliverAlerts } from '#services/alert_delivery'
 import { AttachmentError, removeFiles, saveWithAttachments } from '#services/attachments'
-import { today } from '#services/dates'
+import { today } from '#utils/dates'
 import { membersOf } from '#services/household_members'
 import { saveRepaidAlert } from '#services/loan_alerts'
 import { setSharing, sharingOf } from '#services/loan_sharing'
-import { formatTaka } from '#services/money'
+import { formatWithSign } from '#utils/money'
 import { archivedBalanceWarnings } from '#services/transactions'
 import {
   addRepayment,
@@ -29,7 +29,7 @@ import { validateRemovals } from '#validators/transaction'
 import { errors as lucidErrors } from '@adonisjs/lucid'
 import { errors as vineErrors } from '@vinejs/vine'
 import { memberOf } from '#middleware/household_middleware'
-import type { Member } from '#services/households'
+import type { Member } from '#services/households/member'
 import type Notification from '#models/notification'
 import type Transaction from '#models/transaction'
 import type { HttpContext, HttpRequest } from '@adonisjs/core/http'
@@ -164,7 +164,7 @@ export default class LoansController {
       id = opening.loanId!
     }
 
-    session.flash('success', `Added loan of ৳${formatTaka(input.amount)}`)
+    session.flash('success', `Added loan of ${formatWithSign(input.amount)}`)
     response.redirect().toRoute('loans.show', { id })
   }
 
@@ -221,7 +221,7 @@ export default class LoansController {
     try {
       const { opening, storagePaths } = await deleteLoan(loan.id, member)
       await removeFiles(storagePaths)
-      session.flash('success', `Deleted the loan of ৳${formatTaka(loan.amount)}`)
+      session.flash('success', `Deleted the loan of ${formatWithSign(loan.amount)}`)
       await this.#warn(ctx, accountsOf(opening))
     } catch (error) {
       if (!(error instanceof LoanError)) throw error
@@ -254,7 +254,7 @@ export default class LoansController {
     // Only now, as a refused file takes back the repayment and the news of it
     await deliverAlerts(alerts)
 
-    session.flash('success', `Added repayment of ৳${formatTaka(input.amount)}`)
+    session.flash('success', `Added repayment of ${formatWithSign(input.amount)}`)
     response.redirect().toRoute('loans.show', { id: loan.id })
   }
 
@@ -274,7 +274,7 @@ export default class LoansController {
       )
     )
 
-    session.flash('success', `Saved repayment of ৳${formatTaka(input.amount)}`)
+    session.flash('success', `Saved repayment of ${formatWithSign(input.amount)}`)
     await this.#warn(ctx, [...replaced, ...accountsOf(entry)])
     await this.#toLoan(ctx, before.loanId!)
   }
@@ -288,7 +288,7 @@ export default class LoansController {
     try {
       const entry = await deleteRepayment(id, member)
       await removeFiles(entry.attachments.map((file) => file.storagePath))
-      session.flash('success', `Deleted repayment of ৳${formatTaka(entry.amount)}`)
+      session.flash('success', `Deleted repayment of ${formatWithSign(entry.amount)}`)
       await this.#warn(ctx, accountsOf(entry))
     } catch (error) {
       if (!(error instanceof LoanError)) throw error

@@ -4,14 +4,14 @@ import Household from '#models/household'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import { categoryTotals, contributions, monthSeries } from '#services/reports'
-import { currentMonth } from '#services/dates'
+import { currentMonth } from '#utils/dates'
 import { createEntry } from '#services/ledger'
 import { createLoan } from '#services/loans'
 import { earn, family, LAST_MONTH, lending, move, spend } from '#tests/helpers/former_member'
 import { createOtherHousehold, enter, leave } from '#tests/helpers/households'
 import { memberIn } from '#tests/helpers/invitations'
 import { createAccount, createCategory } from '#tests/helpers/ledger'
-import type { Member } from '#services/households'
+import type { Member } from '#services/households/member'
 
 /**
  * The family of "former_member.ts", with Ben about to delete his login. Besides it, he

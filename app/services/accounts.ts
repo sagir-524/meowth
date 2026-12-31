@@ -14,8 +14,10 @@ import {
 } from '#services/balances'
 import { lockPerson } from '#services/email_tokens'
 import { memberIds } from '#services/household_members'
-import type { HouseholdRef, Member, PersonRef } from '#services/households'
+import type { HouseholdRef, Member, PersonRef } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { safeId } from '#utils/ids'
+import { isConflict } from '#utils/pg_errors'
 
 /**
  * Creating, changing, archiving and deleting accounts. An account belongs to the
@@ -71,7 +73,6 @@ export type AccountInput = {
   dueDay?: number
 }
 
-const MAX_ID = 2_147_483_647
 const OPENING_CHANGED =
   'The opening balance has changed since you opened this, so nothing was saved. Reload the page and try again'
 const NAME_TAKEN = 'accounts_active_name_unique'
@@ -191,11 +192,8 @@ export async function findAccountOrFail(
   id: number,
   client?: TransactionClientContract
 ) {
-  // An id that does not fit the column would be a database error instead
-  const safeId = Number.isInteger(id) && id > 0 && id <= MAX_ID ? id : 0
-
   return Account.query({ client })
-    .where('id', safeId)
+    .where('id', safeId(id))
     .whereIn('userId', memberIds(household))
     .firstOrFail()
 }
@@ -417,10 +415,4 @@ async function mapConflicts<T>(write: () => Promise<T>): Promise<T> {
     }
     throw error
   }
-}
-
-function isConflict(error: unknown, constraint: string) {
-  const { code, constraint: refusedBy } = error as { code?: string; constraint?: string }
-
-  return code === '23505' && refusedBy === constraint
 }

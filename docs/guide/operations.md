@@ -22,7 +22,7 @@ Push to `main`, then run the infra repository's `deploy.sh meowth` on the server
 
 ## Shared server
 
-PostgreSQL and Redis are shared with other apps, so each installation limits itself. `start/env.ts` refuses a wrong value at start, with the rules of `app/services/env_rules.ts`; an empty value counts as missing.
+PostgreSQL and Redis are shared with other apps, so each installation limits itself. `start/env.ts` refuses a wrong value at start, with the rules of `app/utils/env_rules.ts`; an empty value counts as missing.
 
 - **`DB_POOL_MAX`** (5): connections of each process, web, worker and command alike. Inside `db.transaction`, pass its client to every query: one without it takes a second connection, and when all are held by transactions that each want another, they wait for one another until knex gives up after a minute.
 - **`REDIS_DB`** (0): the database of `config/redis.ts`, which sessions, rate limits and the job queue use, and of `config/transmit.ts`. Published messages ignore it, so each app also needs its own `REDIS_KEY_PREFIX`. A number the server does not have is only logged, and database 0 is used.
@@ -71,6 +71,6 @@ On SIGTERM, and for the worker also on SIGINT, a process finishes what it has (`
 
 - On the server, read them with `docker compose logs web` or `worker` in `/srv/apps/meowth`. Docker keeps the last 50 MB of each (`deploy/compose.yaml`).
 - Logs are structured (pino): JSON lines on stdout in production, the same fields printed for people elsewhere, on one line except for the stack of an error. Pass details as an object, not inside the message: `logger.error({ err, limitCheckId }, 'Could not check limits')`.
-- Log an error as `err`, never under another name: `visibleError` (`app/services/query_log.ts`) then takes out the values that PostgreSQL repeats, such as an address that exists already or a whole refused row.
+- Log an error as `err`, never under another name: `visibleError` (`app/utils/query_log.ts`) then takes out the values that PostgreSQL repeats, such as an address that exists already or a whole refused row.
 - Every line logged while a request is handled has its `request_id`, from `ctx.logger` and from the shared `logger` service alike (`mixin` in `config/logger.ts`, which needs `useAsyncLocalStorage`). The response carries it as `X-Request-Id`. An id that arrives in that header is kept.
-- `start/logging.ts` logs finished requests (`info`), and in development also queries (`debug`), for the web server and the worker. Outside development the URL is logged without its query string, which can hold search text. A new column or table with secrets must be added to `SECRET` in `app/services/query_log.ts`.
+- `start/logging.ts` logs finished requests (`info`), and in development also queries (`debug`), for the web server and the worker. Outside development the URL is logged without its query string, which can hold search text. A new column or table with secrets must be added to `SECRET` in `app/utils/query_log.ts`.

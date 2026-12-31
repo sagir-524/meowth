@@ -3,6 +3,12 @@
  * browser, so it must not import server code.
  */
 
+/**
+ * The largest single amount, 1,000 crore taka in paisa. Thousands of these can
+ * be added up before a balance is no longer a safe integer.
+ */
+export const MAX_AMOUNT = 1_000_000_000_000
+
 const PLAIN = /^\d+$/
 // The last three digits, then groups of two: 1,23,45,678
 const GROUPED = /^[1-9]\d?(?:,\d{2})*,\d{3}$/
@@ -69,6 +75,11 @@ export function formatTaka(paisa: number): string {
     '.',
     digits.slice(-2),
   ].join('')
+}
+
+/** Paisa as shown to people: -50000 gives "-৳500.00" */
+export function formatWithSign(paisa: number): string {
+  return `${paisa < 0 ? '-' : ''}৳${formatTaka(Math.abs(paisa))}`
 }
 
 /**

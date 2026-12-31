@@ -4,8 +4,10 @@ import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
 import { onlyVisibleEntries } from '#services/account_access'
-import type { HouseholdRef, Member } from '#services/households'
+import type { HouseholdRef, Member } from '#services/households/member'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { isId, safeId } from '#utils/ids'
+import { isConflict } from '#utils/pg_errors'
 
 /**
  * Categories and subcategories. There are two levels only: a subcategory has a
@@ -48,7 +50,6 @@ export type CategoryInput = {
   parentId?: number | null
 }
 
-const MAX_ID = 2_147_483_647
 const NAME_TAKEN = 'categories_active_name_unique'
 
 export type CategoryRow = {
@@ -389,20 +390,13 @@ function ownCategories({ householdId }: HouseholdRef, client?: TransactionClient
   return Category.query({ client }).where('householdId', householdId)
 }
 
-/** An id that does not fit the column would be a database error, so it finds nothing */
-function safeId(id: number) {
-  return Number.isInteger(id) && id > 0 && id <= MAX_ID ? id : 0
-}
-
 /** Locks the rows with these ids, in id order. Missing ids are skipped. */
 async function lockRows(
   household: HouseholdRef,
   ids: (number | null)[],
   client: TransactionClientContract
 ) {
-  const sorted = [...new Set(ids)]
-    .filter((id): id is number => id !== null && safeId(id) !== 0)
-    .sort((a, b) => a - b)
+  const sorted = [...new Set(ids)].filter(isId).sort((a, b) => a - b)
   if (sorted.length === 0) return []
 
   return ownCategories(household, client).whereIn('id', sorted).orderBy('id').forUpdate()
@@ -462,10 +456,4 @@ async function mapConflicts<T>(name: string, write: () => Promise<T>): Promise<T
     }
     throw error
   }
-}
-
-function isConflict(error: unknown, constraint: string) {
-  const { code, constraint: refusedBy } = error as { code?: string; constraint?: string }
-
-  return code === '23505' && refusedBy === constraint
 }

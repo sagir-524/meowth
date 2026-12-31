@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { currentMonth, today } from '#services/dates'
+import { currentMonth, today } from '#utils/dates'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createAccount, createCategory } from '#tests/helpers/ledger'
 import { signedIn, threePeople, twoMonths } from '#tests/helpers/reports'

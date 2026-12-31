@@ -5,7 +5,7 @@ import { saveAlert } from '#services/alert_delivery'
 import { repaymentsOf } from '#services/loans'
 import type Notification from '#models/notification'
 import type Transaction from '#models/transaction'
-import type { Member } from '#services/households'
+import type { Member } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**

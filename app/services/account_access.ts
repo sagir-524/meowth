@@ -5,10 +5,12 @@ import db from '@adonisjs/lucid/services/db'
 import { isMember, memberIds } from '#services/household_members'
 import type Loan from '#models/loan'
 import Transaction from '#models/transaction'
-import type { Member } from '#services/households'
+import type { Member } from '#services/households/member'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybuilder'
+import { isId, safeId } from '#utils/ids'
+import { inTransaction } from '#utils/in_transaction'
 
 /**
  * Who may do what with an account. The only place that decides. The owner may do
@@ -57,10 +59,6 @@ export class AccessError extends Error {
     super(message)
   }
 }
-
-const MAX_ID = 2_147_483_647
-const isId = (id: unknown): id is number =>
-  Number.isInteger(id) && Number(id) > 0 && Number(id) <= MAX_ID
 
 /**
  * What the member may do with each of these accounts. One that no member of the
@@ -617,7 +615,7 @@ export async function setAccess(
   const write = async (trx: TransactionClientContract) => {
     // One of another household is a "row not found" error, shown as a 404
     const account = await Account.query({ client: trx })
-      .where('id', isId(accountId) ? accountId : 0)
+      .where('id', safeId(accountId))
       .whereIn('userId', memberIds(member))
       .forUpdate()
       .firstOrFail()
@@ -647,7 +645,7 @@ export async function setAccess(
     )
   }
 
-  await (client ? write(client) : db.transaction(write))
+  await inTransaction({ client }, write)
 }
 
 /**

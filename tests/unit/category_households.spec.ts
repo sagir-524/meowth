@@ -36,7 +36,7 @@ import {
   updateScheduledItem,
 } from '#services/scheduled_items'
 import { entryFormOptions, filterOptions } from '#services/transactions'
-import { currentMonth, today } from '#services/dates'
+import { currentMonth, today } from '#utils/dates'
 import LimitCheck from '#models/limit_check'
 import {
   createOtherHousehold,

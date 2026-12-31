@@ -1,9 +1,9 @@
 import db from '@adonisjs/lucid/services/db'
 import { onlyVisibleEntries, viewableAccountIds } from '#services/account_access'
-import { monthRange, previousMonth, type Period } from '#services/dates'
+import { monthRange, previousMonth, type Period } from '#utils/dates'
 import type { CategoryKind } from '#services/categories'
-import type { HouseholdRef, Member, PersonRef } from '#services/households'
-import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import type { HouseholdRef, Member, PersonRef } from '#services/households/member'
+import type { ReadOptions } from '#utils/in_transaction'
 
 /**
  * Figures for the dashboard and the reports page. Only income and expense
@@ -117,8 +117,6 @@ export type PeriodContributions = {
 }
 
 export type Contributions = PeriodContributions & { month: string }
-
-type ReadOptions = { client?: QueryClientContract }
 
 export async function monthTotals(
   member: Member,

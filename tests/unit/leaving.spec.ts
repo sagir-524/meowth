@@ -13,15 +13,15 @@ import limiter from '@adonisjs/limiter/services/main'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { accessTo } from '#services/account_access'
 import { findBalance } from '#services/balances'
-import { currentMonth, today } from '#services/dates'
+import { currentMonth, today } from '#utils/dates'
 import {
   createHousehold,
   findMember,
   joinHousehold,
   MAX_HOUSEHOLDS,
   switchHousehold,
-  type Member,
 } from '#services/households'
+import type { Member } from '#services/households/member'
 import {
   answerInvitation,
   cancelInvitation,

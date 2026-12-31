@@ -1,7 +1,7 @@
 import User from '#models/user'
 import db from '@adonisjs/lucid/services/db'
 import HouseholdMember from '#models/household_member'
-import type { HouseholdRef, PersonRef } from '#services/households'
+import type { HouseholdRef, PersonRef } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 

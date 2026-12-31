@@ -5,6 +5,8 @@ import db from '@adonisjs/lucid/services/db'
 import { createCashAccountFor } from '#services/accounts'
 import { addBuiltInCategories } from '#services/categories'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { safeId } from '#utils/ids'
+import type { HouseholdRef, Member } from '#services/households/member'
 
 /**
  * Households, who belongs to them, and which one a person has open. A person
@@ -13,18 +15,6 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * Creating and joining lock the person's row "for update" first, so that two
  * requests at once cannot both give them a cash account.
  */
-
-/**
- * A person in one household they belong to. Services that read or write
- * household data take it, so that they never do so without a household.
- */
-export type Member = { id: number; householdId: number }
-
-/** For services that need only the household, such as the worker's, which has no person */
-export type HouseholdRef = Pick<Member, 'householdId'>
-
-/** For what belongs to the person, whichever household is open */
-export type PersonRef = Pick<Member, 'id'>
 
 /** "name" is the one typed to delete it. "household" means the household itself. */
 export type HouseholdField = 'household' | 'name'
@@ -43,8 +33,6 @@ export class HouseholdError extends Error {
 
 type UserRef = { id: number }
 type Options = { client?: TransactionClientContract }
-
-const MAX_ID = 2_147_483_647
 
 /** How many households a person can create. Joining others is not limited. */
 export const MAX_HOUSEHOLDS = 5
@@ -196,9 +184,4 @@ function householdQuery(user: UserRef, client?: TransactionClientContract) {
 
 function lockUser({ id }: UserRef, client: TransactionClientContract) {
   return User.query({ client }).where('id', id).whereNull('deletedAt').forUpdate().firstOrFail()
-}
-
-/** An id that does not fit the column would be a database error, so it finds nothing */
-export function safeId(id: number | undefined) {
-  return Number.isInteger(id) && id! > 0 && id! <= MAX_ID ? id! : 0
 }

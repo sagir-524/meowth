@@ -6,10 +6,10 @@ import { test } from '@japa/runner'
 import { setAccess } from '#services/account_access'
 import { alertChannel } from '#services/alert_text'
 import { limitStatuses } from '#services/budgets'
-import { currentMonth, monthRange, today } from '#services/dates'
+import { currentMonth, monthRange, today } from '#utils/dates'
 import { createScheduledItem, updateScheduledItem } from '#services/scheduled_items'
 import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger'
-import type { Member } from '#services/households'
+import type { Member } from '#services/households/member'
 import { setSharing } from '#services/loan_sharing'
 import {
   addRepayment,

@@ -11,12 +11,13 @@ import {
   viewableAccountIds,
 } from '#services/account_access'
 import { findBalance } from '#services/balances'
-import { monthRange, previousDay, today, type Period } from '#services/dates'
+import { monthRange, previousDay, today, type Period } from '#utils/dates'
 import { memberIds, membersOf, withFormer } from '#services/household_members'
-import { formatTaka } from '#services/money'
-import type { HouseholdRef, Member } from '#services/households'
+import { formatWithSign } from '#utils/money'
+import type { HouseholdRef, Member } from '#services/households/member'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybuilder'
+import { safeId } from '#utils/ids'
 
 /**
  * Reading entries for the list and the entry form, always those of one household
@@ -26,8 +27,6 @@ import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybu
  */
 
 export const PER_PAGE = 30
-
-const MAX_ID = 2_147_483_647
 
 export type EntryFilters = {
   /** YYYY-MM, or null for all time or a period */
@@ -267,10 +266,7 @@ function applyFilters(
  * is shown as a 404
  */
 export async function findEntryOrFail(member: Member, id: number) {
-  // An id that does not fit the column would be a database error instead
-  const safeId = Number.isInteger(id) && id > 0 && id <= MAX_ID ? id : 0
-
-  return onlyVisibleEntries(Transaction.query(), member).where('id', safeId).firstOrFail()
+  return onlyVisibleEntries(Transaction.query(), member).where('id', safeId(id)).firstOrFail()
 }
 
 /**
@@ -409,7 +405,7 @@ export async function archivedBalanceWarnings(
     if (!found || found.balance === 0) continue
 
     const { account, balance, card } = found
-    const amount = `৳${formatTaka(Math.abs(balance))}`
+    const amount = formatWithSign(Math.abs(balance))
     const holds = balance > 0 ? `holds ${amount}` : card ? `owes ${amount}` : `holds -${amount}`
     const whose = owner.id === member.id ? '' : ` (${owner.displayName})`
     warnings.push(

@@ -2,7 +2,7 @@ import env from '#start/env'
 import app from '@adonisjs/core/services/app'
 import { HttpContext } from '@adonisjs/core/http'
 import { defineConfig, targets } from '@adonisjs/core/logger'
-import { visibleError } from '#services/query_log'
+import { visibleError } from '#utils/query_log'
 
 const loggerConfig = defineConfig({
   /**

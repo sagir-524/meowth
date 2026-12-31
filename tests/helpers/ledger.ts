@@ -6,7 +6,7 @@ import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import { setAccess, type Rights } from '#services/account_access'
 import { createPerson, defaultHousehold } from '#tests/helpers/households'
-import type { Member } from '#services/households'
+import type { Member } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 export { createPerson }

@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import loggerConfig from '#config/logger'
-import { milliseconds, visibleBindings, visibleError, visibleUrl } from '#services/query_log'
+import { milliseconds, visibleBindings, visibleError, visibleUrl } from '#utils/query_log'
 import { createPerson } from '#tests/helpers/households'
 
 test.group('Query log', () => {

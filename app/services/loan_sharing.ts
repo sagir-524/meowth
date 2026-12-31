@@ -2,10 +2,9 @@ import LoanShare from '#models/loan_share'
 import User from '#models/user'
 import type Loan from '#models/loan'
 import type Notification from '#models/notification'
-import db from '@adonisjs/lucid/services/db'
 import { canManageLoan, viewersOfLoan } from '#services/account_access'
 import { findMemberIds, lockMembers } from '#services/household_members'
-import { isId } from '#services/ledger'
+import { isId } from '#utils/ids'
 import { saveSharedAlert } from '#services/loan_alerts'
 import {
   checkCanManage,
@@ -14,8 +13,9 @@ import {
   lockLoan,
   NO_LONGER_MEMBER,
 } from '#services/loans'
-import type { Member } from '#services/households'
+import type { Member } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { inTransaction } from '#utils/in_transaction'
 
 /**
  * Who a loan is shared with. The only place that writes "loan_shares" and
@@ -115,7 +115,7 @@ export async function setSharing(
     return { added, alert: await saveSharedAlert(loan, added, member, trx) }
   }
 
-  return client ? write(client) : db.transaction(write)
+  return inTransaction({ client }, write)
 }
 
 /** Checks what needs no lock on the people. Without the last one, PostgreSQL would refuse. */

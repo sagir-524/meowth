@@ -6,7 +6,7 @@ import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { countCash, createEntry } from '#services/ledger'
 import { findBalance } from '#services/balances'
-import { today } from '#services/dates'
+import { today } from '#utils/dates'
 import {
   AccountError,
   accountOverview,

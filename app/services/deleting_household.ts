@@ -4,9 +4,10 @@ import { onlyVisibleEntries } from '#services/account_access'
 import { withoutWaiting } from '#services/after_answer'
 import { countVisibleFiles, removeFiles, storagePathsOf } from '#services/attachments'
 import { keepBalancesOfFormer, ownBalancesWithout } from '#services/balances'
-import { retryDeadlocks } from '#services/deadlocks'
+import { retryDeadlocks } from '#utils/deadlocks'
 import { findMemberIds, membersOf } from '#services/household_members'
-import { HouseholdError, lockHousehold, type HouseholdRef, type Member } from '#services/households'
+import { HouseholdError, lockHousehold } from '#services/households'
+import type { HouseholdRef, Member } from '#services/households/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**

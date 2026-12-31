@@ -1,6 +1,6 @@
 import ScheduledItemTransformer from '#transformers/scheduled_item_transformer'
-import { today } from '#services/dates'
-import { formatTaka } from '#services/money'
+import { today } from '#utils/dates'
+import { formatWithSign } from '#utils/money'
 import {
   createScheduledItem,
   deleteScheduledItem,
@@ -101,7 +101,7 @@ export default class ScheduledController {
       'success',
       alreadyPaid
         ? 'This was already recorded. No new expense was added'
-        : `Added expense of ৳${formatTaka(input.amount)}. Deleting it makes the cost due again`
+        : `Added expense of ${formatWithSign(input.amount)}. Deleting it makes the cost due again`
     )
     response.redirect().toRoute('scheduled.index')
   }

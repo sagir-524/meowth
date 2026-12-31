@@ -6,7 +6,7 @@ import NotificationRecipient from '#models/notification_recipient'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import { loansVisibleTo, viewableAnywhere } from '#services/account_access'
-import { isId } from '#services/ledger'
+import { isId } from '#utils/ids'
 import type { AlertMessage } from '#services/alert_text'
 
 /**

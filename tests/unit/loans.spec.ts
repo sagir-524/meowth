@@ -12,7 +12,7 @@ import { deleteAccount } from '#services/accounts'
 import { attachmentsPath, removeFiles, saveWithAttachments } from '#services/attachments'
 import { findBalance } from '#services/balances'
 import { budgetOverview, setDefaultLimit, setSavingsTarget } from '#services/budgets'
-import { addDays, currentMonth, today } from '#services/dates'
+import { addDays, currentMonth, today } from '#utils/dates'
 import { countCash, createEntry, deleteEntry } from '#services/ledger'
 import {
   addRepayment,
@@ -44,7 +44,7 @@ import { join } from 'node:path'
 import type User from '#models/user'
 import type Account from '#models/account'
 import { removePeople, memberFor, firstMember } from '#tests/helpers/households'
-import type { Member } from '#services/households'
+import type { Member } from '#services/households/member'
 
 /** The first person, in the household that "createCategory" and "createPerson" use. Set before each test. */
 let ours: Member

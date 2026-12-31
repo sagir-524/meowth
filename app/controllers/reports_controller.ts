@@ -1,12 +1,5 @@
 import { hasHiddenAccounts } from '#services/account_access'
-import {
-  monthOf,
-  monthRange,
-  nextPeriod,
-  previousMonth,
-  previousPeriod,
-  today,
-} from '#services/dates'
+import { monthOf, monthRange, nextPeriod, previousMonth, previousPeriod, today } from '#utils/dates'
 import {
   comparePeriods,
   compareTotals,

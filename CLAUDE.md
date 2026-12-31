@@ -59,7 +59,8 @@ When a change makes a guide wrong, correct it in the same change. Put new detail
 ## Rules for every change
 
 - **Money** is whole paisa in a number. Write entries only through `ledger.ts` and `loans.ts`, and read balances from `balances.ts` and totals from `reports.ts`. Pages never add up money.
-- **Dates** without a time are `YYYY-MM-DD` text. "Today" is in Asia/Dhaka and comes from `app/services/dates.ts`.
+- **Helpers without business rules** are functions in `app/utils/` (`#utils/*`) and import no service. Among them are `isId` and `safeId` for ids from outside, `inTransaction` for a write that can join a larger transaction, and `isConflict` for a taken name.
+- **Dates** without a time are `YYYY-MM-DD` text. "Today" is in Asia/Dhaka and comes from `app/utils/dates.ts`.
 - **A member is a row with `left_at is null`.** Read them through `household_members.ts`. A new column that names one needs a trigger, see households.md.
 - **Household data needs a `Member`** (`memberOf(ctx)`). An id of another household behaves like one that does not exist.
 - **What someone may not see does not exist for them**, and no message or figure may hint at it. Only `account_access.ts` decides. Leave private figures out on the server, not on the screen.
@@ -67,7 +68,7 @@ When a change makes a guide wrong, correct it in the same change. Put new detail
 - **Lock order**: entry, scheduled item or loan, accounts by id, category, members, household storage. Ask for rights after the accounts are locked.
 - **Sign people in only with `signIn`**, and set `email_verified_at` only through `confirming`.
 - Nothing may tell whether an email address has an account, except registering with it. What would show in the time an answer takes goes into `afterAnswer`.
-- Never log or show passwords, tokens, push endpoints or addresses. New secret columns go in `SECRET` (`app/services/query_log.ts`).
+- Never log or show passwords, tokens, push endpoints or addresses. New secret columns go in `SECRET` (`app/utils/query_log.ts`).
 - Do not edit generated files: `.adonisjs/`, `database/schema.ts`, `inertia/components/ui/`.
 
 ## Family budgeting app

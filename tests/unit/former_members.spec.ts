@@ -26,15 +26,10 @@ import { deliverAlerts, saveAlert } from '#services/alert_delivery'
 import { saveWithAttachments } from '#services/attachments'
 import { findBalance } from '#services/balances'
 import { budgetOverview, limitStatuses, setDefaultLimit, setSavingsTarget } from '#services/budgets'
-import { currentMonth, monthRange, today } from '#services/dates'
+import { currentMonth, monthRange, today } from '#utils/dates'
 import { findMemberIds, isFormer } from '#services/household_members'
-import {
-  findMember,
-  householdsOf,
-  joinHousehold,
-  switchHousehold,
-  type Member,
-} from '#services/households'
+import { findMember, householdsOf, joinHousehold, switchHousehold } from '#services/households'
+import type { Member } from '#services/households/member'
 import { invite } from '#services/invitations'
 import { laterWorkSettled } from '#services/after_answer'
 import { endMembership } from '#services/leaving'

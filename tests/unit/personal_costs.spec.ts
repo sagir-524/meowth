@@ -8,7 +8,7 @@ import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { today } from '#services/dates'
+import { today } from '#utils/dates'
 import {
   countCash,
   createEntry,

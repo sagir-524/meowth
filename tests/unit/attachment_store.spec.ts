@@ -15,7 +15,7 @@ import {
   openAttachment,
   saveWithAttachments,
 } from '#services/attachments'
-import { today } from '#services/dates'
+import { today } from '#utils/dates'
 import { createEntry, updateEntry, type EntryInput } from '#services/ledger'
 import { freePort, proxyTo, until, wait } from '#tests/helpers/app_process'
 import { createPerson, memberFor } from '#tests/helpers/households'

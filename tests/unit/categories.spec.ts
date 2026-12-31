@@ -5,7 +5,7 @@ import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { createEntry } from '#services/ledger'
-import { today } from '#services/dates'
+import { today } from '#utils/dates'
 import {
   CategoryError,
   STARTER_EXPENSE,
@@ -26,7 +26,7 @@ import {
   giveAccess,
 } from '#tests/helpers/ledger'
 import { firstMember, memberFor, removePeople } from '#tests/helpers/households'
-import type { Member } from '#services/households'
+import type { Member } from '#services/households/member'
 
 /** The first person, in the household that "createCategory" and "createPerson" use. Set before each test. */
 let ours: Member

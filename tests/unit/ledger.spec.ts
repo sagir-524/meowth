@@ -8,7 +8,7 @@ import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
-import { today } from '#services/dates'
+import { today } from '#utils/dates'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { cardStatus, findBalance, listBalances } from '#services/balances'
 import {
@@ -25,11 +25,11 @@ import {
   createEntry,
   deleteEntry,
   LedgerError,
-  MAX_AMOUNT,
   updateEntry,
   type EntryInput,
   type LedgerField,
 } from '#services/ledger'
+import { MAX_AMOUNT } from '#utils/money'
 import { removePeople, memberFor } from '#tests/helpers/households'
 
 const DATE = '2026-01-31'

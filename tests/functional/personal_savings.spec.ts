@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { today } from '#services/dates'
+import { today } from '#utils/dates'
 import { createEntry } from '#services/ledger'
 import { createScheduledItem } from '#services/scheduled_items'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'

@@ -6,9 +6,9 @@ import { createEntry, deleteEntry, LedgerError, updateEntry } from '#services/le
 import { changeableEntries, lostRepayments } from '#services/account_access'
 import { deleteLostRepayment } from '#services/loans'
 import { AttachmentError, removeFiles, saveWithAttachments } from '#services/attachments'
-import { currentMonth } from '#services/dates'
+import { currentMonth } from '#utils/dates'
 import { costPaidBy } from '#services/scheduled_payments'
-import { formatTaka } from '#services/money'
+import { formatWithSign } from '#utils/money'
 import {
   archivedBalanceWarnings,
   filterOptions,
@@ -77,7 +77,7 @@ export default class TransactionsController {
       )
     )
 
-    session.flash('success', `Added ${input.type} of ৳${formatTaka(input.amount)}`)
+    session.flash('success', `Added ${input.type} of ${formatWithSign(input.amount)}`)
     this.#back(ctx)
   }
 
@@ -98,7 +98,7 @@ export default class TransactionsController {
       )
     )
 
-    session.flash('success', `Saved ${input.type} of ৳${formatTaka(input.amount)}`)
+    session.flash('success', `Saved ${input.type} of ${formatWithSign(input.amount)}`)
     await this.#warn(ctx, [...accounts, entry.fromAccountId, entry.toAccountId])
     this.#back(ctx)
   }
@@ -119,7 +119,7 @@ export default class TransactionsController {
       await removeFiles(entry.attachments.map((attachment) => attachment.storagePath))
       const due = cost === null ? '' : `. "${cost}" is due again`
       const what = loanPart ?? entry.type
-      session.flash('success', `Deleted ${what} of ৳${formatTaka(entry.amount)}${due}`)
+      session.flash('success', `Deleted ${what} of ${formatWithSign(entry.amount)}${due}`)
       await this.#warn(ctx, [entry.fromAccountId, entry.toAccountId])
     } catch (error) {
       // A button without a form, so a refusal is shown as a toast

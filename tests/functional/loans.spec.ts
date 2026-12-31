@@ -5,7 +5,7 @@ import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { attachmentsPath } from '#services/attachments'
 import { findBalance } from '#services/balances'
-import { currentMonth, today } from '#services/dates'
+import { currentMonth, today } from '#utils/dates'
 import { createLoan, type NewLoanInput } from '#services/loans'
 import { categoryTotals, monthTotals } from '#services/reports'
 import { browser, inertiaPage } from '#tests/helpers/browser'
@@ -13,7 +13,7 @@ import { createAccount, createPerson, giveAccess } from '#tests/helpers/ledger'
 import { fakes } from '#tests/helpers/files'
 import { readdir, rm } from 'node:fs/promises'
 import { firstMember, memberFor } from '#tests/helpers/households'
-import type { Member } from '#services/households'
+import type { Member } from '#services/households/member'
 
 /** The first person, in the household that "createCategory" and "createPerson" use. Set before each test. */
 let ours: Member

@@ -1,6 +1,6 @@
 import app from '@adonisjs/core/services/app'
 import { defineConfig } from '@adonisjs/shield'
-import { cspDirectives } from '#services/content_security_policy'
+import { cspDirectives } from '#utils/content_security_policy'
 
 /** Sent by "content_security_policy_middleware", which runs before every route */
 export const contentSecurityPolicy = {

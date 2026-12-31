@@ -1,6 +1,6 @@
 import vine, { SimpleMessagesProvider } from '@vinejs/vine'
 import { taka } from '#validators/money'
-import { currentMonth, isMonth } from '#services/dates'
+import { currentMonth, isMonth } from '#utils/dates'
 import { readPeriod } from '#validators/period'
 import type { HttpRequest } from '@adonisjs/core/http'
 import type { EntryInput } from '#services/ledger'

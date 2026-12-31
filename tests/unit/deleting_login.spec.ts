@@ -22,7 +22,8 @@ import { attachmentsPath } from '#services/attachments'
 import { setSavingsTarget } from '#services/budgets'
 import { beforeDeletingLogin, deleteLogin } from '#services/deleting_login'
 import { issueToken } from '#services/email_tokens'
-import { createHousehold, joinHousehold, type Member } from '#services/households'
+import { createHousehold, joinHousehold } from '#services/households'
+import type { Member } from '#services/households/member'
 import {
   answerInvitation,
   cancelInvitation,

@@ -15,7 +15,7 @@ import {
   previousMonth,
   previousPeriod,
   today,
-} from '#services/dates'
+} from '#utils/dates'
 
 test.group('Dates', () => {
   test('at {now} it is {date} in Dhaka')

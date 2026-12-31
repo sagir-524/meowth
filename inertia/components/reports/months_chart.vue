@@ -5,7 +5,7 @@ import { ChevronRight } from '@lucide/vue'
 import { VisAxis, VisGroupedBar, VisXYContainer } from '@unovis/vue'
 // Written to run in the browser too, like the other money rules
 // eslint-disable-next-line @adonisjs/no-backend-import-in-frontend
-import { compactTaka } from '#services/money'
+import { compactTaka } from '#utils/money'
 import Money from '~/components/money.vue'
 import { ChartContainer, type ChartConfig } from '~/components/ui/chart'
 import ChartTooltip from '~/components/reports/chart_tooltip.vue'

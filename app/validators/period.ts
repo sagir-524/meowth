@@ -1,4 +1,4 @@
-import { addMonths, isDate, today, type Period } from '#services/dates'
+import { addMonths, isDate, today, type Period } from '#utils/dates'
 
 /** Keeps every date that is worked out from a period a usable one */
 const FIRST_DAY = '1901-01-01'

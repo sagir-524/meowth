@@ -8,7 +8,7 @@ import { useMediaQuery } from '@vueuse/core'
 import { VisAxis, VisStackedBar, VisXYContainer } from '@unovis/vue'
 import { StackedBar } from '@unovis/ts'
 // eslint-disable-next-line @adonisjs/no-backend-import-in-frontend
-import { compactTaka } from '#services/money'
+import { compactTaka } from '#utils/money'
 import { ChartContainer, type ChartConfig } from '~/components/ui/chart'
 import ChartTooltip from '~/components/reports/chart_tooltip.vue'
 import { useChartTooltip } from '~/components/reports/use_chart_tooltip'
