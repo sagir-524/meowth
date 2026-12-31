@@ -36,7 +36,7 @@ import {
 } from '#services/accounts/account_service'
 import { attachmentsPath, saveWithAttachments } from '#services/attachments/attachment_service'
 import { addDays, today } from '#utils/dates'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger/ledger_service'
 import {
   addRepayment,

@@ -5,10 +5,10 @@ import HouseholdMember from '#models/household_member'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import { retryDeadlocks } from '#utils/deadlocks'
-import { findMemberById, findMemberIds } from '#services/households/household_member_service'
+import { findMemberById, findMemberIds } from '#services/members/household_member_service'
 import { lockHousehold } from '#services/households/household_service'
 import { safeId } from '#utils/ids'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import { countLoansLostWith } from '#services/loans/loan_query_service'
 import {
   hasScheduledItems,

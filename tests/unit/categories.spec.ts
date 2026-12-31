@@ -24,7 +24,7 @@ import {
   giveAccess,
 } from '#tests/helpers/ledger'
 import { firstMember, memberFor, removePeople } from '#tests/helpers/households'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import CategoryException from '#exceptions/category_exception'
 import type { CategoryField } from '#exceptions/category_exception'
 

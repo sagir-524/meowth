@@ -18,8 +18,8 @@ import {
   type CardStatus,
 } from '#services/accounts/balance_service'
 import { lockPerson } from '#services/auth/email_token_service'
-import { memberIds } from '#services/households/household_member_service'
-import type { HouseholdRef, Member, PersonRef } from '#services/households/member'
+import { memberIds } from '#services/members/household_member_service'
+import type { HouseholdRef, Member, PersonRef } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { safeId } from '#utils/ids'
 import { isConflict } from '#utils/pg_errors'

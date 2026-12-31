@@ -36,7 +36,7 @@ import {
   insertEntry,
 } from '#tests/helpers/ledger'
 import { firstMember, memberFor } from '#tests/helpers/households'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 
 /** The first person, in the household that "createCategory" and "createPerson" use. Set before each test. */
 let ours: Member

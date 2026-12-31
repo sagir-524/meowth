@@ -21,7 +21,7 @@ import {
 import type Loan from '#models/loan'
 import type Notification from '#models/notification'
 import type Transaction from '#models/transaction'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 
 /**
  * What the screens do with a loan in several steps: the change itself with its files, and

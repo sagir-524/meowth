@@ -12,7 +12,7 @@ import {
   eraseLocked,
   removeFilesLater,
 } from '#services/households/household_deletion_service'
-import { findMemberIds } from '#services/households/household_member_service'
+import { findMemberIds } from '#services/members/household_member_service'
 import { householdsOf, lockHousehold } from '#services/households/household_service'
 import { DELETED_NAME, forgetAnswered } from '#services/households/invitation_service'
 import {

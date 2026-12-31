@@ -1,6 +1,6 @@
 import Account from '#models/account'
-import { memberIds } from '#services/households/household_member_service'
-import type { HouseholdRef, Member, PersonRef } from '#services/households/member'
+import { memberIds } from '#services/members/household_member_service'
+import type { HouseholdRef, Member, PersonRef } from '#services/members/member'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { ReadOptions } from '#utils/in_transaction'
 

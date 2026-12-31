@@ -15,7 +15,7 @@ import {
   joinHousehold,
   switchHousehold,
 } from '#services/households/household_service'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import { fakePushService } from '#tests/helpers/push'
 import { fillHousehold, MARK, type Ids } from '#tests/helpers/full_household'
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'

@@ -5,7 +5,7 @@ import { archivedBalanceWarnings } from '#services/ledger/entry_query_service'
 import { deleteLostRepayment } from '#services/loans/loan_service'
 import { costPaidBy } from '#services/planning/scheduled_payment_service'
 import type Transaction from '#models/transaction'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import type { Session } from '@adonisjs/session'
 
 /**

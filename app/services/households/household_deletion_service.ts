@@ -9,9 +9,9 @@ import {
 } from '#services/attachments/attachment_service'
 import { keepBalancesOfFormer, ownBalancesWithout } from '#services/accounts/balance_service'
 import { retryDeadlocks } from '#utils/deadlocks'
-import { findMemberIds, membersOf } from '#services/households/household_member_service'
+import { findMemberIds, membersOf } from '#services/members/household_member_service'
 import { lockHousehold } from '#services/households/household_service'
-import type { HouseholdRef, Member } from '#services/households/member'
+import type { HouseholdRef, Member } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import HouseholdException from '#exceptions/household_exception'
 

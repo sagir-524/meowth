@@ -5,7 +5,7 @@ import { archiveCategory } from '#services/planning/category_service'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createCategory, createPerson } from '#tests/helpers/ledger'
 import { inDefaultHousehold } from '#tests/helpers/households'
-import type { HouseholdRef } from '#services/households/member'
+import type { HouseholdRef } from '#services/members/member'
 
 /** The household that "createCategory" and "createPerson" use. Set before each test. */
 let ours: HouseholdRef

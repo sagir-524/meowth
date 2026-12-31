@@ -1,7 +1,7 @@
 import { cardBills, type CardBill } from '#services/accounts/card_bill_service'
 import { addDays, today } from '#utils/dates'
 import { unpaidOccurrences } from '#services/planning/scheduled_item_service'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 
 /**
  * What has to be paid soon, scheduled costs and card bills together, for the

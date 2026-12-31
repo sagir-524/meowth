@@ -2,7 +2,7 @@ import { currentMonth, monthRange } from '#utils/dates'
 import { ownTotals } from '#services/accounts/account_service'
 import { savingsTarget } from '#services/planning/budget_service'
 import { ownUnpaidOccurrences } from '#services/planning/scheduled_item_service'
-import type { PersonRef } from '#services/households/member'
+import type { PersonRef } from '#services/members/member'
 
 /**
  * Safe to spend: the money in a person's bank, wallets and cash, minus what is

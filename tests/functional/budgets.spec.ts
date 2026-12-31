@@ -10,7 +10,7 @@ import { MAX_AMOUNT } from '#utils/money'
 import { baseUrl, browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
 import { inDefaultHousehold, memberFor } from '#tests/helpers/households'
-import type { HouseholdRef } from '#services/households/member'
+import type { HouseholdRef } from '#services/members/member'
 
 /** The household that "createCategory" and "createPerson" use. Set before each test. */
 let ours: HouseholdRef

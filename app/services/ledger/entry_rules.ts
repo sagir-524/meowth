@@ -7,12 +7,12 @@ import {
   refusalToChange,
 } from '#services/access/account_access_service'
 import { canSeeEntry } from '#services/access/visibility_service'
-import { isMember, memberIds } from '#services/households/household_member_service'
+import { isMember, memberIds } from '#services/members/household_member_service'
 import { isDate, today } from '#utils/dates'
 import { isId } from '#utils/ids'
 import { MAX_AMOUNT } from '#utils/money'
 import LedgerException from '#exceptions/ledger_exception'
-import type { HouseholdRef, Member } from '#services/households/member'
+import type { HouseholdRef, Member } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**

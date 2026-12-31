@@ -16,7 +16,7 @@ import { attachmentsPath, saveWithAttachments } from '#services/attachments/atta
 import { deleteHousehold } from '#services/households/household_deletion_service'
 import { deleteLogin } from '#services/auth/login_deletion_service'
 import { joinHousehold } from '#services/households/household_service'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import { leaveHousehold, removeMember } from '#services/households/leaving_service'
 import { saveRepaidAlert } from '#services/loans/loan_alert_service'
 import { setSharing } from '#services/loans/loan_sharing_service'

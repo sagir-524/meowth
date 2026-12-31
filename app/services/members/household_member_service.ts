@@ -1,13 +1,13 @@
 import User from '#models/user'
 import db from '@adonisjs/lucid/services/db'
 import HouseholdMember from '#models/household_member'
-import type { HouseholdRef, PersonRef } from '#services/households/member'
+import type { HouseholdRef, PersonRef } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 
 /**
- * Who belongs to a household, for services that the households service itself
- * uses, so this file must not import it.
+ * Who belongs to a household. Nearly every other area asks this, so the files in
+ * this folder import no service of another one.
  *
  * A member is someone who has not left. Whoever left is a "former member": their row
  * stays, with "left_at", so that old entries keep naming a real person. That name is

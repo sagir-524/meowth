@@ -1,11 +1,11 @@
 import { type Conditions, IS_MEMBER, ON_OWN_ACCOUNT, allowed } from '#services/access/access_sql'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybuilder'
 import { viewableAccountIds, canViewAny, accountsOf } from '#services/access/account_access_service'
 import db from '@adonisjs/lucid/services/db'
 import type Loan from '#models/loan'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
-import { memberIds } from '#services/households/household_member_service'
+import { memberIds } from '#services/members/household_member_service'
 import Transaction from '#models/transaction'
 import LoanShare from '#models/loan_share'
 

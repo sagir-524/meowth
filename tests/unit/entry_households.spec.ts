@@ -20,8 +20,8 @@ import { openAttachment, saveWithAttachments } from '#services/attachments/attac
 import { findBalance } from '#services/accounts/balance_service'
 import { budgetOverview, setDefaultLimit } from '#services/planning/budget_service'
 import { currentMonth, today } from '#utils/dates'
-import { membersOf } from '#services/households/household_member_service'
-import type { Member } from '#services/households/member'
+import { membersOf } from '#services/members/household_member_service'
+import type { Member } from '#services/members/member'
 import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger/ledger_service'
 import {
   addRepayment,

@@ -1,6 +1,6 @@
 import Loan from '#models/loan'
 import Transaction from '#models/transaction'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import { type WriteOptions, inTransaction } from '#utils/in_transaction'
 import {
   fromLedger,

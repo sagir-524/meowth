@@ -1,9 +1,9 @@
 import { type Conditions, ON_OWN_ACCOUNT } from '#services/access/access_sql'
 import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybuilder'
 import db from '@adonisjs/lucid/services/db'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import type Transaction from '#models/transaction'
-import { memberIds } from '#services/households/household_member_service'
+import { memberIds } from '#services/members/household_member_service'
 
 /**
  * What nobody can see any more once someone has left a household, and what goes with

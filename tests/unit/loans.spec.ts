@@ -53,7 +53,7 @@ import { join } from 'node:path'
 import type User from '#models/user'
 import type Account from '#models/account'
 import { removePeople, memberFor, firstMember } from '#tests/helpers/households'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import LoanException from '#exceptions/loan_exception'
 import type { LoanField } from '#exceptions/loan_exception'
 

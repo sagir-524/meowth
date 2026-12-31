@@ -6,7 +6,7 @@ import { createCashAccountFor } from '#services/accounts/account_service'
 import { addBuiltInCategories } from '#services/planning/category_service'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { safeId } from '#utils/ids'
-import type { HouseholdRef, Member } from '#services/households/member'
+import type { HouseholdRef, Member } from '#services/members/member'
 import HouseholdException from '#exceptions/household_exception'
 
 /**

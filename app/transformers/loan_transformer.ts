@@ -1,6 +1,6 @@
 import type { LoanSummary } from '#services/loans/loan_query_service'
-import { isFormer } from '#services/households/household_member_service'
-import type { Member } from '#services/households/member'
+import { isFormer } from '#services/members/household_member_service'
+import type { Member } from '#services/members/member'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 
 /**

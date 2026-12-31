@@ -4,7 +4,7 @@ import Transaction from '#models/transaction'
 import { accessTo } from '#services/access/account_access_service'
 import { findBalance } from '#services/accounts/balance_service'
 import { today } from '#utils/dates'
-import { memberIds } from '#services/households/household_member_service'
+import { memberIds } from '#services/members/household_member_service'
 import {
   checkAccounts,
   checkAmountAndDate,
@@ -17,7 +17,7 @@ import {
 } from '#services/ledger/entry_rules'
 import { queueLimitCheck, spendingOf } from '#services/planning/limit_check_queue_service'
 import { lockPaymentOf, reopenPayment } from '#services/planning/scheduled_payment_service'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { isId } from '#utils/ids'
 import { inTransaction, type WriteOptions } from '#utils/in_transaction'

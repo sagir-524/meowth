@@ -32,7 +32,7 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type User from '#models/user'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import AttachmentException from '#exceptions/attachment_exception'
 

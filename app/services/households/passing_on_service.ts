@@ -2,10 +2,10 @@ import type User from '#models/user'
 import type Household from '#models/household'
 import Invitation from '#models/invitation'
 import db from '@adonisjs/lucid/services/db'
-import { findMemberById } from '#services/households/household_member_service'
+import { findMemberById } from '#services/members/household_member_service'
 import { lockHousehold } from '#services/households/household_service'
 import { safeId } from '#utils/ids'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import HouseholdException from '#exceptions/household_exception'
 
 /**

@@ -11,7 +11,7 @@ import { earn, family, LAST_MONTH, lending, move, spend } from '#tests/helpers/f
 import { createOtherHousehold, enter, leave } from '#tests/helpers/households'
 import { memberIn } from '#tests/helpers/invitations'
 import { createAccount, createCategory } from '#tests/helpers/ledger'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 
 /**
  * The family of "former_member.ts", with Ben about to delete his login. Besides it, he

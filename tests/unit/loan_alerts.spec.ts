@@ -13,7 +13,7 @@ import { setSharing } from '#services/loans/loan_sharing_service'
 import { addRepayment, createLoan, deleteLoan } from '#services/loans/loan_service'
 import { listNotifications, unreadCount } from '#services/alerts/notification_service'
 import { pushesSettled, sweepPushes } from '#services/alerts/push_delivery_service'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import type User from '#models/user'
 import {
   createOtherHousehold,

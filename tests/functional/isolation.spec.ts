@@ -9,7 +9,7 @@ import { limitStatuses } from '#services/planning/budget_service'
 import { currentMonth, monthRange, today } from '#utils/dates'
 import { createScheduledItem, updateScheduledItem } from '#services/planning/scheduled_item_service'
 import { countCash, createEntry, deleteEntry, updateEntry } from '#services/ledger/ledger_service'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import { setSharing } from '#services/loans/loan_sharing_service'
 import {
   addRepayment,

@@ -25,7 +25,7 @@ import { setSavingsTarget } from '#services/planning/budget_service'
 import { beforeDeletingLogin, deleteLogin } from '#services/auth/login_deletion_service'
 import { issueToken } from '#services/auth/email_token_service'
 import { createHousehold, joinHousehold } from '#services/households/household_service'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import {
   answerInvitation,
   cancelInvitation,

@@ -1,7 +1,7 @@
 import Household from '#models/household'
 import { memberOf } from '#middleware/household_middleware'
 import { storageShare } from '#services/attachments/attachment_service'
-import { membersOf } from '#services/households/household_member_service'
+import { membersOf } from '#services/members/household_member_service'
 import { createHousehold, switchHousehold } from '#services/households/household_service'
 import { invitationsFor, invitationsOf } from '#services/households/invitation_service'
 import { beforeDeleting, deleteHousehold } from '#services/households/household_deletion_service'

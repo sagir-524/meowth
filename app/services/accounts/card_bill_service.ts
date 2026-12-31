@@ -1,7 +1,7 @@
 import Account from '#models/account'
 import { dayInMonth, monthOf, nextMonth, previousMonth } from '#utils/dates'
 import { viewableAccountIds } from '#services/access/account_access_service'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 
 /** What is to be paid on a card by one due date */

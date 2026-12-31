@@ -1,11 +1,11 @@
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { reachable, allowed } from '#services/access/access_sql'
 import { isId } from '#utils/ids'
 import db from '@adonisjs/lucid/services/db'
 import AccountPermission from '#models/account_permission'
 import type Transaction from '#models/transaction'
-import { memberIds } from '#services/households/household_member_service'
+import { memberIds } from '#services/members/household_member_service'
 import type Account from '#models/account'
 
 /**

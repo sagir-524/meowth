@@ -37,7 +37,7 @@ import {
   insertEntry,
 } from '#tests/helpers/ledger'
 import { removePeople, defaultHousehold, memberFor } from '#tests/helpers/households'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import BudgetException from '#exceptions/budget_exception'
 import type { BudgetField } from '#exceptions/budget_exception'
 

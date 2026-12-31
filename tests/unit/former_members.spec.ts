@@ -32,14 +32,14 @@ import {
   setSavingsTarget,
 } from '#services/planning/budget_service'
 import { currentMonth, monthRange, today } from '#utils/dates'
-import { findMemberIds, isFormer } from '#services/households/household_member_service'
+import { findMemberIds, isFormer } from '#services/members/household_member_service'
 import {
   findMember,
   householdsOf,
   joinHousehold,
   switchHousehold,
 } from '#services/households/household_service'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import { invite } from '#services/households/invitation_service'
 import { laterWorkSettled } from '#services/system/after_answer_service'
 import { endMembership } from '#services/households/leaving_service'

@@ -16,7 +16,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { accountOverview, deleteAccount } from '#services/accounts/account_service'
 import { findBalance } from '#services/accounts/balance_service'
 import { cardBills } from '#services/accounts/card_bill_service'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import { deleteEntry } from '#services/ledger/ledger_service'
 import {
   addRepayment,

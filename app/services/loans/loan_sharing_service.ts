@@ -3,7 +3,7 @@ import User from '#models/user'
 import type Loan from '#models/loan'
 import type Notification from '#models/notification'
 import { canManageLoan, viewersOfLoan } from '#services/access/visibility_service'
-import { findMemberIds, lockMembers } from '#services/households/household_member_service'
+import { findMemberIds, lockMembers } from '#services/members/household_member_service'
 import { isId } from '#utils/ids'
 import { saveSharedAlert } from '#services/loans/loan_alert_service'
 import {
@@ -12,7 +12,7 @@ import {
   lockLoan,
   NO_LONGER_MEMBER,
 } from '#services/loans/loan_rules'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { inTransaction } from '#utils/in_transaction'
 import LoanException from '#exceptions/loan_exception'

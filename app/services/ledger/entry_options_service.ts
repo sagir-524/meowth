@@ -4,10 +4,10 @@ import User from '#models/user'
 import db from '@adonisjs/lucid/services/db'
 import { accountsToChoose } from '#services/access/account_access_service'
 import { onlyVisibleEntries } from '#services/access/visibility_service'
-import { memberIds, membersOf } from '#services/households/household_member_service'
+import { memberIds, membersOf } from '#services/members/household_member_service'
 import { previousDay, today } from '#utils/dates'
 import type { EntryFilters } from '#services/ledger/entry_query_service'
-import type { HouseholdRef, Member } from '#services/households/member'
+import type { HouseholdRef, Member } from '#services/members/member'
 
 /**
  * What can be chosen in the entry form and in the filters of the list: accounts,

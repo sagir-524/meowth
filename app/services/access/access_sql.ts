@@ -1,9 +1,9 @@
 import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybuilder'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
-import type { Member } from '#services/households/member'
+import type { Member } from '#services/members/member'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import db from '@adonisjs/lucid/services/db'
-import { memberIds } from '#services/households/household_member_service'
+import { memberIds } from '#services/members/household_member_service'
 
 /** The pieces of SQL that the rules of this folder share. Nothing else imports them. */
 

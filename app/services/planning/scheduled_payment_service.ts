@@ -2,7 +2,7 @@ import ScheduledItem from '#models/scheduled_item'
 import ScheduledPayment from '#models/scheduled_payment'
 import type Transaction from '#models/transaction'
 import { occurrence, occurrencesBetween } from '#utils/dates'
-import type { HouseholdRef } from '#services/households/member'
+import type { HouseholdRef } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
