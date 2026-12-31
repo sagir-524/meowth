@@ -25,6 +25,14 @@
 - On the client, forms and links reference routes by name via `@adonisjs/inertia/vue` (`<Form route="session.store">`, `<Link route=...>`); `inertia/client.ts` exposes the Tuyau client and `urlFor`. Pages pick a layout with `defineOptions({ layout: ... })` from `inertia/layouts/`.
 - SSR is off (`config/inertia.ts`); `inertia/ssr.ts` exists if it's enabled.
 
+**Services.** They are in `app/services/<area>/` and are exported functions, not the classes that `node ace make:service` creates. This is a decision, not a step on the way: nearly all of them are rules and database work without state, and the tests run them against a real PostgreSQL, so injection would add code and gain nothing.
+
+- A file that does work ends in `_service`. One with only rules, texts, a driver or a transport does not.
+- `member` and `client` are arguments of each call, never kept in a module. The worker and the commands work for many people, and a write joins the transaction of its caller.
+- `access/access_sql.ts` and `loans/loan_rules.ts` are only for their own folders.
+- State for the whole process, such as mails being sent and open live streams, stays in a variable of its module that is not exported.
+- Write a class where something has several implementations, or a library expects one, as with the drivers in `attachments/` and `OneSignalTransport`. What has to be replaced as a whole goes through the container, as `Disk` does.
+
 **Refusals.** Input that breaks a rule of the app throws an exception of its area (`app/exceptions/loan_exception.ts` and the like), which extends `BusinessRuleException` and names the `field` it belongs next to. Its messages are always written for people.
 
 - A form needs no code for it: thrown from a controller, the exception goes back to the form with the message at the field, or answers JSON with a 422, like a validation error.
