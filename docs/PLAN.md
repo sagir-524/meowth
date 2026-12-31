@@ -34,7 +34,7 @@ These features cover the goals, and a few accounting rules keep their totals hon
 - Lending and borrowing are not spending or income. They change balances but stay out of category reports.
 - Moving money between accounts, your own or another member’s, is a transfer, counted once in neither income nor expense.
 - A scheduled cost becomes an expense only when you mark it paid.
-- Reports cover a month, or any first and last day, as not everyone is paid on the first. A range is compared with the one just before it: whole months (such as the 28th to the 27th) with as many months, any other with as many days. Limits, the savings target and the dashboard stay monthly.
+- Reports cover a month, or any first and last day, as not everyone is paid on the first. A range is compared with the one just before it: whole months (such as the 28th to the 27th) with as many months, any other with as many days. The list of entries takes the same dates, or all time. Limits, the savings target and the dashboard stay monthly.
 - Savings for a category are its limit minus what was spent. Overspending shows as a negative figure.
 - **Safe to spend** is your bank, wallet and cash balances minus your unpaid scheduled costs up to the end of this month (overdue ones too), the full amount owed on your cards and your savings target.
 

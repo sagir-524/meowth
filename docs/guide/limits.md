@@ -16,7 +16,7 @@
 - A usual limit always starts this month, so past months get only their own limit (`limit_form.vue` offers no usual-limit change there). The form prefills the usual limit from this month's overview, not the viewed month's.
 - `router.delete(url, options)` takes its options second, unlike `post` and `put`; with `{}` there, `onSuccess` never runs.
 - After changing routes, start `npm run dev` once: only the dev server rewrites the client's route list (`.adonisjs/client/registry`), not `build` or the tests.
-- `MonthSwitcher` (`components/month_switcher.vue`) is shared with `/reports`.
+- `MonthSwitcher` (`components/month_switcher.vue`) is shared with `PeriodPicker`, the dates of `/reports` and `/transactions`. Limits are saved for calendar months, so this page has no date range.
 
 ## Limit alerts and the worker
 

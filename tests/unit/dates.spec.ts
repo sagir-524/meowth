@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import {
   addDays,
+  aroundPeriod,
   currentHour,
   currentMonth,
   dayInMonth,
@@ -207,6 +208,47 @@ test.group('Periods beside each other', () => {
     .run(({ assert }, { of, before, after }) => {
       assert.deepEqual(previousPeriod(period(of)), period(before))
       assert.deepEqual(nextPeriod(period(of)), period(after))
+    })
+
+  test('has {before} and {after} around {of}, on {now}')
+    .with([
+      {
+        of: '2026-02-01 to 2026-02-28',
+        now: '2026-03-01',
+        before: '2026-01-01 to 2026-01-31',
+        after: '2026-03-01 to 2026-03-31',
+      },
+      {
+        of: '2025-12-28 to 2026-01-27',
+        now: '2026-02-10',
+        before: '2025-11-28 to 2025-12-27',
+        after: '2026-01-28 to 2026-02-27',
+      },
+      {
+        of: '2026-03-05 to 2026-03-14',
+        now: '2026-03-20',
+        before: '2026-02-23 to 2026-03-04',
+        after: '2026-03-15 to 2026-03-24',
+      },
+      // The one after it has not started
+      {
+        of: '2026-02-01 to 2026-02-28',
+        now: '2026-02-28',
+        before: '2026-01-01 to 2026-01-31',
+        after: null,
+      },
+      {
+        of: '2026-02-28 to 2026-03-27',
+        now: '2026-03-10',
+        before: '2026-01-28 to 2026-02-27',
+        after: null,
+      },
+    ])
+    .run(({ assert }, { of, now, before, after }) => {
+      assert.deepEqual(aroundPeriod(period(of), now), {
+        previous: period(before),
+        next: after && period(after),
+      })
     })
 
   test('touch, without a gap or a shared day', ({ assert }) => {

@@ -102,6 +102,9 @@ export function readFilters(query: Record<string, unknown>): EntryFilters {
 
   const period = readPeriod(query)
   const month = text('month')
+  const thisMonth = currentMonth()
+  // As on the reports page. No entry can be in the future
+  const started = isMonth(month) && month <= thisMonth
   const forWhom = text('for')
   const type = text('type')
   // A null character is not allowed in PostgreSQL text
@@ -109,7 +112,7 @@ export function readFilters(query: Record<string, unknown>): EntryFilters {
 
   return {
     period,
-    month: period || month === 'all' ? null : isMonth(month) ? month : currentMonth(),
+    month: period || month === 'all' ? null : started ? month : thisMonth,
     type: type === 'income' || type === 'expense' || type === 'transfer' ? type : null,
     accountId: number('account'),
     categoryId: number('category'),

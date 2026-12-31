@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ArrowLeftRight, ChevronLeft, ChevronRight, ListFilter } from '@lucide/vue'
+import { ArrowLeftRight, ListFilter } from '@lucide/vue'
 import { router } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { openNewEntry } from '~/lib/entry_form'
 import type { OtherEntry } from '~/lib/entries'
-import { inPeriod, monthName, periodName, shiftMonth, type Period } from '~/lib/months'
+import { inPeriod, monthName, setDates, type Dates, type Period } from '~/lib/months'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
 import Money from '~/components/money.vue'
+import PeriodPicker from '~/components/period_picker.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
 import EntryDays from '~/components/transactions/entry_days.vue'
 import FilterFields, { type Filters } from '~/components/transactions/filter_fields.vue'
@@ -26,7 +27,7 @@ const props = defineProps<{
   otherEntries: OtherEntry[]
   filters: {
     month: string | null
-    /** In place of a month, as the reports page links to */
+    /** Any first and last day, in place of a month */
     period: Period | null
     type: string | null
     accountId: number | null
@@ -40,6 +41,9 @@ const props = defineProps<{
   totals: { income: number; expense: number }
   hasAnyEntry: boolean
   currentMonth: string
+  today: string
+  /** What is shown and beside it, or this month for all time. "next" is null when it has not started. */
+  dates: { period: Period; previous: Period; next: Period | null }
   accounts: Data.AccountOption[]
   categories: Data.CategoryOption[]
   people: Data.User[]
@@ -61,14 +65,18 @@ const applied = computed<Filters>(() => ({
 const activeCount = computed(() => Object.values(applied.value).filter(Boolean).length)
 const none: Filters = { type: '', account: '', category: '', person: '', for: '', q: '' }
 
-/** The list's address for a month (null is all time), filters and page. A period stays unless a month is given. */
-function href(change: { month?: string | null; filters?: Filters; page?: number } = {}): string {
-  const month = change.month === undefined ? props.filters.month : change.month
+/** Null is all time */
+const shown = computed<Dates>(() => props.filters.period ?? props.filters.month)
+const mode = computed(() => {
+  if (props.filters.period) return 'range'
+  return props.filters.month ? 'month' : 'all'
+})
+
+/** The list's address with these dates, filters and page. What is left out stays, but for the page. */
+function href(change: { dates?: Dates; filters?: Filters; page?: number } = {}): string {
+  const dates = change.dates === undefined ? shown.value : change.dates
   const query = new URLSearchParams()
-  if (change.month === undefined && props.filters.period) {
-    query.set('from', props.filters.period.start)
-    query.set('to', props.filters.period.end)
-  } else if (month !== props.currentMonth) query.set('month', month ?? 'all')
+  if (dates !== props.currentMonth) setDates(query, dates)
   for (const [key, value] of Object.entries(change.filters ?? applied.value)) {
     if (value) query.set(key, value)
   }
@@ -97,15 +105,10 @@ function applyDraft() {
   apply(draft.value)
 }
 
-const datesLabel = computed(() => {
-  const { month, period } = props.filters
-  if (period) return periodName(period)
-  return month ? monthName(month) : 'All time'
-})
 const noneThen = computed(() => {
   const { month, period } = props.filters
   if (period) return `There are no entries ${inPeriod(period)}.`
-  return `There are no entries in ${month ? monthName(month) : 'All time'}.`
+  return month ? `There are no entries in ${monthName(month)}.` : 'There are no entries.'
 })
 
 const pageLink = 'h-11 md:h-9'
@@ -114,34 +117,24 @@ const pageLink = 'h-11 md:h-9'
 <template>
   <Page title="Transactions">
     <div class="flex flex-col gap-3">
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="flex items-center gap-1">
-          <Button v-if="filters.month" as-child variant="outline" class="size-11 md:size-9">
-            <Link
-              :href="href({ month: shiftMonth(filters.month, -1) })"
-              aria-label="Previous month"
-            >
-              <ChevronLeft />
-            </Link>
-          </Button>
-          <h2 class="min-w-32 text-center font-semibold" aria-live="polite">{{ datesLabel }}</h2>
-          <Button v-if="filters.month" as-child variant="outline" class="size-11 md:size-9">
-            <Link :href="href({ month: shiftMonth(filters.month, 1) })" aria-label="Next month">
-              <ChevronRight />
-            </Link>
-          </Button>
-        </div>
-        <Button as-child variant="ghost" class="h-11 md:h-9">
-          <Link :href="href({ month: filters.month ? null : currentMonth })">
-            {{ filters.month ? 'All time' : 'This month' }}
-          </Link>
-        </Button>
-        <Button variant="outline" class="ml-auto h-11 md:hidden" @click="openFilters">
+      <PeriodPicker
+        :mode="mode"
+        offers-all
+        :month="filters.month"
+        :current-month="currentMonth"
+        :today="today"
+        :period="dates.period"
+        :previous="dates.previous"
+        :next="dates.next"
+        :href-for="(target) => href({ dates: target })"
+      />
+      <div class="flex flex-wrap items-center gap-2" :class="{ 'md:hidden': !activeCount }">
+        <Button variant="outline" class="h-11 md:hidden" @click="openFilters">
           <ListFilter />
           Filters
           <Badge v-if="activeCount">{{ activeCount }}<span class="sr-only">active</span></Badge>
         </Button>
-        <Button v-if="activeCount" as-child variant="ghost" class="h-11 md:ml-auto md:h-9">
+        <Button v-if="activeCount" as-child variant="ghost" class="h-11 md:h-9">
           <Link :href="href({ filters: none })">Clear filters</Link>
         </Button>
       </div>
@@ -238,7 +231,7 @@ const pageLink = 'h-11 md:h-9'
               variant="outline"
               class="h-11 md:h-9"
             >
-              <Link :href="href({ month: null })">Show all time</Link>
+              <Link :href="href({ dates: null })">Show all time</Link>
             </Button>
           </div>
         </template>

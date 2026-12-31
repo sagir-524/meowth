@@ -7,7 +7,7 @@ import { changeableEntries } from '#services/access/account_access_service'
 import { lostRepayments } from '#services/access/departure_service'
 import { removeEntry, warnOfArchived } from '#services/ledger/entry_workflow_service'
 import { saveWithAttachments } from '#services/attachments/attachment_service'
-import { currentMonth } from '#utils/dates'
+import { aroundPeriod, monthOf, monthRange, today } from '#utils/dates'
 import { formatWithSign } from '#utils/money'
 import { filterOptions, formerChosen } from '#services/ledger/entry_options_service'
 import { findEntryOrFail, listEntries } from '#services/ledger/entry_query_service'
@@ -26,6 +26,10 @@ export default class TransactionsController {
       filters
     )
     const options = await filterOptions(member)
+    const date = today()
+    const thisMonth = monthOf(date)
+    // All time has no dates, so a date range starts from this month
+    const period = filters.period ?? monthRange(filters.month ?? thisMonth)
     const changeable = await changeableEntries(member, entries)
 
     return inertia.render('transactions/index', {
@@ -39,7 +43,9 @@ export default class TransactionsController {
       pagination,
       totals,
       hasAnyEntry,
-      currentMonth: currentMonth(),
+      currentMonth: thisMonth,
+      today: date,
+      dates: { period, ...aroundPeriod(period, date) },
       accounts: AccountOptionTransformer.transform(options.accounts),
       categories: CategoryOptionTransformer.transform(options.categories),
       people: UserTransformer.transform(options.people),

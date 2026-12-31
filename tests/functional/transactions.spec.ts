@@ -4,7 +4,16 @@ import Transaction from '#models/transaction'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { currentMonth, previousDay, today } from '#utils/dates'
+import {
+  addDays,
+  aroundPeriod,
+  currentMonth,
+  monthRange,
+  nextMonth,
+  previousDay,
+  previousMonth,
+  today,
+} from '#utils/dates'
 import { createEntry, type EntryInput } from '#services/ledger/ledger_service'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import {
@@ -648,6 +657,53 @@ test.group('Transactions, the list', (group) => {
       assert.equal(page.pagination.page, 1)
       assert.equal(page.pagination.total, 5)
     })
+
+  test('sends the dates that the picker steps to and starts from: {shown}')
+    .with([
+      { shown: 'this month', query: () => '', period: () => monthRange(currentMonth()) },
+      {
+        shown: 'an earlier month',
+        query: () => `?month=${previousMonth(currentMonth())}`,
+        period: () => monthRange(previousMonth(currentMonth())),
+      },
+      // Which has no dates of its own
+      { shown: 'all time', query: () => '?month=all', period: () => monthRange(currentMonth()) },
+      {
+        shown: 'a first and last day',
+        query: () => `?from=${addDays(today(), -9)}&to=${addDays(today(), -5)}`,
+        period: () => ({ start: addDays(today(), -9), end: addDays(today(), -5) }),
+      },
+    ])
+    .run(async ({ assert }, { query, period }) => {
+      const { visit } = await signedIn()
+
+      const { props } = await listPage(visit, query())
+
+      assert.equal(props.today, today())
+      assert.deepEqual(props.dates, { period: period(), ...aroundPeriod(period(), today()) })
+    })
+
+  test('keeps the other filters with a first and last day', async ({ assert }) => {
+    const { visit, home, lastMonth } = await entries()
+    const period = { start: lastMonth, end: today() }
+
+    const { filters } = await listPage(
+      visit,
+      `?from=${period.start}&to=${period.end}&type=expense&account=${home.cash.id}&q=o`
+    )
+
+    assert.deepInclude(filters, { month: null, type: 'expense', accountId: home.cash.id })
+    assert.deepInclude(filters, { period, search: 'o' })
+  })
+
+  test('shows this month for one that has not started', async ({ assert }) => {
+    const { visit } = await entries()
+
+    const page = await listPage(visit, `?month=${nextMonth(currentMonth())}`)
+
+    assert.equal(page.filters.month, currentMonth())
+    assert.equal(page.pagination.total, 5)
+  })
 
   test('pages 30 at a time and keeps the filters', async ({ assert }) => {
     const { visit, person } = await signedIn()

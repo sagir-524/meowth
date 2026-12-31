@@ -3,6 +3,19 @@
 /** The first and last day of a time, both included, as "YYYY-MM-DD" */
 export type Period = { start: string; end: string }
 
+/** What a page shows: a month, any first and last day, or null for all time */
+export type Dates = string | Period | null
+
+/** Puts dates into an address, as the list of entries and the reports page read them */
+export function setDates(query: URLSearchParams, dates: Dates) {
+  if (dates === null) query.set('month', 'all')
+  else if (typeof dates === 'string') query.set('month', dates)
+  else {
+    query.set('from', dates.start)
+    query.set('to', dates.end)
+  }
+}
+
 /** "2026-01" shifted by -1 is "2025-12" */
 export function shiftMonth(month: string, by: number) {
   const [year, number] = month.split('-').map(Number)

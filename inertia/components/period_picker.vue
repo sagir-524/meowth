@@ -1,35 +1,44 @@
 <script setup lang="ts">
 /**
- * What the reports are about: a month to step through, or any first and last day, for
- * people who count from one payday to the next. "hrefFor" gives the link to either,
- * keeping the page's other choices.
+ * The dates that a page shows: a month to step through, any first and last day, for
+ * people who count from one payday to the next, or all time where a page offers it.
+ * "hrefFor" gives the link to each, keeping the page's other choices.
  */
 import { computed, ref, watch } from 'vue'
 import { ChevronLeft, ChevronRight } from '@lucide/vue'
 import { parseDate } from '@internationalized/date'
 import { router } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
-import { periodName, type Period } from '~/lib/months'
+import { periodName, type Dates, type Period } from '~/lib/months'
 import DatePicker from '~/components/date_picker.vue'
 import FormField from '~/components/form_field.vue'
 import MonthSwitcher from '~/components/month_switcher.vue'
 import { Button } from '~/components/ui/button'
 
 const props = defineProps<{
-  /** Null while any other period is shown */
+  mode: 'month' | 'range' | 'all'
+  /** Whether all time can be chosen */
+  offersAll?: boolean
+  /** Null in any other mode */
   month: string | null
   currentMonth: string
   today: string
+  /** What is shown, or for all time what a date range starts from */
   period: Period
   previous: Period
   /** Null when it has not started */
   next: Period | null
-  hrefFor: (dates: string | Period) => string
+  hrefFor: (dates: Dates) => string
 }>()
 
 const modes = computed(() => [
-  { label: 'Month', href: props.hrefFor(props.month ?? props.currentMonth), on: !!props.month },
-  { label: 'Date range', href: props.hrefFor(props.period), on: !props.month },
+  {
+    mode: 'month',
+    label: 'Month',
+    href: props.hrefFor(props.month ?? props.currentMonth),
+  },
+  { mode: 'range', label: 'Date range', href: props.hrefFor(props.period) },
+  ...(props.offersAll ? [{ mode: 'all', label: 'All time', href: props.hrefFor(null) }] : []),
 ])
 
 const start = ref(props.period.start)
@@ -66,20 +75,17 @@ function show() {
 
 <template>
   <div class="flex flex-col gap-3">
-    <nav
-      aria-label="Month or date range"
-      class="bg-muted flex w-fit max-w-full gap-1 rounded-lg p-1"
-    >
+    <nav aria-label="Dates to show" class="bg-muted flex w-fit max-w-full gap-1 rounded-lg p-1">
       <Link
-        v-for="mode in modes"
-        :key="mode.label"
-        :href="mode.href"
+        v-for="item in modes"
+        :key="item.mode"
+        :href="item.href"
         preserve-state
         preserve-scroll
-        :aria-current="mode.on ? 'true' : undefined"
+        :aria-current="item.mode === mode ? 'true' : undefined"
         class="focus-visible:ring-ring text-muted-foreground aria-[current=true]:bg-background aria-[current=true]:text-foreground flex min-h-11 items-center rounded-md px-4 text-sm font-medium outline-none focus-visible:ring-[3px] aria-[current=true]:font-semibold aria-[current=true]:shadow-sm md:min-h-8"
       >
-        {{ mode.label }}
+        {{ item.label }}
       </Link>
     </nav>
 
@@ -89,6 +95,7 @@ function show() {
       :current-month="currentMonth"
       :href-for="(target) => hrefFor(target)"
     />
+    <h2 v-else-if="mode === 'all'" class="font-semibold" aria-live="polite">All time</h2>
     <template v-else>
       <form
         class="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap"

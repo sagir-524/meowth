@@ -1,5 +1,5 @@
 import { hasHiddenAccounts } from '#services/access/account_access_service'
-import { monthOf, monthRange, nextPeriod, previousMonth, previousPeriod, today } from '#utils/dates'
+import { aroundPeriod, monthOf, monthRange, today } from '#utils/dates'
 import {
   comparePeriods,
   compareTotals,
@@ -25,8 +25,7 @@ export default class ReportsController {
     // Any first and last day, or else a month
     const range = readPeriod(request.qs(), date)
     const period = range ?? monthRange(month)
-    const previous = range ? previousPeriod(range) : monthRange(previousMonth(month))
-    const next = nextPeriod(period)
+    const { previous, next } = aroundPeriod(period, date)
     // The chart has whole months only, up to the one in which the period ends
     const lastMonth = monthOf(period.end) < now ? monthOf(period.end) : now
 
@@ -36,8 +35,7 @@ export default class ReportsController {
       today: date,
       period,
       previous,
-      // Nothing can have been entered in one that has not started
-      next: next.start > date ? null : next,
+      next,
       series: await monthSeries(member, lastMonth, CHART_MONTHS),
       totals: compareTotals(
         await periodTotals(member, period),

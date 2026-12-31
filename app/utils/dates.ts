@@ -152,6 +152,19 @@ export function nextPeriod(period: Period): Period {
   }
 }
 
+/**
+ * The periods before and after one, to step to. "next" is null when it has not started,
+ * as nothing can have been entered in it.
+ */
+export function aroundPeriod(
+  period: Period,
+  now: string = today()
+): { previous: Period; next: Period | null } {
+  const next = nextPeriod(period)
+
+  return { previous: previousPeriod(period), next: next.start > now ? null : next }
+}
+
 /** How many whole months a period has, or 0 when it is not made of whole months */
 function wholeMonths({ start, end }: Period): number {
   const from = read(start, DATE)

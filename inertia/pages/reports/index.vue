@@ -2,16 +2,24 @@
 import { computed } from 'vue'
 import { Link } from '@adonisjs/inertia/vue'
 import { urlFor } from '~/client'
-import { inPeriod, monthName, periodName, shiftMonth, type Period } from '~/lib/months'
+import {
+  inPeriod,
+  monthName,
+  periodName,
+  setDates,
+  shiftMonth,
+  type Dates,
+  type Period,
+} from '~/lib/months'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
 import Money from '~/components/money.vue'
+import PeriodPicker from '~/components/period_picker.vue'
 import CategoryChart from '~/components/reports/category_chart.vue'
 import CategoryTable from '~/components/reports/category_table.vue'
 import ChangeNote from '~/components/reports/change_note.vue'
 import HiddenNote from '~/components/reports/hidden_note.vue'
 import MonthsChart from '~/components/reports/months_chart.vue'
-import PeriodPicker from '~/components/reports/period_picker.vue'
 import WhoPaidChart from '~/components/reports/who_paid_chart.vue'
 import WhoPaidTable from '~/components/reports/who_paid_table.vue'
 import { Card, CardContent } from '~/components/ui/card'
@@ -44,12 +52,9 @@ const props = defineProps<{
 /** What is shown: a month, or a period */
 const dates = computed(() => props.month ?? props.period)
 
-function href(target = dates.value, kind: Kind = props.comparison.kind) {
+function href(target: Dates = dates.value, kind: Kind = props.comparison.kind) {
   const query = new URLSearchParams()
-  if (typeof target !== 'string') {
-    query.set('from', target.start)
-    query.set('to', target.end)
-  } else if (target !== props.currentMonth) query.set('month', target)
+  if (target !== props.currentMonth) setDates(query, target)
   if (kind !== 'expense') query.set('kind', kind)
 
   const path = urlFor('reports.index')
@@ -107,6 +112,7 @@ const whoPaidBars = computed(() =>
   <Page title="Reports">
     <div class="flex flex-col gap-2">
       <PeriodPicker
+        :mode="month ? 'month' : 'range'"
         :month="month"
         :current-month="currentMonth"
         :today="today"
