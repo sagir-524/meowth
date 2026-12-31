@@ -1,6 +1,6 @@
 import Account from '#models/account'
 import Category from '#models/category'
-import User from '#models/user'
+import User, { displayNameSql } from '#models/user'
 import db from '@adonisjs/lucid/services/db'
 import { accountsToChoose } from '#services/access/account_access_service'
 import { onlyVisibleEntries } from '#services/access/visibility_service'
@@ -95,8 +95,7 @@ export async function entryFormOptions(member: Member): Promise<EntryFormOptions
     .join('users', 'users.id', 'accounts.user_id')
     .whereNull('accounts.archived_at')
     .select('accounts.id', 'accounts.name', 'accounts.type', 'accounts.user_id as userId')
-    // As "displayName" of the user model
-    .select(db.raw(`coalesce(nullif(users.full_name, ''), users.email) as owner`))
+    .select(db.raw(`${displayNameSql} as owner`))
     .orderByRaw('lower(accounts.name), accounts.id')
   const categories: EntryFormOptions['categories'] = await db
     .from('categories')
@@ -104,13 +103,11 @@ export async function entryFormOptions(member: Member): Promise<EntryFormOptions
     .where('household_id', householdId)
     .whereNull('archived_at')
     .orderByRaw('lower(name), id')
-  // As "displayName" of the user model
-  const name = `coalesce(nullif(full_name, ''), email)`
   const people: EntryFormOptions['people'] = await db
     .from('users')
     .whereIn('id', memberIds(member))
-    .select('id', db.raw(`${name} as name`))
-    .orderByRaw(`id = ? desc, lower(${name}), id`, [userId])
+    .select('id', db.raw(`${displayNameSql} as name`))
+    .orderByRaw(`id = ? desc, lower(${displayNameSql}), id`, [userId])
   const ownCash = accounts
     .filter((account) => account.type === 'cash' && account.userId === userId)
     .map((account) => account.id)

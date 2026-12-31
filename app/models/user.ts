@@ -4,6 +4,9 @@ import { compose } from '@adonisjs/core/helpers'
 import { withAuthFinder } from '@adonisjs/auth/mixins/lucid'
 import { DbRememberMeTokensProvider } from '@adonisjs/auth/session'
 
+/** "displayName" in SQL, for a query that reads no models. Keep the two the same. */
+export const displayNameSql = `coalesce(nullif(users.full_name, ''), users.email)`
+
 export default class User extends compose(UserSchema, withAuthFinder(hash)) {
   static rememberMeTokens = DbRememberMeTokensProvider.forModel(User)
 

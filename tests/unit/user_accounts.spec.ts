@@ -1,4 +1,4 @@
-import User from '#models/user'
+import User, { displayNameSql } from '#models/user'
 import Account from '#models/account'
 import Household from '#models/household'
 import db from '@adonisjs/lucid/services/db'
@@ -60,6 +60,20 @@ test.group('User accounts', (group) => {
     assert.isTrue(await hash.verify(user.password, valid.password))
     // Whoever runs the server vouches for the address
     assert.isNotNull(user.emailVerifiedAt)
+  })
+
+  test('is named the same in SQL as on the model', async ({ assert }) => {
+    for (const fullName of ['Account Test', '', null]) {
+      const user = await createUser(valid)
+      await user.merge({ fullName }).save()
+      const [row] = await db
+        .from('users')
+        .where('id', user.id)
+        .select(db.raw(`${displayNameSql} as name`))
+
+      assert.equal(row.name, user.displayName)
+      await user.delete()
+    }
   })
 
   test('puts the person in no household, without an account', async ({ assert }) => {

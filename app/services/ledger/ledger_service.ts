@@ -6,12 +6,14 @@ import { findBalance } from '#services/accounts/balance_service'
 import { today } from '#utils/dates'
 import { memberIds } from '#services/members/household_member_service'
 import {
+  categoryProblem,
   checkAccounts,
   checkAmountAndDate,
   checkCanChange,
   checkEntryIsThere,
   checkPerson,
   lockAccounts,
+  lockCategory,
   lockEntry,
   type Owners,
 } from '#services/ledger/entry_rules'
@@ -329,28 +331,17 @@ async function checkReferences(
   current: Transaction | null,
   client: TransactionClientContract
 ): Promise<Owners> {
-  const { householdId } = member
   const owners = await checkAccounts(member, row, current, client)
 
-  if (row.categoryId === null) {
+  if (row.type === 'transfer' || row.categoryId === null) {
     return owners
   }
 
-  const category = isId(row.categoryId)
-    ? await Category.query({ client }).where({ id: row.categoryId, householdId }).forShare().first()
-    : null
-  if (!category) {
-    throw new LedgerException('categoryId', 'This category does not exist')
-  }
-  if (category.kind !== row.type) {
-    throw new LedgerException('categoryId', `"${category.name}" is not an ${row.type} category`)
-  }
-  if (category.archivedAt && category.id !== current?.categoryId) {
-    throw new LedgerException(
-      'categoryId',
-      `"${category.name}" is archived. Choose another category`
-    )
-  }
+  const category = await lockCategory(member, row.categoryId, client)
+  const problem = categoryProblem(category, row.type, {
+    kept: row.categoryId === current?.categoryId,
+  })
+  if (problem) throw new LedgerException('categoryId', problem)
   await checkPerson(member, row.personalForId ?? null, client, current?.personalForId)
 
   return owners

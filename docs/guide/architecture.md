@@ -21,7 +21,7 @@
 
 - Controllers return `inertia.render('<page path>', props)`; pages live in `inertia/pages/**` and are resolved by path (`auth/login` → `inertia/pages/auth/login.vue`).
 - `app/middleware/inertia_middleware.ts` defines props shared with every page (`errors`, `user`, `householdId`, `households`, `preferences.theme` from the `app_theme` cookie, see [ui.md](ui.md)) and flash data (`success`, `error`). Its `share()` return type is inferred into `SharedProps`, which `inertia/types.ts` wires into `usePage()` typings — add shared data here, not per page.
-- Models passed to the frontend go through transformers (`app/transformers/*`, `BaseTransformer`), never raw models. `providers/api_provider.ts` also adds `ctx.serialize()` for JSON responses wrapped in `{ data }` with Lucid pagination metadata.
+- Models passed to the frontend go through transformers (`app/transformers/*`, `BaseTransformer`), never raw models. A query that reads no models gets a person's name from `displayNameSql` (`app/models/user.ts`), which is `displayName` in SQL. `providers/api_provider.ts` also adds `ctx.serialize()` for JSON responses wrapped in `{ data }` with Lucid pagination metadata.
 - On the client, forms and links reference routes by name via `@adonisjs/inertia/vue` (`<Form route="session.store">`, `<Link route=...>`); `inertia/client.ts` exposes the Tuyau client and `urlFor`. Pages pick a layout with `defineOptions({ layout: ... })` from `inertia/layouts/`.
 - SSR is off (`config/inertia.ts`); `inertia/ssr.ts` exists if it's enabled.
 
@@ -48,7 +48,7 @@
 - Before adding an area to a line, see whether the code belongs lower down or in `workflows/`. What the ledger needs of scheduled costs and limits is in `ledger/` for this reason (`scheduled_payment_service.ts`, `limit_check_queue_service.ts`), as are the notifications about invitations in `alerts/`.
 - `workflows/` is for work that puts steps of several areas in order, such as registering with an invitation, deleting an entry with its files, deleting a login, or what the worker does every minute. The rules of each step stay in its area. Controllers, commands and providers call it, and no other area does.
 - `member` and `client` are arguments of each call, never kept in a module. The worker and the commands work for many people, and a write joins the transaction of its caller.
-- `access/access_sql.ts` and `loans/loan_rules.ts` are only for their own folders. `ledger/entry_rules.ts` is also for the loans and scheduled costs, which write entries too, and never imports `ledger_service.ts`.
+- `access/access_sql.ts` and `loans/loan_rules.ts` are only for their own folders. `ledger/entry_rules.ts` is also for the loans, scheduled costs and limits, and never imports `ledger_service.ts`.
 - State for the whole process, such as mails being sent and open live streams, stays in a variable of its module that is not exported.
 - Write a class where something has several implementations, or a library expects one, as with the drivers in `attachments/` and `OneSignalTransport`. What has to be replaced as a whole goes through the container, as `Disk` does.
 

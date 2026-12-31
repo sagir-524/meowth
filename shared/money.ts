@@ -8,6 +8,15 @@
  */
 export const MAX_AMOUNT = 1_000_000_000_000
 
+/**
+ * What is wrong with an amount that someone gave, in words for them, or null. "what" is
+ * its name with the article.
+ */
+export function amountProblem(amount: number, what = 'an amount'): string | null {
+  if (!Number.isSafeInteger(amount) || amount <= 0) return `Enter ${what} greater than zero`
+  return amount > MAX_AMOUNT ? 'The amount is too large' : null
+}
+
 const PLAIN = /^\d+$/
 // The last three digits, then groups of two: 1,23,45,678
 const GROUPED = /^[1-9]\d?(?:,\d{2})*,\d{3}$/

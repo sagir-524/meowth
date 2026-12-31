@@ -3,8 +3,9 @@ import Category from '#models/category'
 import SavingsTarget from '#models/savings_target'
 import { DateTime } from 'luxon'
 import { currentMonth, isMonth } from '#utils/dates'
-import { MAX_AMOUNT } from '#shared/money'
+import { amountProblem } from '#shared/money'
 import { isId } from '#utils/ids'
+import { lockCategory } from '#services/ledger/entry_rules'
 import { categoryTotals, personalMonthTotals } from '#services/ledger/report_service'
 import type { HouseholdRef, Member, PersonRef } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -48,7 +49,7 @@ export async function setDefaultLimit(
   const fromMonth = currentMonth(now)
 
   await inTransaction({ client }, async (trx) => {
-    await lockCategory(household, categoryId, amount, trx)
+    await checkCategory(household, categoryId, amount, trx)
     await upsert('category_limits', { category_id: categoryId, from_month: fromMonth }, amount, trx)
   })
 }
@@ -68,7 +69,7 @@ export async function setMonthLimit(
   checkAmount(amount, 'limit')
 
   await inTransaction({ client }, async (trx) => {
-    await lockCategory(household, categoryId, amount, trx)
+    await checkCategory(household, categoryId, amount, trx)
     await upsert('budgets', { category_id: categoryId, month }, amount, trx)
   })
 }
@@ -83,7 +84,7 @@ export async function clearMonthLimit(
   checkMonth(month)
 
   await inTransaction({ client }, async (trx) => {
-    await lockCategory(household, categoryId, null, trx)
+    await checkCategory(household, categoryId, null, trx)
     await Budget.query({ client: trx }).where({ categoryId, month }).delete()
   })
 }
@@ -363,25 +364,21 @@ function checkMonth(month: string) {
 
 function checkAmount(amount: number | null, what: 'limit' | 'target') {
   if (amount === null) return
-  if (!Number.isSafeInteger(amount) || amount <= 0) {
-    throw new BudgetException('amount', `Enter a ${what} greater than zero`)
-  }
-  if (amount > MAX_AMOUNT) throw new BudgetException('amount', 'The amount is too large')
+  const problem = amountProblem(amount, `a ${what}`)
+  if (problem) throw new BudgetException('amount', problem)
 }
 
 /**
  * Locks the category of a limit and checks that it can have this one. Taking a
  * limit away from an archived category is fine.
  */
-async function lockCategory(
-  { householdId }: HouseholdRef,
+async function checkCategory(
+  household: HouseholdRef,
   id: number,
   amount: number | null,
   client: TransactionClientContract
 ) {
-  const category = isId(id)
-    ? await Category.query({ client }).where({ id, householdId }).forShare().first()
-    : null
+  const category = await lockCategory(household, id, client)
   if (!category) {
     throw new BudgetException('categoryId', 'This category does not exist')
   }

@@ -1,8 +1,10 @@
 import { test } from '@japa/runner'
 import {
+  amountProblem,
   compactTaka,
   formatTaka,
   InvalidAmountError,
+  MAX_AMOUNT,
   parseTaka,
   percentChange,
 } from '#shared/money'
@@ -101,6 +103,26 @@ test.group('Money', () => {
     .run(({ assert }, value) => {
       assert.throws(() => formatTaka(value), RangeError as any)
     })
+})
+
+test.group('Amounts that someone gives', () => {
+  test('refuses {amount}')
+    .with([
+      { amount: 0, problem: 'Enter an amount greater than zero' },
+      { amount: -1, problem: 'Enter an amount greater than zero' },
+      { amount: 10.5, problem: 'Enter an amount greater than zero' },
+      { amount: Number.NaN, problem: 'Enter an amount greater than zero' },
+      { amount: MAX_AMOUNT + 1, problem: 'The amount is too large' },
+    ])
+    .run(({ assert }, { amount, problem }) => {
+      assert.equal(amountProblem(amount), problem)
+    })
+
+  test('takes everything between, and says what the amount is for', ({ assert }) => {
+    assert.isNull(amountProblem(1))
+    assert.isNull(amountProblem(MAX_AMOUNT))
+    assert.equal(amountProblem(0, 'a limit'), 'Enter a limit greater than zero')
+  })
 })
 
 test.group('Money for reports', () => {

@@ -2,6 +2,7 @@ import db from '@adonisjs/lucid/services/db'
 import { viewableAccountIds } from '#services/access/account_access_service'
 import { onlyVisibleEntries } from '#services/access/visibility_service'
 import { monthRange, previousMonth, type Period } from '#utils/dates'
+import { displayNameSql } from '#models/user'
 import type { CategoryKind } from '#models/category'
 import type { HouseholdRef, Member, PersonRef } from '#services/members/member'
 import type { ReadOptions } from '#utils/in_transaction'
@@ -348,8 +349,7 @@ export async function periodContributions(
       ),
       each_member as (
         select users.id,
-          -- As "displayName" of the user model
-          coalesce(nullif(users.full_name, ''), users.email) as name,
+          ${displayNameSql} as name,
           members.left_at is not null as former,
           coalesce(paid.household, 0) as household,
           coalesce(paid.personal, 0) as personal,

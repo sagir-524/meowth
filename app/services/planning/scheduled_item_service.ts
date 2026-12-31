@@ -1,14 +1,18 @@
-import Account from '#models/account'
-import Category from '#models/category'
 import ScheduledItem from '#models/scheduled_item'
 import ScheduledPayment from '#models/scheduled_payment'
 import { addDays, isDate, today, type Frequency } from '#utils/dates'
-import { accessTo, cannotSpend } from '#services/access/account_access_service'
-import { checkPerson } from '#services/ledger/entry_rules'
+import { accessTo } from '#services/access/account_access_service'
+import {
+  accountProblem,
+  categoryProblem,
+  checkPerson,
+  lockAccounts,
+  lockCategory,
+} from '#services/ledger/entry_rules'
 import { createEntry } from '#services/ledger/ledger_service'
 import { isId } from '#utils/ids'
-import { MAX_AMOUNT } from '#shared/money'
-import { householdIdsOf, memberIds } from '#services/members/household_member_service'
+import { amountProblem } from '#shared/money'
+import { householdIdsOf } from '#services/members/household_member_service'
 import { saveNextDue, unpaidDates } from '#services/ledger/scheduled_payment_service'
 import type { HouseholdRef, Member, PersonRef } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -343,10 +347,8 @@ function toDetails(input: ScheduledItemInput) {
   if (name.length > 100) {
     throw new ScheduledItemException('name', 'The name must be 100 characters or fewer')
   }
-  if (!Number.isSafeInteger(amount) || amount <= 0) {
-    throw new ScheduledItemException('amount', 'Enter an amount greater than zero')
-  }
-  if (amount > MAX_AMOUNT) throw new ScheduledItemException('amount', 'The amount is too large')
+  const problem = amountProblem(amount)
+  if (problem) throw new ScheduledItemException('amount', problem)
   if (!FREQUENCIES.includes(frequency)) {
     throw new ScheduledItemException('frequency', 'Choose how often it is due')
   }
@@ -380,46 +382,19 @@ async function checkReferences(
   current: ScheduledItem | null,
   client: TransactionClientContract
 ): Promise<number | null> {
-  const { householdId } = member
   let ownerId: number | null = null
   if (accountId !== null) {
-    const account = isId(accountId)
-      ? await Account.query({ client })
-          .where('id', accountId)
-          .whereIn('userId', memberIds({ householdId }))
-          .forShare()
-          .first()
-      : null
+    const [account] = await lockAccounts(member, [accountId], client)
     const access = await accessTo(member, [accountId], client)
-    // Without access, its owner has left the household while this waited for the lock
-    if (!account || !access.has(accountId)) {
-      throw new ScheduledItemException('accountId', 'This account does not exist')
-    }
-    if (accountId !== current?.accountId && !access.get(accountId)?.spend) {
-      throw new ScheduledItemException('accountId', cannotSpend(account))
-    }
-    if (account.archivedAt && accountId !== current?.accountId) {
-      throw new ScheduledItemException(
-        'accountId',
-        `"${account.name}" is archived. Choose another account`
-      )
-    }
+    const kept = accountId === current?.accountId
+    const problem = accountProblem(account, access.get(accountId), { kept, needsSpend: !kept })
+    if (problem) throw new ScheduledItemException('accountId', problem)
     ownerId = account.userId
   }
 
-  const category = isId(categoryId)
-    ? await Category.query({ client }).where({ id: categoryId, householdId }).forShare().first()
-    : null
-  if (!category) throw new ScheduledItemException('categoryId', 'This category does not exist')
-  if (category.kind !== 'expense') {
-    throw new ScheduledItemException('categoryId', `"${category.name}" is not an expense category`)
-  }
-  if (category.archivedAt && categoryId !== current?.categoryId) {
-    throw new ScheduledItemException(
-      'categoryId',
-      `"${category.name}" is archived. Choose another category`
-    )
-  }
+  const category = await lockCategory(member, categoryId, client)
+  const problem = categoryProblem(category, 'expense', { kept: categoryId === current?.categoryId })
+  if (problem) throw new ScheduledItemException('categoryId', problem)
   await fromLedger(() => checkPerson(member, personalForId ?? null, client, current?.personalForId))
 
   return ownerId

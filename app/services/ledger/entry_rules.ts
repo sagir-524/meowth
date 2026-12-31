@@ -1,34 +1,32 @@
 import Account from '#models/account'
+import Category from '#models/category'
 import Transaction from '#models/transaction'
 import {
   accessTo,
   accountInCharge,
   cannotSpend,
   refusalToChange,
+  type Rights,
 } from '#services/access/account_access_service'
 import { canSeeEntry } from '#services/access/visibility_service'
 import { isMember, memberIds } from '#services/members/household_member_service'
 import { isDate, today } from '#utils/dates'
 import { isId } from '#utils/ids'
-import { MAX_AMOUNT } from '#shared/money'
+import { amountProblem } from '#shared/money'
 import LedgerException from '#exceptions/ledger_exception'
 import type { HouseholdRef, Member } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * The locks and checks of every change of an entry. Loans and scheduled costs use them
- * too, as they also write entries. "ledger_service.ts" says in which order they are
+ * too, as they also write entries, and limits lock their category here. "ledger_service.ts" says in which order they are
  * taken, and who may do what.
  */
 
 /** The amount and date rules of every entry, loan entries too */
 export function checkAmountAndDate(amount: number, date: string) {
-  if (!Number.isSafeInteger(amount) || amount <= 0) {
-    throw new LedgerException('amount', 'Enter an amount greater than zero')
-  }
-  if (amount > MAX_AMOUNT) {
-    throw new LedgerException('amount', 'The amount is too large')
-  }
+  const problem = amountProblem(amount)
+  if (problem) throw new LedgerException('amount', problem)
   if (!isDate(date)) {
     throw new LedgerException('date', 'Enter a valid date')
   }
@@ -51,6 +49,37 @@ export async function checkPerson(
   if (!isId(personalForId) || !(await isMember(household, personalForId, client))) {
     throw new LedgerException('personalForId', 'This person is not in your household')
   }
+}
+
+/**
+ * What is wrong with choosing an account, in words for people, or null. "kept" is for one
+ * that was saved there before, which can stay when it is archived. Ask it with the account
+ * locked, and with the rights that were read after that.
+ */
+export function accountProblem(
+  account: Pick<Account, 'name' | 'archivedAt'> | undefined,
+  rights: Pick<Rights, 'spend'> | undefined,
+  { kept, needsSpend }: { kept: boolean; needsSpend: boolean }
+): string | null {
+  // Without rights, its owner has left the household while this waited for the lock
+  if (!account || !rights) return 'This account does not exist'
+  if (needsSpend && !rights.spend) return cannotSpend(account)
+  if (account.archivedAt && !kept) return `"${account.name}" is archived. Choose another account`
+  return null
+}
+
+/** The same for a category, which has to be of one kind */
+export function categoryProblem(
+  category: Pick<Category, 'name' | 'kind' | 'archivedAt'> | null,
+  kind: Category['kind'],
+  { kept }: { kept: boolean }
+): string | null {
+  if (!category) return 'This category does not exist'
+  if (category.kind !== kind) return `"${category.name}" is not an ${kind} category`
+  if (category.archivedAt && !kept) {
+    return `"${category.name}" is archived. Choose another category`
+  }
+  return null
 }
 
 /** The accounts of an entry, or of one that is about to be saved */
@@ -87,16 +116,11 @@ export async function checkAccounts(
     }
 
     const account = accounts.find((item) => item.id === id)
-    // Without access, its owner has left the household while this waited for the lock
-    if (!account || !access.has(id)) {
-      throw new LedgerException(field, 'This account does not exist')
-    }
-    if (id === accountInCharge(row) && !access.get(id)?.spend) {
-      throw new LedgerException(field, cannotSpend(account))
-    }
-    if (account.archivedAt && !currentAccounts.includes(id)) {
-      throw new LedgerException(field, `"${account.name}" is archived. Choose another account`)
-    }
+    const problem = accountProblem(account, access.get(id), {
+      kept: currentAccounts.includes(id),
+      needsSpend: id === accountInCharge(row),
+    })
+    if (problem) throw new LedgerException(field, problem)
   }
 
   const ownerOf = (id: number | null) => accounts.find((item) => item.id === id)?.userId ?? null
@@ -172,4 +196,14 @@ export function lockAccounts(
     .whereIn('userId', memberIds(household))
     .orderBy('id')
     .forShare()
+}
+
+/** Locks a category "for share", or gives null for one that the household does not have */
+export async function lockCategory(
+  { householdId }: HouseholdRef,
+  id: number,
+  client: TransactionClientContract
+): Promise<Category | null> {
+  if (!isId(id)) return null
+  return Category.query({ client }).where({ id, householdId }).forShare().first()
 }
