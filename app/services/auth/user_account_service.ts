@@ -6,11 +6,8 @@ import { SessionCollection } from '@adonisjs/session'
 import { errors as vineErrors } from '@vinejs/vine'
 import { DateTime } from 'luxon'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
-import { confirming } from '#services/auth/confirmed_address_service'
 import { endTokens, lockPerson } from '#services/auth/email_token_service'
-import { provesAddress } from '#services/households/invitation_service'
 import { closeStreamsOf } from '#services/system/live_stream_service'
-import { clientNetwork, countTowards } from '#services/auth/rate_limit_service'
 import {
   createUserValidator,
   EMAIL_TAKEN,
@@ -19,19 +16,16 @@ import {
 } from '#validators/user'
 
 /**
- * Accounts of people. They are made by registering, or on the server with the
- * "user:*" ace commands and the seeder.
+ * Accounts of people. They are made by registering (registration_service.ts), or on the
+ * server with the "user:*" ace commands and the seeder.
  */
 
-type NewUser = {
+export type NewUser = {
   fullName: string
   email: string
   password: string
   passwordConfirmation: string
 }
-
-/** Within an hour, those refused because the email is taken included */
-export const REGISTRATIONS_PER_IP = 10
 
 /**
  * Adds a person, for whom whoever runs the server vouches: their address counts
@@ -41,35 +35,8 @@ export async function createUser(data: NewUser) {
   return addUser(data, (user) => User.create({ ...user, emailVerifiedAt: DateTime.now() }))
 }
 
-/**
- * Adds someone who registered in the app, with an address that is still to be
- * verified. It is counted first, because the error for a taken address tells who
- * has an account. Throws "E_TOO_MANY_REQUESTS" at the limit.
- *
- * The hash of an open invitation's link proves the address it was sent to, so
- * that one is verified at once. Any other address is not.
- */
-export async function registerUser(data: NewUser, ip: string, invitationLink: string | null) {
-  await countTowards([
-    {
-      key: `register:${clientNetwork(ip)}`,
-      requests: REGISTRATIONS_PER_IP,
-      duration: '1 hour',
-    },
-  ])
-
-  return addUser(data, async (fields) => {
-    const isProved = await provesAddress(invitationLink, fields.email)
-
-    return confirming(async (client, confirm) => {
-      const user = await User.create({ ...fields, emailVerifiedAt: null }, { client })
-      if (isProved) await confirm(user)
-      return user
-    })
-  })
-}
-
-async function addUser(
+/** Checks the fields and adds the person with "create". Refuses an address that is taken. */
+export async function addUser(
   data: NewUser,
   create: (fields: Omit<NewUser, 'passwordConfirmation'>) => Promise<User>
 ) {

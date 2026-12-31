@@ -6,8 +6,9 @@ import type { HouseholdRef } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
- * Which due dates of a scheduled item are unpaid. The ledger uses this file, so
- * it must not import the ledger.
+ * Which due dates of a scheduled item are unpaid. It is here and not with the
+ * scheduled costs because those use the ledger, and deleting an expense has to make
+ * its date unpaid again. So it must not import "ledger_service.ts".
  *
  * Unpaid are all dates of the schedule, from its anchor on, that have no
  * payment, and every "reopened" date: a "scheduled_payments" row whose expense

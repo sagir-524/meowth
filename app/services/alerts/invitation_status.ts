@@ -1,7 +1,7 @@
 import type Invitation from '#models/invitation'
 import { DateTime } from 'luxon'
 
-/** Apart from the invitations service, for what that service itself uses */
+/** Apart from the invitations service, as the alerts need it and must not import that */
 
 export type InvitationStatus = 'open' | 'expired' | NonNullable<Invitation['outcome']>
 

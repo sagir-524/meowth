@@ -2,7 +2,7 @@
 
 ## Accounts and sign-in
 
-Anyone can register at `/register` (`registerUser`), and then has to confirm their email address (see below). Accounts can also be made on the server, where passwords are only typed at hidden prompts (never add them as arguments or flags). Those count as confirmed, since whoever runs the server vouches for them:
+Anyone can register at `/register` (`registerUser` in `app/services/workflows/registration_service.ts`), and then has to confirm their email address (see below). Accounts can also be made on the server, where passwords are only typed at hidden prompts (never add them as arguments or flags). Those count as confirmed, since whoever runs the server vouches for them:
 
 - `node ace user:create` — prompts for full name, email and password. The person has no household until they create one in the app
 - `node ace db:seed` — creates the people listed in `database/seeders/user_seeder.ts` who have no account yet, prompting for each password, and puts those without a household in one, "Home"

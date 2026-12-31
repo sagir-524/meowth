@@ -2,7 +2,7 @@ import db from '@adonisjs/lucid/services/db'
 import { viewableAccountIds } from '#services/access/account_access_service'
 import { onlyVisibleEntries } from '#services/access/visibility_service'
 import { monthRange, previousMonth, type Period } from '#utils/dates'
-import type { CategoryKind } from '#services/planning/category_service'
+import type { CategoryKind } from '#models/category'
 import type { HouseholdRef, Member, PersonRef } from '#services/members/member'
 import type { ReadOptions } from '#utils/in_transaction'
 

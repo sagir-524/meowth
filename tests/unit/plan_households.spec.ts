@@ -37,7 +37,7 @@ import {
   updateScheduledItem,
   type ScheduledItemInput,
 } from '#services/planning/scheduled_item_service'
-import { costPaidBy } from '#services/planning/scheduled_payment_service'
+import { costPaidBy } from '#services/ledger/scheduled_payment_service'
 import { upcoming } from '#services/planning/upcoming_service'
 import { createOtherHousehold, createPerson, enter, memberFor } from '#tests/helpers/households'
 import {

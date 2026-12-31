@@ -15,8 +15,8 @@ import {
   lockEntry,
   type Owners,
 } from '#services/ledger/entry_rules'
-import { queueLimitCheck, spendingOf } from '#services/planning/limit_check_queue_service'
-import { lockPaymentOf, reopenPayment } from '#services/planning/scheduled_payment_service'
+import { queueLimitCheck, spendingOf } from '#services/ledger/limit_check_queue_service'
+import { lockPaymentOf, reopenPayment } from '#services/ledger/scheduled_payment_service'
 import type { Member } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { isId } from '#utils/ids'

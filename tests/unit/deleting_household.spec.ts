@@ -21,7 +21,7 @@ import { beforeDeleting, deleteHousehold } from '#services/households/household_
 import { createHousehold, findMember, MAX_HOUSEHOLDS } from '#services/households/household_service'
 import type { Member } from '#services/members/member'
 import { answerInvitation, invitationsFor } from '#services/households/invitation_service'
-import { notifyInvited } from '#services/households/invitation_alert_service'
+import { notifyInvited } from '#services/alerts/invitation_alert_service'
 import { leaveHousehold } from '#services/households/leaving_service'
 import { createEntry } from '#services/ledger/ledger_service'
 import { MAX_AMOUNT } from '#utils/money'

@@ -1,7 +1,7 @@
 import type User from '#models/user'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
-import { notifyConfirmed } from '#services/households/invitation_alert_service'
+import { notifyConfirmed } from '#services/alerts/invitation_alert_service'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**

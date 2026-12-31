@@ -7,7 +7,7 @@ import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import { deliverAlerts, saveAlert } from '#services/alerts/alert_delivery_service'
-import { statusOf } from '#services/households/invitation_status'
+import { statusOf } from '#services/alerts/invitation_status'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**

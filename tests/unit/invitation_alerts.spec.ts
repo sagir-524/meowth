@@ -22,7 +22,7 @@ import {
   INVITED_PER_WEEK,
   notifyInvited,
   sweepInvitations,
-} from '#services/households/invitation_alert_service'
+} from '#services/alerts/invitation_alert_service'
 import {
   answerInvitation,
   cancelInvitation,
@@ -32,7 +32,8 @@ import {
 import { listNotifications, unreadCount } from '#services/alerts/notification_service'
 import { resetPasswordWithLink } from '#services/auth/password_reset_service'
 import { pushesSettled, sweepPushes } from '#services/alerts/push_delivery_service'
-import { createUser, registerUser } from '#services/auth/user_account_service'
+import { createUser } from '#services/auth/user_account_service'
+import { registerUser } from '#services/workflows/registration_service'
 import { createOtherHousehold, createPerson, enter, removePeople } from '#tests/helpers/households'
 import { invitationsSettled, inviteTo, IP, ownerOf } from '#tests/helpers/invitations'
 import { waitForLocks } from '#tests/helpers/ledger'

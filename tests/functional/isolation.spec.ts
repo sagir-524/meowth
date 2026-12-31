@@ -18,7 +18,7 @@ import {
   updateLoan,
   updateRepayment,
 } from '#services/loans/loan_service'
-import { costPaidBy } from '#services/planning/scheduled_payment_service'
+import { costPaidBy } from '#services/ledger/scheduled_payment_service'
 import { inertiaPage } from '#tests/helpers/browser'
 import { MARK } from '#tests/helpers/full_household'
 import {

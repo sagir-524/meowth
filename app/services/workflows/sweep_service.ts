@@ -1,7 +1,7 @@
 import logger from '@adonisjs/core/services/logger'
 import { setTimeout } from 'node:timers/promises'
 import { sweepPushes } from '#services/alerts/push_delivery_service'
-import { sweepInvitations } from '#services/households/invitation_alert_service'
+import { sweepInvitations } from '#services/alerts/invitation_alert_service'
 import { sweepRemovals } from '#services/mail/onesignal_removal_service'
 import { sweepLimitChecks } from '#services/planning/limit_check_service'
 import { runReminders } from '#services/planning/reminder_service'

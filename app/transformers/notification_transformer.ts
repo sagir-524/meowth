@@ -1,4 +1,4 @@
-import { statusOf } from '#services/households/invitation_status'
+import { statusOf } from '#services/alerts/invitation_status'
 import { alertMessage, type ListedNotification } from '#services/alerts/notification_service'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 

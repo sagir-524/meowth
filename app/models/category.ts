@@ -13,3 +13,5 @@ export default class Category extends CategorySchema {
   @hasMany(() => Transaction)
   declare transactions: HasMany<typeof Transaction>
 }
+
+export type CategoryKind = Category['kind']

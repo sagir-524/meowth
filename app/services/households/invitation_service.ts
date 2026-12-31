@@ -13,8 +13,8 @@ import { membersOf } from '#services/members/household_member_service'
 import { joinHousehold } from '#services/households/household_service'
 import { safeId } from '#utils/ids'
 import type { HouseholdRef, Member } from '#services/members/member'
-import { notifyInvited, saveAnswerAlert } from '#services/households/invitation_alert_service'
-import { statusOf } from '#services/households/invitation_status'
+import { notifyInvited, saveAnswerAlert } from '#services/alerts/invitation_alert_service'
+import { statusOf } from '#services/alerts/invitation_status'
 import { sendMail } from '#services/mail/mail_service'
 import {
   addressKey,

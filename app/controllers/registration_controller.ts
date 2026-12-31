@@ -3,7 +3,7 @@ import { sendVerification } from '#services/auth/email_verification_service'
 import { invitationLink, invitedAddress } from '#services/households/invitation_link_service'
 import { formError, isTooMany, waitFor } from '#services/auth/rate_limit_service'
 import { signIn } from '#services/auth/sign_in_service'
-import { registerUser } from '#services/auth/user_account_service'
+import { registerUser } from '#services/workflows/registration_service'
 import { registrationValidator } from '#validators/user'
 
 export default class RegistrationController {

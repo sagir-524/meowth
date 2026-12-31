@@ -7,13 +7,13 @@ import logger from '@adonisjs/core/services/logger'
 import { limitStatuses } from '#services/planning/budget_service'
 import { deliverAlerts, saveAlert } from '#services/alerts/alert_delivery_service'
 import { findMemberIds } from '#services/members/household_member_service'
-import { spendingOf } from '#services/planning/limit_check_queue_service'
+import { spendingOf } from '#services/ledger/limit_check_queue_service'
 import type Notification from '#models/notification'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * The worker's side of limit alerts: turns the changes noted by the ledger into
- * alerts (see app/services/planning/limit_check_queue_service.ts).
+ * alerts (see app/services/ledger/limit_check_queue_service.ts).
  *
  * A check looks at the totals of this moment, not of when the expense was
  * saved. Two people saving at once cannot see each other's expense yet, but

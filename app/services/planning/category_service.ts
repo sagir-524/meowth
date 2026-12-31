@@ -1,4 +1,4 @@
-import Category from '#models/category'
+import Category, { type CategoryKind } from '#models/category'
 import ScheduledItem from '#models/scheduled_item'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
@@ -23,8 +23,6 @@ import CategoryException from '#exceptions/category_exception'
  * under its parent only while the parent is locked, so two people acting at
  * once cannot build a third level or an active child under an archived parent.
  */
-
-export type CategoryKind = Category['kind']
 
 export type CategoryInput = {
   name: string

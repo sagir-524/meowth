@@ -15,7 +15,7 @@ import { deleteCategory } from '#services/planning/category_service'
 import { deleteEntry, updateEntry } from '#services/ledger/ledger_service'
 import { runLimitCheck } from '#services/planning/limit_check_service'
 import { categoryTotals, monthTotals } from '#services/ledger/report_service'
-import { firstUnpaidDate, unpaidDates } from '#services/planning/scheduled_payment_service'
+import { firstUnpaidDate, unpaidDates } from '#services/ledger/scheduled_payment_service'
 import {
   createScheduledItem,
   deleteScheduledItem,

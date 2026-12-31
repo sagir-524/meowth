@@ -42,7 +42,7 @@ import { FAILURES_PER_EMAIL_AND_IP, throttleLogin } from '#services/auth/login_t
 import { errors as authErrors } from '@adonisjs/auth'
 import { alertMessages, listNotifications } from '#services/alerts/notification_service'
 import { createScheduledItem } from '#services/planning/scheduled_item_service'
-import { registerUser } from '#services/auth/user_account_service'
+import { registerUser } from '#services/workflows/registration_service'
 import { benEverywhere, figuresOf, giveFile, placesOf } from '#tests/helpers/deleted_login'
 import {
   costing,
