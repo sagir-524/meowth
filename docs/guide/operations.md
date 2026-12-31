@@ -70,7 +70,7 @@ On SIGTERM, and for the worker also on SIGINT, a process finishes what it has (`
 ## Logs
 
 - On the server, read them with `docker compose logs web` or `worker` in `/srv/apps/meowth`. Docker keeps the last 50 MB of each (`deploy/compose.yaml`).
-- Logs are structured (pino): JSON lines on stdout in production, the same fields printed for people elsewhere. Pass details as an object, not inside the message: `logger.error({ err, limitCheckId }, 'Could not check limits')`.
+- Logs are structured (pino): JSON lines on stdout in production, the same fields printed for people elsewhere, on one line except for the stack of an error. Pass details as an object, not inside the message: `logger.error({ err, limitCheckId }, 'Could not check limits')`.
 - Log an error as `err`, never under another name: `visibleError` (`app/services/query_log.ts`) then takes out the values that PostgreSQL repeats, such as an address that exists already or a whole refused row.
 - Every line logged while a request is handled has its `request_id`, from `ctx.logger` and from the shared `logger` service alike (`mixin` in `config/logger.ts`, which needs `useAsyncLocalStorage`). The response carries it as `X-Request-Id`. An id that arrives in that header is kept.
 - `start/logging.ts` logs finished requests (`info`), and in development also queries (`debug`), for the web server and the worker. Outside development the URL is logged without its query string, which can hold search text. A new column or table with secrets must be added to `SECRET` in `app/services/query_log.ts`.

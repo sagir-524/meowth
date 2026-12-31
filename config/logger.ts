@@ -41,11 +41,11 @@ const loggerConfig = defineConfig({
 
       /**
        * Configure where logs are written.
-       * Pretty logs in development, stdout in production.
+       * Pretty logs in development, one line each (an error keeps its stack), JSON in production.
        */
       transport: {
         targets: targets()
-          .pushIf(!app.inProduction, targets.pretty())
+          .pushIf(!app.inProduction, targets.pretty({ singleLine: true }))
           .pushIf(app.inProduction, targets.file({ destination: 1 }))
           .toArray(),
       },
