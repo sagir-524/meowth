@@ -8,7 +8,8 @@ import { computed, watch } from 'vue'
 import { useForm, usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
-import { usableAccounts } from '~/lib/accounts'
+import { usableAccounts, withArchived } from '~/lib/accounts'
+import { changedFiles, followToday, keepOpenWhenGone, useFormFiles } from '~/lib/forms'
 import { formatTaka } from '~/lib/money'
 import DatePicker from '~/components/date_picker.vue'
 import FormField from '~/components/form_field.vue'
@@ -59,40 +60,20 @@ watch(
   () => form.predatesApp,
   () => form.clearErrors()
 )
-watch(
-  () => [form.attachments, form.removeAttachmentIds],
-  () => form.clearErrors('attachments')
-)
-watch(
+const { progress } = useFormFiles(form)
+// A date that cannot be changed stays as it was saved
+followToday(
+  form,
   () => options.value.today,
-  (now, before) => {
-    // A date that cannot be changed stays as it was saved
-    if (props.money && form.date === before) form.date = now
-  }
+  () => props.money
 )
 
 /** Those the person can add expenses to, and the one that this loan already uses */
 const accounts = computed(() =>
-  usableAccounts(
-    [...options.value.accounts, ...(used?.archived ? [{ ...used, canSpend: false }] : [])],
-    used?.id,
-    form.accountId
-  )
+  usableAccounts(withArchived(options.value.accounts, used), used?.id, form.accountId)
 )
 
-/**
- * A loan that was deleted or hidden while the form was open answers with a 404
- * page, which would replace the form and lose what was typed
- */
-function keepOpen(response: { status: number }) {
-  if (response.status !== 404) return
-  form.clearErrors()
-  form.setError(
-    'loan' as 'amount',
-    'This loan is no longer there, or you can no longer see it. Nothing was saved.'
-  )
-  return false
-}
+const keepOpen = keepOpenWhenGone(form, 'loan', 'loan')
 
 function save() {
   if (form.processing) return
@@ -100,14 +81,11 @@ function save() {
   form.transform(({ accountId, attachments, removeAttachmentIds, ...data }) => ({
     ...data,
     dueOn: data.dueOn || null,
-    // Files make Inertia send the form as multipart, so they are only there
-    // when there are some
     ...(data.predatesApp
       ? {}
       : {
           accountId: accountId || null,
-          ...(attachments.length ? { attachments } : {}),
-          ...(removeAttachmentIds.length ? { removeAttachmentIds } : {}),
+          ...changedFiles({ attachments, removeAttachmentIds }),
         }),
   }))
   const visit = {
@@ -259,9 +237,7 @@ const segment =
       v-model:removed="form.removeAttachmentIds"
       :existing="opening?.attachments ?? []"
       :error="errors.attachments"
-      :progress="
-        form.processing && form.attachments.length ? (form.progress?.percentage ?? 0) : undefined
-      "
+      :progress="progress"
     />
     <p v-else-if="errors.attachments" role="alert" class="text-destructive text-sm">
       {{ errors.attachments }}

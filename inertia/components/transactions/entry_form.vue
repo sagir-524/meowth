@@ -11,7 +11,8 @@ import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { useConfirm } from '~/composables/use_confirm'
 import { formatTaka } from '~/lib/money'
-import { usableAccounts } from '~/lib/accounts'
+import { usableAccounts, withArchived } from '~/lib/accounts'
+import { changedFiles, followToday, keepOpenWhenGone, useFormFiles } from '~/lib/forms'
 import DatePicker from '~/components/date_picker.vue'
 import FormField from '~/components/form_field.vue'
 import MoneyInput from '~/components/money_input.vue'
@@ -43,8 +44,6 @@ const id = (value?: number | null) => (value ? String(value) : '')
 const banks = usableAccounts(props.options.accounts).filter((account) => account.type === 'bank')
 /** What this entry takes its money from, or puts it in, as it was saved */
 const saved = entry ? (entry.fromAccount ?? entry.toAccount)?.id : undefined
-/** Someone can delete it, or take the right to see it away, while the form is open */
-const GONE = 'This entry is no longer there, or you can no longer see it. Nothing was saved.'
 
 const type = ref<Type>(entry && entry.type !== 'loan' ? entry.type : 'expense')
 /** The account an expense leaves, or an income arrives in */
@@ -81,22 +80,13 @@ const errors = computed(() => form.errors as typeof form.errors & { entry?: stri
 
 watch(type, () => form.clearErrors())
 watch(forWhom, () => form.clearErrors('personalForId'))
-watch(
-  () => [form.attachments, form.removeAttachmentIds],
-  () => form.clearErrors('attachments')
-)
-watch(
-  () => props.options.today,
-  (now, before) => {
-    if (form.date === before) form.date = now
-  }
-)
+const { progress } = useFormFiles(form)
+followToday(form, () => props.options.today)
 
 /** Active accounts, and the archived ones that this entry already uses */
-const accounts = computed(() => {
-  const used = [entry?.fromAccount, entry?.toAccount].filter((account) => account?.archived)
-  return [...props.options.accounts, ...used.map((account) => ({ ...account!, canSpend: false }))]
-})
+const accounts = computed(() =>
+  withArchived(props.options.accounts, entry?.fromAccount, entry?.toAccount)
+)
 /** Those offered for "Paid from", "Received in" and "From". "To" offers them all. */
 const sources = computed(() =>
   usableAccounts(accounts.value, saved, type.value === 'transfer' ? fromId.value : accountId.value)
@@ -154,32 +144,20 @@ function swap() {
 
 const addAnother = ref(false)
 
-/**
- * An entry that was deleted or hidden while it was open answers with a 404 page,
- * which would replace the form and lose what was typed
- */
-function keepOpen(response: { status: number }) {
-  if (response.status !== 404) return
-  form.clearErrors()
-  form.setError('entry' as 'amount', GONE)
-  return false
-}
+const keepOpen = keepOpenWhenGone(form, 'entry', 'entry')
 
 function save(another: boolean) {
   if (form.processing) return
   addAnother.value = another
 
   form.transform((data) => {
-    const { amount, date, note, attachments, removeAttachmentIds } = data
-    // Files make Inertia send the form as multipart, so they are only there
-    // when there are some
+    const { amount, date, note } = data
     const details = {
       type: type.value,
       amount,
       date,
       note,
-      ...(attachments.length ? { attachments } : {}),
-      ...(removeAttachmentIds.length ? { removeAttachmentIds } : {}),
+      ...changedFiles(data),
     }
     if (type.value === 'transfer') {
       return { ...details, fromAccountId: fromId.value, toAccountId: toId.value }
@@ -346,9 +324,7 @@ function remove() {
         v-model:removed="form.removeAttachmentIds"
         :existing="entry?.attachments ?? []"
         :error="errors.attachments"
-        :progress="
-          form.processing && form.attachments.length ? (form.progress?.percentage ?? 0) : undefined
-        "
+        :progress="progress"
       />
     </template>
 

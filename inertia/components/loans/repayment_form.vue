@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /** Adds or changes money paid back on a loan */
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
 import { useForm, usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
-import { usableAccounts } from '~/lib/accounts'
+import { usableAccounts, withArchived } from '~/lib/accounts'
+import { changedFiles, followToday, keepOpenWhenGone, useFormFiles } from '~/lib/forms'
 import { formatTaka, taka } from '~/lib/money'
 import DatePicker from '~/components/date_picker.vue'
 import FormField from '~/components/form_field.vue'
@@ -39,23 +40,11 @@ const form = useForm({
 /** "loan" and "repayment" are errors about the thing itself */
 const errors = computed(() => form.errors as Partial<Record<string, string>>)
 
-watch(
-  () => [form.attachments, form.removeAttachmentIds],
-  () => form.clearErrors('attachments')
-)
-watch(
-  () => options.value.today,
-  (now, before) => {
-    if (form.date === before) form.date = now
-  }
-)
+const { progress } = useFormFiles(form)
+followToday(form, () => options.value.today)
 
 const accounts = computed(() =>
-  usableAccounts(
-    [...options.value.accounts, ...(used?.archived ? [{ ...used, canSpend: false }] : [])],
-    used?.id,
-    form.accountId
-  )
+  usableAccounts(withArchived(options.value.accounts, used), used?.id, form.accountId)
 )
 
 function fillIn() {
@@ -63,19 +52,7 @@ function fillIn() {
   form.clearErrors('amount')
 }
 
-/**
- * A loan that was deleted or hidden while the form was open answers with a 404
- * page, which would replace the form and lose what was typed
- */
-function keepOpen(response: { status: number }) {
-  if (response.status !== 404) return
-  form.clearErrors()
-  form.setError(
-    'repayment' as 'amount',
-    'This loan is no longer there, or you can no longer see it. Nothing was saved.'
-  )
-  return false
-}
+const keepOpen = keepOpenWhenGone(form, 'repayment', 'loan')
 
 function save() {
   if (form.processing) return
@@ -83,8 +60,7 @@ function save() {
   form.transform(({ attachments, removeAttachmentIds, ...data }) => ({
     ...data,
     accountId: data.accountId || null,
-    ...(attachments.length ? { attachments } : {}),
-    ...(removeAttachmentIds.length ? { removeAttachmentIds } : {}),
+    ...changedFiles({ attachments, removeAttachmentIds }),
   }))
   const visit = {
     preserveScroll: true,
@@ -156,9 +132,7 @@ function save() {
       v-model:removed="form.removeAttachmentIds"
       :existing="entry?.attachments ?? []"
       :error="errors.attachments"
-      :progress="
-        form.processing && form.attachments.length ? (form.progress?.percentage ?? 0) : undefined
-      "
+      :progress="progress"
     />
 
     <Button type="submit" class="h-11 w-full md:h-9" :disabled="form.processing">

@@ -10,6 +10,7 @@ import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { personName } from '~/lib/accounts'
 import { formerLabel } from '~/lib/entries'
+import { keepOpenWhenGone } from '~/lib/forms'
 import { Button } from '~/components/ui/button'
 import { Label } from '~/components/ui/label'
 import { Switch } from '~/components/ui/switch'
@@ -74,19 +75,7 @@ function warning(person: Person) {
     : 'After you save, you can no longer manage this loan, and you may not see it.'
 }
 
-/**
- * A loan that was deleted or hidden while the form was open answers with a 404
- * page, which would replace the form and lose what was chosen
- */
-function keepOpen(response: { status: number }) {
-  if (response.status !== 404) return
-  form.clearErrors()
-  form.setError(
-    'loan' as 'everyone',
-    'This loan is no longer there, or you can no longer see it. Nothing was saved.'
-  )
-  return false
-}
+const keepOpen = keepOpenWhenGone(form, 'loan', 'loan')
 
 function save() {
   if (form.processing) return

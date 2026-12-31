@@ -62,6 +62,15 @@ export function usableAccounts<T extends { id: number; canSpend?: boolean }>(
   return accounts.filter((account) => account.canSpend || kept.includes(String(account.id)))
 }
 
+/** The accounts to choose from, with the archived ones that what is being changed already uses */
+export function withArchived<Account, Used extends { archived?: boolean }>(
+  accounts: Account[],
+  ...used: (Used | null | undefined)[]
+) {
+  const archived = used.filter((account) => account?.archived)
+  return [...accounts, ...archived.map((account) => ({ ...account!, canSpend: false }))]
+}
+
 /**
  * How to name accounts. Two people can use the same name for theirs, so those
  * that are not one's own come with their owner.

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /** Records the expense for one due date of a scheduled cost */
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
 import { useForm, usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { formatTaka } from '~/lib/money'
 import { usableAccounts, usePersonalLabel } from '~/lib/accounts'
+import { followToday } from '~/lib/forms'
 import { longDate } from '~/lib/scheduled'
 import DatePicker from '~/components/date_picker.vue'
 import FormField from '~/components/form_field.vue'
@@ -39,12 +40,7 @@ const form = useForm({
 const accounts = computed(() => usableAccounts(options.value.accounts, form.fromAccountId))
 const errors = computed(() => form.errors as Partial<Record<string, string>>)
 
-watch(
-  () => options.value.today,
-  (now, before) => {
-    if (form.date === before) form.date = now
-  }
-)
+followToday(form, () => options.value.today)
 
 function pay() {
   if (form.processing) return
