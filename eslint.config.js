@@ -8,6 +8,41 @@ export default configApp(
   // Built by Vite
   { ignores: ['public/assets/**'] },
   {
+    name: 'layers: controllers',
+    files: ['app/controllers/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@adonisjs/lucid/services/db',
+              message: 'Controllers read and write through a service.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    name: 'layers: services',
+    files: ['app/services/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              // Not "group", which takes a leading "#" for a comment
+              regex: '^#(controllers|middleware)/',
+              message: 'Services do not know what calls them.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     name: 'inertia-vue ts overrides',
     files: ['inertia/**/*.ts'],
     rules: {
