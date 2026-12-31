@@ -40,19 +40,20 @@ Test suites (defined in `adonisrc.ts`): `tests/unit/`, `tests/functional/`, `tes
 
 The details are in `docs/guide/`, one file for each area. **Read the guide of an area before you change or review code in it**, and every guide that applies: a new route that saves an expense needs households, ledger and account access. They hold rules that the code alone does not show.
 
-| Guide                                                       | Read it for                                                                                                                    |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| [architecture.md](docs/guide/architecture.md)               | Generated files, middleware, Inertia, transformers, imports, layouts, navigation. Read it first for a new page, route or model |
-| [accounts-and-email.md](docs/guide/accounts-and-email.md)   | Registering, sign-in, sessions, passwords, rate limits, links in mails, sending mail                                           |
-| [households.md](docs/guide/households.md)                   | Members, the open household, `X-Household-Id`, the isolation test, invitations                                                 |
-| [account-access.md](docs/guide/account-access.md)           | Who may see, use and manage an account, the privacy test, account screens, shared money form pieces                            |
-| [ledger.md](docs/guide/ledger.md)                           | Paisa, dates, the shape of entries, personal costs, categories, lock order, report figures                                     |
-| [entries.md](docs/guide/entries.md)                         | The entry form, the list and its filters, attached files and uploads                                                           |
-| [limits.md](docs/guide/limits.md)                           | Category limits, the savings target, `/budgets`, limit alerts and the worker                                                   |
-| [notifications.md](docs/guide/notifications.md)             | Saved alerts and their words, live messages (Transmit), web push                                                               |
-| [scheduled-and-loans.md](docs/guide/scheduled-and-loans.md) | Scheduled costs, reminders, card bills, Safe to spend, loans                                                                   |
-| [ui.md](docs/guide/ui.md)                                   | Tailwind, shadcn-vue, theme, dashboard, reports and charts                                                                     |
-| [operations.md](docs/guide/operations.md)                   | Deploying, Docker, S3, stopping, logs                                                                                          |
+| Guide                                                       | Read it for                                                                                                                           |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| [architecture.md](docs/guide/architecture.md)               | Words, generated files, middleware, Inertia, transformers, imports, layouts, navigation. Read it first for a new page, route or model |
+| [accounts-and-email.md](docs/guide/accounts-and-email.md)   | Registering, sign-in, sessions, passwords, rate limits, links in mails, sending mail                                                  |
+| [households.md](docs/guide/households.md)                   | Members, the open household, `X-Household-Id`, the isolation test, invitations                                                        |
+| [account-access.md](docs/guide/account-access.md)           | Who may see, use and manage an account, the privacy test, account screens, shared money form pieces                                   |
+| [ledger.md](docs/guide/ledger.md)                           | Paisa, dates, the shape of entries, personal costs, categories, report figures                                                        |
+| [locks.md](docs/guide/locks.md)                             | The order in which every write locks rows, and why                                                                                    |
+| [entries.md](docs/guide/entries.md)                         | The entry form, the list and its filters, attached files and uploads                                                                  |
+| [limits.md](docs/guide/limits.md)                           | Category limits, the savings target, `/budgets`, limit alerts and the worker                                                          |
+| [notifications.md](docs/guide/notifications.md)             | Saved alerts and their words, live messages (Transmit), web push                                                                      |
+| [scheduled-and-loans.md](docs/guide/scheduled-and-loans.md) | Scheduled costs, reminders, card bills, Safe to spend, loans                                                                          |
+| [ui.md](docs/guide/ui.md)                                   | Tailwind, shadcn-vue, theme, dashboard, reports and charts                                                                            |
+| [operations.md](docs/guide/operations.md)                   | Deploying, Docker, S3, stopping, logs                                                                                                 |
 
 When a change makes a guide wrong, correct it in the same change. Put new details in the guide, and only what every task needs in this file.
 
@@ -67,7 +68,7 @@ When a change makes a guide wrong, correct it in the same change. Put new detail
 - **Household data needs a `Member`** (`memberOf(ctx)`). An id of another household behaves like one that does not exist.
 - **What someone may not see does not exist for them**, and no message or figure may hint at it. Only `app/services/access/` decides. Leave private figures out on the server, not on the screen.
 - **Every new route** needs a case in `tests/functional/isolation.spec.ts` and, if signed in, `tests/functional/privacy.spec.ts`. A new table is filled in `tests/helpers/full_household.ts`.
-- **Lock order**: entry, scheduled item or loan, accounts by id, category, members, household storage. Ask for rights after the accounts are locked.
+- **Lock order**: household, entry, scheduled cost or loan, accounts by id, category, members, household storage, see locks.md. Ask for rights after the accounts are locked.
 - **Sign people in only with `signIn`**, and set `email_verified_at` only through `confirming`.
 - Nothing may tell whether an email address has an account, except registering with it. What would show in the time an answer takes goes into `afterAnswer`.
 - Never log or show passwords, tokens, push endpoints or addresses. New secret columns go in `SECRET` (`app/utils/query_log.ts`).
