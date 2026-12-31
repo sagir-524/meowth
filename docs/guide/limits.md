@@ -26,7 +26,7 @@ An expense that reaches a limit goes through these steps:
 2. The worker runs `runLimitCheck(id)` (`app/services/planning/limit_check_service.ts`): in one transaction it saves the `notifications` with one `notification_recipients` row per current member of the expense's household (`saveAlert`, shared with reminders, always takes its `recipients`), and `done_at`. It looks at current totals, not those when the expense was saved.
 3. `deliverAlerts(alerts)` in `app/services/alerts/alert_delivery_service.ts` runs after that commit. Live messages and web push go there. It never throws, is called once and is not retried; web push makes up for that with its own rows (see [notifications.md](notifications.md)).
 
-- Never await a dispatch while saving: with Redis down it takes about 10 seconds to fail. The row is what counts. The worker (`commands/worker.ts`) also sweeps unfinished rows at start and every minute without Redis, and removes finished ones after 30 days.
+- Never await a dispatch while saving: with Redis down it takes about 10 seconds to fail. The row is what counts. The worker also sweeps unfinished rows at start and every minute without Redis (`SWEEPS` in `app/services/system/sweep_service.ts`, where any other sweep goes too), and removes finished ones after 30 days.
 - The worker locks the entry before its `limit_checks` row, like deleting an entry does.
 - Read alerts with `app/services/alerts/notification_service.ts`. They keep a copy of the names and amounts, since the expense and category can be deleted.
 - `config/queue.ts` uses the main Redis connection and its key prefix. `queue:work` is not registered, because it has no sweep. `@adonisjs/queue` is experimental, so keep its version exact.

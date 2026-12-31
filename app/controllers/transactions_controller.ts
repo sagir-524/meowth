@@ -2,16 +2,14 @@ import AccountOptionTransformer from '#transformers/account_option_transformer'
 import CategoryOptionTransformer from '#transformers/category_option_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
 import UserTransformer from '#transformers/user_transformer'
-import { createEntry, deleteEntry, updateEntry } from '#services/ledger/ledger_service'
+import { createEntry, updateEntry } from '#services/ledger/ledger_service'
 import { changeableEntries } from '#services/access/account_access_service'
 import { lostRepayments } from '#services/access/departure_service'
-import { deleteLostRepayment } from '#services/loans/loan_service'
-import { removeFiles, saveWithAttachments } from '#services/attachments/attachment_service'
+import { removeEntry, warnOfArchived } from '#services/ledger/entry_workflow_service'
+import { saveWithAttachments } from '#services/attachments/attachment_service'
 import { currentMonth } from '#utils/dates'
-import { costPaidBy } from '#services/planning/scheduled_payment_service'
 import { formatWithSign } from '#utils/money'
 import {
-  archivedBalanceWarnings,
   filterOptions,
   findEntryOrFail,
   formerChosen,
@@ -72,7 +70,6 @@ export default class TransactionsController {
     const { params, request, session } = ctx
     const member = memberOf(ctx)
     const before = await findEntryOrFail(member, params.id)
-    const accounts = [before.fromAccountId, before.toAccountId]
     const input = await validateEntry(request)
 
     const changes = { add: ctx.uploads ?? [], removeIds: await validateRemovals(request) }
@@ -84,37 +81,25 @@ export default class TransactionsController {
     )
 
     session.flash('success', `Saved ${input.type} of ${formatWithSign(input.amount)}`)
-    await this.#warn(ctx, [...accounts, entry.fromAccountId, entry.toAccountId])
+    await warnOfArchived(session, member, [before, entry])
     this.#back(ctx)
   }
 
   async destroy(ctx: HttpContext) {
     const { params, session } = ctx
     const member = memberOf(ctx)
-    const { id, loanPart } = await findEntryOrFail(member, params.id)
-
-    // Asked first, as deleting the entry removes the link
-    const cost = await costPaidBy(member, id)
+    const found = await findEntryOrFail(member, params.id)
 
     // A button without a form
     await toastRefusal(ctx, async () => {
-      const entry =
-        loanPart === 'repayment'
-          ? await deleteLostRepayment(id, member)
-          : await deleteEntry(id, member)
-      await removeFiles(entry.attachments.map((attachment) => attachment.storagePath))
-      const due = cost === null ? '' : `. "${cost}" is due again`
-      const what = loanPart ?? entry.type
+      const { entry, dueAgain } = await removeEntry(found, member)
+      const due = dueAgain === null ? '' : `. "${dueAgain}" is due again`
+      const what = found.loanPart ?? entry.type
       session.flash('success', `Deleted ${what} of ${formatWithSign(entry.amount)}${due}`)
-      await this.#warn(ctx, [entry.fromAccountId, entry.toAccountId])
+      await warnOfArchived(session, member, [entry])
     })
 
     this.#back(ctx)
-  }
-
-  async #warn(ctx: HttpContext, accountIds: (number | null)[]) {
-    const warnings = await archivedBalanceWarnings(memberOf(ctx), accountIds)
-    if (warnings.length) ctx.session.flash('warning', warnings.join('. '))
   }
 
   /** To the page the form was opened on, with its filters */

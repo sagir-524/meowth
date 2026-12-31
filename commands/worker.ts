@@ -1,11 +1,9 @@
-import { setTimeout } from 'node:timers/promises'
 import QueueWork from '@adonisjs/queue/commands/queue_work'
 
-const SWEEP_INTERVAL = 60_000
-
 /**
- * The package's own worker, "queue:work", plus a sweep that needs no Redis. So
- * run this one: "queue:work" is left out of adonisrc.ts on purpose.
+ * The package's own worker, "queue:work", plus a sweep that needs no Redis
+ * (app/services/system/sweep_service.ts). So run this one: "queue:work" is left out of
+ * adonisrc.ts on purpose.
  */
 export default class Worker extends QueueWork {
   static commandName = 'worker'
@@ -30,46 +28,13 @@ export default class Worker extends QueueWork {
     await super.run()
   }
 
-  /** At once, for what happened while no worker ran, then every minute */
   async #sweep(signal: AbortSignal) {
     // Imported here because models and services need the booted app
-    const { sweepLimitChecks } = await import('#services/planning/limit_check_service')
-    const { runReminders } = await import('#services/planning/reminder_service')
-    const { sweepInvitations } = await import('#services/households/invitation_alert_service')
-    const { sweepPushes } = await import('#services/alerts/push_delivery_service')
-    const { sweepRemovals } = await import('#services/mail/onesignal_removal_service')
+    const { keepSweeping } = await import('#services/system/sweep_service')
     const { pushKeys } = await import('#services/alerts/push_keys')
     const logger = await this.app.container.make('logger')
 
     if (!pushKeys()) logger.info('Web push is not set up, so alerts only appear in the app')
-
-    while (!signal.aborted) {
-      try {
-        await sweepLimitChecks(signal)
-      } catch (error) {
-        logger.error({ err: error }, 'Could not look for unfinished limit checks')
-      }
-      try {
-        if (!signal.aborted) await runReminders(new Date(), signal)
-      } catch (error) {
-        logger.error({ err: error }, "Could not make today's reminders. Trying again in a minute")
-      }
-      try {
-        await sweepInvitations(signal)
-      } catch (error) {
-        logger.error({ err: error }, 'Could not look for invitations that nobody was told of')
-      }
-      try {
-        await sweepPushes()
-      } catch (error) {
-        logger.error({ err: error }, 'Could not look for unsent pushes')
-      }
-      try {
-        await sweepRemovals(signal)
-      } catch (error) {
-        logger.error({ err: error }, 'Could not look for addresses that OneSignal has to forget')
-      }
-      await setTimeout(SWEEP_INTERVAL, undefined, { signal }).catch(() => {})
-    }
+    await keepSweeping(signal)
   }
 }

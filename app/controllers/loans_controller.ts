@@ -2,22 +2,20 @@ import LoanTransformer from '#transformers/loan_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
 import UserTransformer from '#transformers/user_transformer'
 import { changeableEntries } from '#services/access/account_access_service'
-import { deliverAlerts } from '#services/alerts/alert_delivery_service'
-import { removeFiles, saveWithAttachments } from '#services/attachments/attachment_service'
 import { today } from '#utils/dates'
 import { membersOf } from '#services/households/household_member_service'
-import { saveRepaidAlert } from '#services/loans/loan_alert_service'
-import { setSharing, sharingOf } from '#services/loans/loan_sharing_service'
+import { sharingOf } from '#services/loans/loan_sharing_service'
 import { formatWithSign } from '#utils/money'
-import { archivedBalanceWarnings } from '#services/ledger/transaction_service'
+import { warnOfArchived } from '#services/ledger/entry_workflow_service'
 import {
-  addRepayment,
-  createLoan,
-  deleteLoan,
-  deleteRepayment,
-  updateLoan,
-  updateRepayment,
-} from '#services/loans/loan_service'
+  changeLoan,
+  changeRepayment,
+  recordLoan,
+  recordRepayment,
+  removeLoan,
+  removeRepayment,
+  shareLoan,
+} from '#services/loans/loan_workflow_service'
 import {
   findLoan,
   listLoans,
@@ -30,8 +28,6 @@ import { validateRemovals } from '#validators/transaction'
 import { errors as lucidErrors } from '@adonisjs/lucid'
 import { memberOf } from '#middleware/household_middleware'
 import type { Member } from '#services/households/member'
-import type Notification from '#models/notification'
-import type Transaction from '#models/transaction'
 import type { HttpContext, HttpRequest } from '@adonisjs/core/http'
 import AttachmentException from '#exceptions/attachment_exception'
 import { toastRefusal } from '#utils/refusals'
@@ -52,9 +48,6 @@ async function findRepaymentOrFail(member: Member, params: HttpContext['params']
 
   return entry
 }
-
-const accountsOf = (entry: Transaction | null | undefined) =>
-  entry ? [entry.fromAccountId, entry.toAccountId] : []
 
 async function readLoan(request: HttpRequest) {
   const { dueOn, note, accountId, predatesApp, ...input } =
@@ -132,23 +125,9 @@ export default class LoansController {
     const { request, response, session } = ctx
     const member = memberOf(ctx)
     const input = await readLoan(request)
-    let id: number
+    if (input.predatesApp) await refuseFiles(ctx)
 
-    if (input.predatesApp) {
-      await refuseFiles(ctx)
-      const { loan } = await createLoan(input, member)
-      id = loan.id
-    } else {
-      const opening = await saveWithAttachments(
-        async (client) => {
-          const saved = await createLoan(input, member, { client })
-          return saved.opening!
-        },
-        { add: ctx.uploads ?? [], removeIds: [] },
-        member
-      )
-      id = opening.loanId!
-    }
+    const id = await recordLoan(input, ctx.uploads ?? [], member)
 
     session.flash('success', `Added loan of ${formatWithSign(input.amount)}`)
     response.redirect().toRoute('loans.show', { id })
@@ -160,24 +139,13 @@ export default class LoansController {
     const before = await findLoanOrFail(member, params.id)
     const { id, predatesApp } = before.loan
     const input = await readLoan(request)
+    if (predatesApp) await refuseFiles(ctx)
+    const files = { add: ctx.uploads ?? [], removeIds: await validateRemovals(request) }
 
-    if (predatesApp) {
-      await refuseFiles(ctx)
-      await updateLoan(id, input, member)
-    } else {
-      const changes = { add: ctx.uploads ?? [], removeIds: await validateRemovals(request) }
-      const opening = await saveWithAttachments(
-        async (client) => {
-          const saved = await updateLoan(id, input, member, { client })
-          return saved.opening!
-        },
-        changes,
-        member
-      )
-      const replaced = before.entries.find((entry) => entry.loanPart === 'opening')
-      await this.#warn(ctx, [...accountsOf(replaced), ...accountsOf(opening)])
-    }
+    const opening = await changeLoan(before.loan, input, files, member)
 
+    const replaced = before.entries.find((entry) => entry.loanPart === 'opening')
+    await warnOfArchived(session, member, [replaced, opening])
     session.flash('success', 'Saved the loan')
     await this.#toLoan(ctx, id)
   }
@@ -188,8 +156,7 @@ export default class LoansController {
     const { loan } = await findLoanOrFail(member, params.id)
     const input = await request.validateUsing(loanSharingValidator)
 
-    const { alert } = await setSharing(loan.id, input, member)
-    if (alert) await deliverAlerts([alert])
+    await shareLoan(loan.id, input, member)
 
     session.flash('success', 'Saved who can see the loan')
     // They may have taken it away from themselves
@@ -203,10 +170,9 @@ export default class LoansController {
     const { loan } = await findLoanOrFail(member, params.id)
 
     const deleted = await toastRefusal(ctx, async () => {
-      const { opening, storagePaths } = await deleteLoan(loan.id, member)
-      await removeFiles(storagePaths)
+      const opening = await removeLoan(loan.id, member)
       session.flash('success', `Deleted the loan of ${formatWithSign(loan.amount)}`)
-      await this.#warn(ctx, accountsOf(opening))
+      await warnOfArchived(session, member, [opening])
     })
     if (!deleted) return this.#toLoan(ctx, loan.id)
 
@@ -218,20 +184,8 @@ export default class LoansController {
     const member = memberOf(ctx)
     const { loan } = await findLoanOrFail(member, params.id)
     const input = await readRepayment(request)
-    const alerts: Notification[] = []
 
-    await saveWithAttachments(
-      async (client) => {
-        const entry = await addRepayment(loan.id, input, member, { client })
-        const alert = await saveRepaidAlert(entry, member, client)
-        if (alert) alerts.push(alert)
-        return entry
-      },
-      { add: ctx.uploads ?? [], removeIds: [] },
-      member
-    )
-    // Only now, as a refused file takes back the repayment and the news of it
-    await deliverAlerts(alerts)
+    await recordRepayment(loan.id, input, ctx.uploads ?? [], member)
 
     session.flash('success', `Added repayment of ${formatWithSign(input.amount)}`)
     response.redirect().toRoute('loans.show', { id: loan.id })
@@ -241,18 +195,13 @@ export default class LoansController {
     const { params, request, session } = ctx
     const member = memberOf(ctx)
     const before = await findRepaymentOrFail(member, params)
-    const replaced = accountsOf(before)
     const input = await readRepayment(request)
     const changes = { add: ctx.uploads ?? [], removeIds: await validateRemovals(request) }
 
-    const entry = await saveWithAttachments(
-      (client) => updateRepayment(before.id, input, member, { client }),
-      changes,
-      member
-    )
+    const entry = await changeRepayment(before.id, input, changes, member)
 
     session.flash('success', `Saved repayment of ${formatWithSign(input.amount)}`)
-    await this.#warn(ctx, [...replaced, ...accountsOf(entry)])
+    await warnOfArchived(session, member, [before, entry])
     await this.#toLoan(ctx, before.loanId!)
   }
 
@@ -263,10 +212,9 @@ export default class LoansController {
     const { id, loanId } = await findRepaymentOrFail(member, params)
 
     await toastRefusal(ctx, async () => {
-      const entry = await deleteRepayment(id, member)
-      await removeFiles(entry.attachments.map((file) => file.storagePath))
+      const entry = await removeRepayment(id, member)
       session.flash('success', `Deleted repayment of ${formatWithSign(entry.amount)}`)
-      await this.#warn(ctx, accountsOf(entry))
+      await warnOfArchived(session, member, [entry])
     })
 
     await this.#toLoan(ctx, loanId!)
@@ -280,10 +228,5 @@ export default class LoansController {
     const redirect = ctx.response.redirect()
     if (await findLoan(memberOf(ctx), id)) return redirect.toRoute('loans.show', { id })
     redirect.toRoute('loans.index')
-  }
-
-  async #warn(ctx: HttpContext, accountIds: (number | null)[]) {
-    const warnings = await archivedBalanceWarnings(memberOf(ctx), accountIds)
-    if (warnings.length) ctx.session.flash('warning', warnings.join('. '))
   }
 }
