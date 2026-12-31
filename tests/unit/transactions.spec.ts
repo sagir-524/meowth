@@ -5,7 +5,11 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import { previousDay, today } from '#utils/dates'
 import { createEntry } from '#services/ledger/ledger_service'
 import { entryFormOptions } from '#services/ledger/entry_options_service'
-import { archivedBalanceWarnings, listEntries } from '#services/ledger/entry_query_service'
+import {
+  archivedBalanceWarnings,
+  archivedWarning,
+  listEntries,
+} from '#services/ledger/entry_query_service'
 import { readFilters } from '#validators/transaction'
 import {
   createAccount,
@@ -106,6 +110,25 @@ test.group('Transaction list service', (group) => {
     assert.deepEqual(
       await archivedBalanceWarnings(memberFor(person), [active.id, empty.id, null]),
       []
+    )
+  })
+
+  test('warns in one text about every archived account of the entries', async ({ assert }) => {
+    const member = memberFor(await createPerson())
+    const archivedAt = DateTime.now()
+    const bank = await createAccount({ name: 'Bank A', openingBalance: 500, archivedAt })
+    const other = await createAccount({ name: 'Bank B', openingBalance: 700, archivedAt })
+    const active = await createAccount({ openingBalance: 500 })
+    const between = (from: number | null, to: number | null) => ({
+      fromAccountId: from,
+      toAccountId: to,
+    })
+
+    assert.isNull(await archivedWarning(member, [null, undefined, between(active.id, null)]))
+    assert.equal(
+      await archivedWarning(member, [between(bank.id, active.id), between(null, other.id)]),
+      '"Bank A" is archived but now holds ৳5.00. Restore it to include it in your totals. ' +
+        '"Bank B" is archived but now holds ৳7.00. Restore it to include it in your totals'
     )
   })
 

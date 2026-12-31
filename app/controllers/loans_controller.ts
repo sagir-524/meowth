@@ -6,7 +6,7 @@ import { today } from '#utils/dates'
 import { membersOf } from '#services/members/household_member_service'
 import { sharingOf } from '#services/loans/loan_sharing_service'
 import { formatWithSign } from '#shared/money'
-import { warnOfArchived } from '#services/workflows/entry_workflow_service'
+import { archivedWarning } from '#services/ledger/entry_query_service'
 import {
   changeLoan,
   changeRepayment,
@@ -31,6 +31,7 @@ import type { Member } from '#services/members/member'
 import type { HttpContext, HttpRequest } from '@adonisjs/core/http'
 import AttachmentException from '#exceptions/attachment_exception'
 import { toastRefusal } from '#utils/refusals'
+import { toastWarning } from '#utils/toasts'
 
 /** A loan that the member can see with its entries, or a 404 */
 async function findLoanOrFail(member: Member, id: number) {
@@ -145,7 +146,7 @@ export default class LoansController {
     const opening = await changeLoan(before.loan, input, files, member)
 
     const replaced = before.entries.find((entry) => entry.loanPart === 'opening')
-    await warnOfArchived(session, member, [replaced, opening])
+    toastWarning(ctx, await archivedWarning(member, [replaced, opening]))
     session.flash('success', 'Saved the loan')
     await this.#toLoan(ctx, id)
   }
@@ -172,7 +173,7 @@ export default class LoansController {
     const deleted = await toastRefusal(ctx, async () => {
       const opening = await removeLoan(loan.id, member)
       session.flash('success', `Deleted the loan of ${formatWithSign(loan.amount)}`)
-      await warnOfArchived(session, member, [opening])
+      toastWarning(ctx, await archivedWarning(member, [opening]))
     })
     if (!deleted) return this.#toLoan(ctx, loan.id)
 
@@ -201,7 +202,7 @@ export default class LoansController {
     const entry = await changeRepayment(before.id, input, changes, member)
 
     session.flash('success', `Saved repayment of ${formatWithSign(input.amount)}`)
-    await warnOfArchived(session, member, [before, entry])
+    toastWarning(ctx, await archivedWarning(member, [before, entry]))
     await this.#toLoan(ctx, before.loanId!)
   }
 
@@ -214,7 +215,7 @@ export default class LoansController {
     await toastRefusal(ctx, async () => {
       const entry = await removeRepayment(id, member)
       session.flash('success', `Deleted repayment of ${formatWithSign(entry.amount)}`)
-      await warnOfArchived(session, member, [entry])
+      toastWarning(ctx, await archivedWarning(member, [entry]))
     })
 
     await this.#toLoan(ctx, loanId!)

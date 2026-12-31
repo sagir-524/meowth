@@ -5,16 +5,17 @@ import UserTransformer from '#transformers/user_transformer'
 import { createEntry, updateEntry } from '#services/ledger/ledger_service'
 import { changeableEntries } from '#services/access/account_access_service'
 import { lostRepayments } from '#services/access/departure_service'
-import { removeEntry, warnOfArchived } from '#services/workflows/entry_workflow_service'
+import { removeEntry } from '#services/workflows/entry_workflow_service'
 import { saveWithAttachments } from '#services/attachments/attachment_service'
 import { aroundPeriod, monthOf, monthRange, today } from '#utils/dates'
 import { formatWithSign } from '#shared/money'
 import { filterOptions, formerChosen } from '#services/ledger/entry_options_service'
-import { findEntryOrFail, listEntries } from '#services/ledger/entry_query_service'
+import { archivedWarning, findEntryOrFail, listEntries } from '#services/ledger/entry_query_service'
 import { readFilters, validateEntry, validateRemovals } from '#validators/transaction'
 import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'
 import { toastRefusal } from '#utils/refusals'
+import { toastWarning } from '#utils/toasts'
 
 export default class TransactionsController {
   async index(ctx: HttpContext) {
@@ -83,7 +84,7 @@ export default class TransactionsController {
     )
 
     session.flash('success', `Saved ${input.type} of ${formatWithSign(input.amount)}`)
-    await warnOfArchived(session, member, [before, entry])
+    toastWarning(ctx, await archivedWarning(member, [before, entry]))
     this.#back(ctx)
   }
 
@@ -98,7 +99,7 @@ export default class TransactionsController {
       const due = dueAgain === null ? '' : `. "${dueAgain}" is due again`
       const what = found.loanPart ?? entry.type
       session.flash('success', `Deleted ${what} of ${formatWithSign(entry.amount)}${due}`)
-      await warnOfArchived(session, member, [entry])
+      toastWarning(ctx, await archivedWarning(member, [entry]))
     })
 
     this.#back(ctx)

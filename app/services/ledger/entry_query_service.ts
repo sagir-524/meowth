@@ -1,7 +1,7 @@
 import Account from '#models/account'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
-import { accessTo, viewableAccountIds } from '#services/access/account_access_service'
+import { accessTo, accountsOf, viewableAccountIds } from '#services/access/account_access_service'
 import { onlyVisibleEntries, onlyVisibleLoans } from '#services/access/visibility_service'
 import { findBalance } from '#services/accounts/balance_service'
 import { monthRange, type Period } from '#utils/dates'
@@ -295,4 +295,17 @@ export async function archivedBalanceWarnings(
   }
 
   return warnings
+}
+
+/**
+ * The words for a toast if one of these entries, as they were and as they are, left money
+ * on an archived account, or null
+ */
+export async function archivedWarning(
+  member: Member,
+  entries: (Pick<Transaction, 'fromAccountId' | 'toAccountId'> | null | undefined)[]
+): Promise<string | null> {
+  const accountIds = entries.flatMap((entry) => (entry ? accountsOf(entry) : []))
+  const warnings = await archivedBalanceWarnings(member, accountIds)
+  return warnings.length ? warnings.join('. ') : null
 }
