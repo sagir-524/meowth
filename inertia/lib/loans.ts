@@ -1,5 +1,6 @@
 /** How loans and their entries are worded. The household shares them, hence "us" and "we". */
 import type { Data } from '@generated/data'
+import { personName } from '~/lib/accounts'
 
 export const directionLabel = (direction: Data.Loan['direction']) =>
   direction === 'lent' ? 'Lent' : 'Borrowed'
@@ -20,3 +21,22 @@ export const isOverdue = (loan: Data.Loan, today: string) =>
 
 /** For the length of the bar only */
 export const repaidShare = (loan: Data.Loan) => `${(loan.repaid / loan.amount) * 100}%`
+
+/** "Shared with you and Shanta" */
+export function sharedWith(
+  { everyone, people }: { everyone: boolean; people: { userId: number }[] },
+  members: Data.User[],
+  ownId?: number
+) {
+  if (everyone) return 'Shared with everyone'
+
+  const names = people.flatMap(({ userId }) => {
+    if (userId === ownId) return ['you']
+    const member = members.find((item) => item.id === userId)
+    return member ? [personName(member)] : []
+  })
+  if (!names.length) return 'Not shared with anyone'
+
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
+  return `Shared with ${list}`
+}

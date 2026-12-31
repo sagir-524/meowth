@@ -6,14 +6,14 @@ import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { useConfirm } from '~/composables/use_confirm'
-import { accountTypes, personName, rightsText } from '~/lib/accounts'
-import { entriesHref } from '~/lib/entries'
+import { accountTypes, personName } from '~/lib/accounts'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
 import EmptyState from '~/components/empty_state.vue'
 import Money from '~/components/money.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
 import AccountRow from '~/components/accounts/account_row.vue'
+import ArchivedAccountRow from '~/components/accounts/archived_account_row.vue'
 import AccountForm from '~/components/accounts/account_form.vue'
 import AccessForm from '~/components/accounts/access_form.vue'
 import CountCashForm from '~/components/accounts/count_cash_form.vue'
@@ -186,71 +186,18 @@ function runConfirmed() {
       </summary>
       <Card class="mt-2 py-0">
         <ul class="divide-y">
-          <li
+          <ArchivedAccountRow
             v-for="account in archived"
             :key="account.id"
-            class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-          >
-            <div class="min-w-0">
-              <h3 class="font-medium break-words">{{ account.name }}</h3>
-              <p class="text-muted-foreground text-sm">
-                {{ ownerName(account) }} ·
-                {{ accountTypes.find((item) => item.type === account.type)!.label }} ·
-                <Money v-if="account.balance !== null" :paisa="account.balance" />
-                <template v-else>Private</template>
-              </p>
-              <p
-                v-if="!isOwn(account) && rightsText(account)"
-                class="text-muted-foreground text-sm"
-              >
-                {{ rightsText(account) }}
-              </p>
-            </div>
-            <div class="ml-auto flex flex-wrap justify-end gap-2">
-              <!-- Only the owner knows whether there are any -->
-              <Button
-                v-if="account.hasEntries !== false"
-                as-child
-                variant="ghost"
-                class="h-11 md:h-9"
-              >
-                <Link
-                  :href="entriesHref(account.id)"
-                  :aria-label="`View entries of ${account.name}, ${ownerName(account)}`"
-                >
-                  View entries
-                </Link>
-              </Button>
-              <Button
-                v-if="isOwn(account) && others.length"
-                variant="outline"
-                class="h-11 md:h-9"
-                :aria-label="`Access to ${account.name}`"
-                @click="openAccess(account)"
-              >
-                Access
-              </Button>
-              <Button
-                v-if="account.access.manage"
-                variant="outline"
-                class="h-11 md:h-9"
-                :disabled="busy"
-                :aria-label="`Restore ${account.name}`"
-                @click="restore(account)"
-              >
-                Restore
-              </Button>
-              <Button
-                v-if="isOwn(account) && account.hasEntries === false"
-                variant="ghost"
-                class="text-destructive hover:text-destructive h-11 md:h-9"
-                :aria-label="`Delete ${account.name}`"
-                @click="confirm({ action: 'delete', account })"
-              >
-                Delete
-              </Button>
-            </div>
-          </li>
+            :account="account"
+            :owner-name="ownerName(account)"
+            :own="isOwn(account)"
+            :shareable="isOwn(account) && others.length > 0"
+            :busy="busy"
+            @access="openAccess(account)"
+            @restore="restore(account)"
+            @remove="confirm({ action: 'delete', account })"
+          />
         </ul>
       </Card>
     </details>

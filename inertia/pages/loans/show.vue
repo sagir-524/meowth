@@ -6,23 +6,20 @@ import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { useConfirm } from '~/composables/use_confirm'
-import { personName, usableAccounts } from '~/lib/accounts'
-import { formerLabel } from '~/lib/entries'
-import { directionLabel, outstandingLabel, repaidShare } from '~/lib/loans'
+import { usableAccounts } from '~/lib/accounts'
+import { directionLabel, sharedWith } from '~/lib/loans'
 import { taka } from '~/lib/money'
-import { longDate } from '~/lib/scheduled'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
-import Money from '~/components/money.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
 import LoanHistory from '~/components/loans/loan_history.vue'
 import LoanForm from '~/components/loans/loan_form.vue'
-import LoanStatus from '~/components/loans/loan_status.vue'
+import LoanLimits from '~/components/loans/loan_limits.vue'
+import LoanSummary from '~/components/loans/loan_summary.vue'
 import RepaymentForm from '~/components/loans/repayment_form.vue'
 import SharingForm from '~/components/loans/sharing_form.vue'
 import ConfirmAction from '~/components/confirm_action.vue'
 import { Button } from '~/components/ui/button'
-import { Card, CardContent } from '~/components/ui/card'
 
 defineOptions({ layout: AppLayout })
 
@@ -54,27 +51,10 @@ const accountOwnerId = computed(
   () => (opening.value?.fromAccount ?? opening.value?.toAccount)?.userId
 )
 
-/** Who it is shared with, in words, for those who may know */
-const sharedText = computed(() => {
-  if (!props.sharing) return ''
-  if (props.sharing.everyone) return 'Shared with everyone'
-
-  const names = props.sharing.people.flatMap(({ userId }) => {
-    if (userId === page.props.user?.id) return ['you']
-    const member = props.members?.find((item) => item.id === userId)
-    return member ? [personName(member)] : []
-  })
-  if (!names.length) return 'Not shared with anyone'
-
-  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
-  return `Shared with ${list}`
-})
-
-const figures = computed(() => [
-  { label: 'Amount', paisa: props.loan.amount },
-  { label: 'Repaid', paisa: props.loan.repaid },
-  { label: outstandingLabel(props.loan.direction), paisa: props.loan.outstanding },
-])
+/** For those who may know */
+const sharedText = computed(() =>
+  props.sharing ? sharedWith(props.sharing, props.members ?? [], page.props.user?.id) : ''
+)
 
 /* The dialogs keep what they were opened for while they fade out */
 const loanOpen = ref(false)
@@ -166,72 +146,13 @@ const action = 'h-11 md:h-9'
       <p v-if="sharedText" class="text-muted-foreground -mt-3 text-sm wrap-anywhere">
         {{ sharedText }}
       </p>
-      <p v-if="!may.change" class="text-muted-foreground -mt-3 text-sm">
-        <template v-if="onFormerAccount">
-          This loan cannot be changed, because it has an entry on an account of a former member.
-        </template>
-        <template v-else-if="loan.createdByFormer">
-          You cannot change this loan. Someone who manages it can let you manage it.
-        </template>
-        <template v-else>
-          You cannot change this loan. Whoever added it can let you manage it.
-        </template>
-      </p>
-      <p v-else-if="!may.money" class="text-muted-foreground -mt-3 text-sm">
-        You cannot change the money of this loan or delete it, because you cannot add expenses to
-        its account.
-      </p>
-      <p v-else-if="hasRepayments && may.delete" class="text-muted-foreground -mt-3 text-sm">
-        To delete this loan, delete its repayments first.
-      </p>
-      <p v-if="!loan.settled && !canRepay" class="text-muted-foreground -mt-3 text-sm">
-        To record a repayment you need an account that you can add expenses to.
-      </p>
-
-      <Card class="gap-4 py-4">
-        <CardContent class="grid gap-3 px-4">
-          <dl class="grid gap-3 sm:grid-cols-3">
-            <div v-for="figure in figures" :key="figure.label" class="min-w-0">
-              <dt class="text-muted-foreground text-sm">{{ figure.label }}</dt>
-              <dd class="text-lg font-semibold wrap-anywhere">
-                <Money :paisa="figure.paisa" class="whitespace-normal" />
-              </dd>
-            </div>
-          </dl>
-          <div class="bg-muted h-2 overflow-hidden rounded-full" aria-hidden="true">
-            <div class="bg-primary h-full rounded-full" :style="{ width: repaidShare(loan) }" />
-          </div>
-          <p class="text-sm font-medium">
-            <LoanStatus :loan="loan" :today="today" />
-          </p>
-        </CardContent>
-        <CardContent class="border-t px-4 pt-4">
-          <dl class="grid gap-2 text-sm">
-            <div class="flex flex-wrap justify-between gap-x-4">
-              <dt class="text-muted-foreground">Date</dt>
-              <dd>{{ longDate(loan.date) }}</dd>
-            </div>
-            <div class="flex flex-wrap justify-between gap-x-4">
-              <dt class="text-muted-foreground">Due date</dt>
-              <dd>{{ loan.dueOn ? longDate(loan.dueOn) : 'None' }}</dd>
-            </div>
-            <div v-if="!loan.own" class="flex flex-wrap justify-between gap-x-4">
-              <dt class="text-muted-foreground">Added by</dt>
-              <dd class="min-w-0 wrap-anywhere">
-                {{ formerLabel(loan.createdBy, loan.createdByFormer) }}
-              </dd>
-            </div>
-            <div v-if="loan.note" class="grid gap-0.5">
-              <dt class="text-muted-foreground">Note</dt>
-              <dd class="wrap-anywhere">{{ loan.note }}</dd>
-            </div>
-          </dl>
-          <p v-if="loan.predatesApp" class="bg-muted mt-3 rounded-md px-3 py-2 text-sm">
-            This loan is from before the app. The amount is what was still owed, and the accounts'
-            opening balances already include it.
-          </p>
-        </CardContent>
-      </Card>
+      <LoanLimits
+        :loan="loan"
+        :may="may"
+        :on-former-account="onFormerAccount"
+        :can-repay="canRepay"
+      />
+      <LoanSummary :loan="loan" :today="today" />
 
       <LoanHistory :loan="loan" :entries="entries" @edit="openRepayment" @delete="confirm" />
     </Page>

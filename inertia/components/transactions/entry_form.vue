@@ -4,7 +4,7 @@
  * the ledger service, so that its errors show next to the right field.
  */
 import { computed, nextTick, ref, watch } from 'vue'
-import { ArrowDownUp, Trash2 } from '@lucide/vue'
+import { Trash2 } from '@lucide/vue'
 import { router, useForm } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
@@ -21,6 +21,7 @@ import CostFor from '~/components/fields/cost_for.vue'
 import AttachmentField from '~/components/fields/attachment_field.vue'
 import AccountSelect from '~/components/fields/account_select.vue'
 import CategoryPicker from '~/components/fields/category_picker.vue'
+import TransferFields from '~/components/transactions/transfer_fields.vue'
 import ConfirmAction from '~/components/confirm_action.vue'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -91,23 +92,11 @@ const accounts = computed(() =>
 const sources = computed(() =>
   usableAccounts(accounts.value, saved, type.value === 'transfer' ? fromId.value : accountId.value)
 )
-/** Whether "Swap" would leave an account in "From" that cannot be */
-const canSwap = computed(
-  () =>
-    !toId.value ||
-    usableAccounts(accounts.value, saved).some((account) => String(account.id) === toId.value)
-)
 const categories = computed(() => {
   if (type.value === 'transfer') return []
   const used = entry?.category?.archived ? [entry.category] : []
   return [...props.options.categories, ...used].filter((item) => item.kind === type.value)
 })
-
-const paysCard = computed(
-  () =>
-    type.value === 'transfer' &&
-    accounts.value.find((account) => String(account.id) === toId.value)?.type === 'card'
-)
 
 /** What has to be added before this type of entry can be recorded */
 const missing = computed(() => {
@@ -137,10 +126,6 @@ const missing = computed(() => {
       }
     : null
 })
-
-function swap() {
-  ;[fromId.value, toId.value] = [toId.value, fromId.value]
-}
 
 const addAnother = ref(false)
 
@@ -261,27 +246,16 @@ function remove() {
         />
       </template>
 
-      <div v-else class="grid gap-2">
-        <FormField id="entry-from" v-slot="{ attrs }" label="From" :error="errors.fromAccountId">
-          <AccountSelect v-bind="attrs" v-model="fromId" :accounts="sources" />
-        </FormField>
-        <Button
-          type="button"
-          variant="outline"
-          class="h-11 justify-self-center md:h-9"
-          :disabled="!canSwap"
-          @click="swap"
-        >
-          <ArrowDownUp />
-          Swap
-        </Button>
-        <FormField id="entry-to" v-slot="{ attrs }" label="To" :error="errors.toAccountId">
-          <AccountSelect v-bind="attrs" v-model="toId" :accounts="accounts" />
-        </FormField>
-        <p v-if="paysCard" role="status" class="bg-muted rounded-md px-3 py-2 text-sm">
-          This pays the card bill. It isn't counted as spending again.
-        </p>
-      </div>
+      <TransferFields
+        v-else
+        v-model:from="fromId"
+        v-model:to="toId"
+        :accounts="accounts"
+        :sources="sources"
+        :saved="saved"
+        :from-error="errors.fromAccountId"
+        :to-error="errors.toAccountId"
+      />
 
       <FormField id="entry-date" v-slot="{ attrs }" label="Date" :error="errors.date">
         <div class="flex flex-wrap gap-2">
