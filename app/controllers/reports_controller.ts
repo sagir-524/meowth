@@ -3,9 +3,8 @@ import { aroundPeriod, monthOf, monthRange, today } from '#utils/dates'
 import {
   comparePeriods,
   compareTotals,
-  monthSeries,
   periodContributions,
-  periodTotals,
+  seriesAndTotals,
 } from '#services/ledger/report_service'
 import { readPeriod } from '#validators/period'
 import { readReportFilters } from '#validators/report'
@@ -28,6 +27,11 @@ export default class ReportsController {
     const { previous, next } = aroundPeriod(period, date)
     // The chart has whole months only, up to the one in which the period ends
     const lastMonth = monthOf(period.end) < now ? monthOf(period.end) : now
+    const { series, totals } = await seriesAndTotals(
+      member,
+      { month: lastMonth, count: CHART_MONTHS },
+      [period, previous]
+    )
 
     return inertia.render('reports/index', {
       month: range ? null : month,
@@ -36,11 +40,8 @@ export default class ReportsController {
       period,
       previous,
       next,
-      series: await monthSeries(member, lastMonth, CHART_MONTHS),
-      totals: compareTotals(
-        await periodTotals(member, period),
-        await periodTotals(member, previous)
-      ),
+      series,
+      totals: compareTotals(totals[0], totals[1]),
       comparison: await comparePeriods(member, period, previous, kind),
       hasHiddenAccounts: await hasHiddenAccounts(member),
       contributions: await periodContributions(member, period),

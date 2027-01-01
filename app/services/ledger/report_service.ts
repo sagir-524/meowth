@@ -177,42 +177,60 @@ export async function monthSeries(
   count: number,
   options: ReadOptions = {}
 ): Promise<MonthTotals[]> {
+  const { series } = await seriesAndTotals(member, { month, count }, [], options)
+
+  return series
+}
+
+/**
+ * "monthSeries", and beside it the totals of some periods, each from its first day to its
+ * last. In one query, so that no entry is read twice. No two periods may have a day in
+ * common.
+ */
+export async function seriesAndTotals(
+  member: Member,
+  { month, count }: { month: string; count: number },
+  periods: Period[],
+  options: ReadOptions = {}
+): Promise<{ series: MonthTotals[]; totals: Totals[] }> {
   if (!Number.isInteger(count) || count < 1) {
     throw new RangeError(`${count} is not a number of months`)
   }
 
-  const { end } = monthRange(month)
   const months = [month]
   while (months.length < count) months.unshift(previousMonth(months[0]))
+  const ofSeries = { start: monthRange(months[0]).start, end: monthRange(month).end }
+  const sums = await sumsByMonth(member, ofSeries, periods, options)
 
-  const sums = await sumsByMonth(member, { start: monthRange(months[0]).start, end }, options)
-
-  return months.map((each) => ({
-    month: each,
-    ...totalsOf(sums.filter((row) => row.month === each)),
-  }))
+  return {
+    series: months.map((each) => ({
+      month: each,
+      ...totalsOf(sums.filter((row) => row.month === each)),
+    })),
+    totals: periods.map((_, index) => totalsOf(sums.filter((row) => row.period === index))),
+  }
 }
 
-/** The totals from the first day of a period to its last */
-export async function periodTotals(
-  member: Member,
-  period: Period,
-  options: ReadOptions = {}
-): Promise<Totals> {
-  return totalsOf(await sumsByMonth(member, period, options))
+type MonthSums = Totals & {
+  month: string
+  /** Which of the periods, or null for days in none of them */
+  period: number | null
 }
-
-type MonthSums = Totals & { month: string }
 
 /**
- * The totals of each month that a period touches and that has entries the member can see,
- * in one query
+ * The totals of each month that has entries the member can see, from the first day of all
+ * of these to the last. A month that a period begins or ends in has a row for each part.
  */
 async function sumsByMonth(
   member: Member,
-  { start, end }: Period,
+  ofSeries: Period,
+  periods: Period[],
   options: ReadOptions
 ): Promise<MonthSums[]> {
+  const all = [ofSeries, ...periods]
+  const start = all.map((one) => one.start).reduce((a, b) => (a < b ? a : b))
+  const end = all.map((one) => one.end).reduce((a, b) => (a > b ? a : b))
+  const which = periods.map((_, index) => `when date between ? and ? then ${index}`).join(' ')
   const client = options.client ?? db.connection()
   const viewable = viewableAccountIds(member).toSQL()
 
@@ -223,6 +241,10 @@ async function sumsByMonth(
     .whereBetween('date', [start, end])
     .select(
       client.raw(`to_char(date, 'YYYY-MM') as month`),
+      client.raw(
+        `${which ? `case ${which} end` : 'null::int'} as period`,
+        periods.flatMap((one) => [one.start, one.end])
+      ),
       client.raw(`coalesce(sum(amount) filter (where type = 'income'), 0) as income`),
       client.raw(`coalesce(sum(amount) filter (where type = 'expense'), 0) as expense`),
       client.raw(
@@ -231,7 +253,7 @@ async function sumsByMonth(
         viewable.bindings as any[]
       )
     )
-    .groupByRaw('1')
+    .groupByRaw('1, 2')
 }
 
 function totalsOf(rows: MonthSums[]): Totals {

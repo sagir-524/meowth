@@ -39,7 +39,7 @@ import {
   compareTotals,
   monthSeries,
   monthTotals,
-  periodTotals,
+  seriesAndTotals,
 } from '#services/ledger/report_service'
 import { safeToSpend } from '#services/planning/safe_to_spend_service'
 import {
@@ -434,7 +434,8 @@ test.group('Reports with private accounts', (group) => {
     })
 
     const { month: shown, ...marchTotals } = march
-    assert.deepEqual(await periodTotals(asGuest, monthRange(shown)), marchTotals)
+    const beside = await seriesAndTotals(asGuest, { month: MONTH, count: 1 }, [monthRange(shown)])
+    assert.deepEqual(beside.totals, [marchTotals])
 
     // The owner misses the account of the guest: 50,600 - 7,000
     const forOwner = { month: MONTH, income: 50_600, expense: 11_000, net: 43_600 }

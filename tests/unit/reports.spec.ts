@@ -14,7 +14,7 @@ import {
   monthSeries,
   monthTotals,
   periodContributions,
-  periodTotals,
+  seriesAndTotals,
 } from '#services/ledger/report_service'
 import { readPeriod } from '#validators/period'
 import { readReportFilters } from '#validators/report'
@@ -25,7 +25,7 @@ import {
   updateEntry,
   type EntryInput,
 } from '#services/ledger/ledger_service'
-import { currentMonth, monthRange, previousPeriod } from '#utils/dates'
+import { currentMonth, monthRange, previousPeriod, type Period } from '#utils/dates'
 import {
   cardFields,
   createAccount,
@@ -140,6 +140,12 @@ const expenseOf = async (month: string, options = {}) => {
   const totals = await monthTotals(ours, month, options)
 
   return totals.expense
+}
+
+/** Of one period, beside a month that has nothing to do with it */
+async function totalsOf(period: Period) {
+  const { totals } = await seriesAndTotals(ours, { month: '2020-01', count: 1 }, [period])
+  return totals[0]
 }
 
 test.group('Report service', (group) => {
@@ -494,7 +500,7 @@ test.group('Report service', (group) => {
     await insertEntry({ ...move(cash, otherCash, 600), createdBy: person.id })
     await loan({ fromAccountId: bank.id }, person, 500)
 
-    assert.deepEqual(await periodTotals(ours, period), {
+    assert.deepEqual(await totalsOf(period), {
       income: 90_000,
       expense: 54_000,
       net: 36_000,
@@ -508,6 +514,15 @@ test.group('Report service', (group) => {
     assert.deepInclude(await comparePeriods(ours, period, before, 'income'), change(90_000, 0))
     const paid = await periodContributions(ours, period)
     assert.equal(paid.totals.total, 54_000)
+
+    // Beside each other and months that go on around both, where each day counts once
+    const { series, totals } = await seriesAndTotals(ours, { month: MONTH, count: 3 }, [
+      period,
+      before,
+    ])
+    assert.deepEqual(series, await monthSeries(ours, MONTH, 3))
+    assert.deepEqual(totals, [await totalsOf(period), await totalsOf(before)])
+    assert.equal(totals[1].expense, 320)
   })
 
   test('gives a whole month the figures of the month', async ({ assert }) => {
@@ -520,7 +535,7 @@ test.group('Report service', (group) => {
     const period = monthRange(MONTH)
 
     const { month, ...totals } = await monthTotals(ours, MONTH)
-    assert.deepEqual(await periodTotals(ours, period), totals)
+    assert.deepEqual(await totalsOf(period), totals)
     for (const kind of ['income', 'expense'] as const) {
       const { month: of, previousMonth, ...comparison } = await compareMonths(ours, MONTH, kind)
       assert.deepEqual(await comparePeriods(ours, period, monthRange('2026-02'), kind), comparison)

@@ -50,7 +50,7 @@ New columns limited to a few values get a union type through `oneOf` in `databas
 
 **Read month and category figures only from `app/services/ledger/report_service.ts`**, so every screen agrees.
 
-- `monthTotals`, `monthSeries`, `categoryTotals` and `compareMonths` are for months. `periodTotals`, `comparePeriods` and `periodContributions` give the same for any `Period` (first and last day, both included), with the same queries.
+- `monthTotals`, `monthSeries`, `categoryTotals` and `compareMonths` are for months. `seriesAndTotals`, `comparePeriods` and `periodContributions` give the same for any `Period` (first and last day, both included), with the same queries.
 - `previousPeriod` and `nextPeriod` in `dates.ts` say what comes before and after a period: whole months move by months, others by days.
 - They take the `Member` and count only the household's entries, except `personalMonthTotals` (a person's own accounts, in all households).
 - Only income and expense count. Spending is everyone's, and also works with only a household. Income is what the member can see. `net` is about viewable accounts only, so it can differ from income minus expense.

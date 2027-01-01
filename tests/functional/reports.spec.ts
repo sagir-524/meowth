@@ -11,6 +11,10 @@ import {
   today,
 } from '#utils/dates'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
+import { createEntry } from '#services/ledger/ledger_service'
+import { memberFor } from '#tests/helpers/households'
+import { createAccount, createCategory, createPerson, giveAccess } from '#tests/helpers/ledger'
+import { queriesOf } from '#tests/helpers/queries'
 import { signedIn, signInAs, threePeople, twoMonths } from '#tests/helpers/reports'
 
 type Change = { current: number; previous: number; change: number }
@@ -37,6 +41,9 @@ type Contributions = {
   totals: Sums
 }
 
+/** Of the whole page, with the session, the shared props and everything on it */
+const MOST_QUERIES = 8
+
 async function report(visit: Browser, query = '') {
   const page = await inertiaPage(visit, `/reports${query}`)
 
@@ -57,6 +64,35 @@ test.group('Reports', (group) => {
 
     assert.equal(response.headers.get('location'), '/login')
   })
+
+  test('needs no more queries for a household with more in it, for "{$self}"')
+    .with(['', '?kind=income', `?from=${addDays(today(), -40)}&to=${today()}`])
+    .run(async ({ assert }, query) => {
+      const { visit, person, food } = await twoMonths()
+      const count = async () => {
+        let data!: Report
+        const queries = await queriesOf(async () => ({ data } = await report(visit, query)))
+        return { queries, data }
+      }
+
+      const before = await count()
+      for (const name of ['First', 'Second', 'Third']) {
+        const other = await createPerson({ fullName: name })
+        const bank = await createAccount({ name, userId: other.id })
+        await giveAccess(bank, person, { view: true })
+        const { id: categoryId } = await createCategory({ name, parentId: food.id })
+        const cost = { type: 'expense', amount: 900, note: null, categoryId } as const
+        for (const date of [today(), addDays(today(), -60)]) {
+          await createEntry({ ...cost, date, fromAccountId: bank.id }, memberFor(other))
+        }
+      }
+      const after = await count()
+
+      assert.isAbove(after.data.totals.expense.current, before.data.totals.expense.current)
+      assert.equal(after.queries.length, before.queries.length)
+      // Each is a trip to the database. Before raising this, see if one can go
+      assert.isAtMost(after.queries.length, MOST_QUERIES, after.queries.join('\n@@'))
+    })
 
   test('compares this month with the last, without transfers or loans', async ({ assert }) => {
     const { visit, month, before, food, groceries, rent } = await twoMonths()
