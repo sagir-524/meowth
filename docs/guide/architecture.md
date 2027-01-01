@@ -38,6 +38,8 @@
 - `app/middleware/inertia_middleware.ts` defines props shared with every page (`errors`, `user`, `householdId`, `households`, `preferences.theme` from the `app_theme` cookie, see [ui.md](ui.md)) and flash data (`success`, `error`). Its `share()` return type is inferred into `SharedProps`, which `inertia/types.ts` wires into `usePage()` typings — add shared data here, not per page.
 - Models passed to the frontend go through transformers (`app/transformers/*`, `BaseTransformer`), never raw models. A query that reads no models gets a person's name from `displayNameSql` (`app/models/user.ts`), which is `displayName` in SQL. `providers/api_provider.ts` also adds `ctx.serialize()` for JSON responses wrapped in `{ data }` with Lucid pagination metadata.
 - On the client, forms and links reference routes by name via `@adonisjs/inertia/vue` (`<Form route="session.store">`, `<Link route=...>`); `inertia/client.ts` exposes the Tuyau client and `urlFor`. Pages pick a layout with `defineOptions({ layout: ... })` from `inertia/layouts/`.
+- `router.delete(url, options)` takes its options second, unlike `post` and `put`; with `{}` there, `onSuccess` never runs.
+- After changing routes, start `npm run dev` once: only the dev server rewrites the client's route list (`.adonisjs/client/registry`), not `build` or the tests.
 - SSR is off (`config/inertia.ts`); `inertia/ssr.ts` exists if it's enabled.
 
 **Services.** They are in `app/services/<area>/` and are exported functions, not the classes that `node ace make:service` creates. This is a decision, not a step on the way: nearly all of them are rules and database work without state, and the tests run them against a real PostgreSQL, so injection would add code and gain nothing.

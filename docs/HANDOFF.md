@@ -1,16 +1,30 @@
-# What is left before launch
+# What is left before going public
 
-The app is built, but has never run on a server. This lists only what is still open: remove a point once it is done, and this file when nothing is left. What the app does is in [PLAN.md](PLAN.md), how it works in `docs/guide/`, and how to run it in the [README](../README.md) and [operations.md](guide/operations.md).
+The app is live at `meowth.fatnerd.dev` and used by a few people who know each other. Going public is planned for March 2027 at the earliest. This lists only what is still open: remove a point once it is done, and this file when nothing is left. What the app does is in [PLAN.md](PLAN.md), what to build next in [ROADMAP.md](ROADMAP.md), how it works in `docs/guide/`, and how to run it in the [README](../README.md) and [operations.md](guide/operations.md).
 
-**Never tried:** the real OneSignal, HTTPS behind a real proxy, real push services with this version, Firefox and Safari, a real phone, a screen reader, a restart of the machine, and restoring a backup. There are no automatic browser tests.
+## Now, as real data is in it
 
-## Before the first release
+1. **Backups.** The infra repository's README says that there are none, so losing the disk loses everything. What they need is in the table below. Then restore one into an empty database and bucket, and open an entry with a file.
+2. **Registration is open already.** Anyone who finds the address can register, and there is no setting to close it. Accept that, or add one until the texts below are ready.
 
-1. **Be sure of the address.** It is set up as `meowth.fatnerd.dev`. Moving to another domain later signs everyone out, and everyone has to turn notifications on again. If a domain of its own is likely, choose it before launch.
-2. **Infrastructure**, a project of its own. It is written, but has not run on the server yet, and has no backups. What the app needs from it is below.
-3. **Mail.** It starts with Gmail's SMTP server, which takes about 500 mails a day; OneSignal is described below. Without working mail nobody new gets in.
-4. **Fill in the terms and the privacy page.** `node ace legal:gaps` lists what only the operator knows; fill it in `app/services/system/legal.ts`. Then have both texts (`inertia/pages/legal/`) checked by someone with legal knowledge. They are a draft, not legal advice.
-5. **Make the texts true of what is launched.** The privacy page says that mails go through OneSignal and that it is asked to forget the address of a deleted login (`MAIL_DRIVER=onesignal`; change both for SMTP). Set the web server's logging as the filled-in text says.
+## Before going public
+
+1. **Be sure of the address.** Moving to another domain signs everyone out, and everyone has to turn notifications on again. The fewer people use it, the less that matters.
+2. **Mail.** Gmail's SMTP server takes about 500 mails a day; OneSignal is described below. Without working mail nobody new gets in.
+3. **Fill in the terms and the privacy page.** `node ace legal:gaps` lists what only the operator knows; fill it in `app/services/system/legal.ts`. Then have both texts (`inertia/pages/legal/`) checked by someone with legal knowledge. They are a draft, not legal advice.
+4. **Make the texts true of what is launched.** The privacy page says that mails go through OneSignal and that it is asked to forget the address of a deleted login (`MAIL_DRIVER=onesignal`; change both for SMTP). Set the web server's logging as the filled-in text says.
+5. **Check with real devices** what daily use has not shown yet. Nobody has noted any of these as done, so remove those that are:
+   - registration, confirmation, reset and invitation mails in Gmail and Outlook, and where their links lead
+   - push on Android, and on an iPhone from the Home Screen
+   - live alerts through the proxy, a 10 MB photo, and ten files at once
+   - that the app sees visitors' own addresses, not the proxy's
+   - Firefox and Safari
+   - a screen reader on sign-in and on the entry form
+   - a restart of the VPS, and a reload while in use
+6. **Automatic browser tests.** There are none.
+7. After opening, look at the registrations again after the first weeks, as there is no captcha.
+
+Keep a copy of `APP_KEY` and the VAPID keys somewhere safe: a new `APP_KEY` signs everyone out, and with new VAPID keys everyone has to turn notifications on again.
 
 ## What the infrastructure has to provide
 
@@ -36,20 +50,6 @@ It sends mail only. Web push stays with the app's own keys, so that alert text i
 - Send one real mail of each kind. Check that links are not rewritten, whether opening is tracked, whether an unsubscribe link is added, and that the HTML looks right.
 - **Try that OneSignal really forgets an address** (`app/services/mail/onesignal_forget.ts`). It documents no way to delete by address, so the app gives the address to a new user of its own and deletes that one. Send a mail to a test address, delete the login that has it, and look in OneSignal's list after some minutes. If the address is still there, the first request did not move it to the new user, and that file needs another way. Also see what the first request answers for an address that is there already, whether the address can get mail again after registering anew, and that both requests work with the key that sends mails.
 - The free plan had 10,000 mails a month when this was looked up. Check the current limits.
-
-## The first release
-
-1. Release as [operations.md](guide/operations.md) says, on an empty database, with a new `APP_KEY` and new VAPID keys. Keep a copy of both somewhere safe: with new VAPID keys, everyone has to turn notifications on again.
-2. Check, with real devices:
-   - registration, confirmation, reset and invitation mails in Gmail and Outlook, and where their links lead
-   - push on Android, and on an iPhone from the Home Screen
-   - live alerts through the proxy, a 10 MB photo, and ten files at once
-   - that the app sees visitors' own addresses, not the proxy's
-   - Firefox and Safari
-   - a screen reader on sign-in and on the entry form
-   - a restart of the VPS, and a reload while in use
-3. **Restore a backup** into an empty database and bucket, and open an entry with a file.
-4. Open registration. Look at the registrations again after the first weeks, as there is no captcha.
 
 ## Known limits
 

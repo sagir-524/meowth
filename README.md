@@ -6,9 +6,9 @@ their email address, and then create a household or accept an invitation to one.
 - **Several households.** A person can belong to more than one and switch between
   them. Categories, limits, entries, loans and scheduled costs belong to a household.
 - **Private accounts.** Each person's accounts are theirs. Other members of a
-  household see which accounts there are and every expense of the household, but no
-  balance, income, transfer or loan, and they cannot use the account. The owner can
-  give each of them "See balance", "Add expenses" and "Manage", in that household only.
+  household see every expense of the household, but not the account it was paid from,
+  nor any balance, income, transfer or loan. The owner can give each of them "See
+  balance", "Add expenses" and "Manage", in that household only.
 - **Shared loans.** A loan starts private. Whoever added it can share it with chosen
   members or with everyone, who then see it, record repayments and are notified.
 - **Household and personal costs.** An expense can be the household's or one

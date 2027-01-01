@@ -14,8 +14,6 @@
 
 - `app/services/planning/budget_service.ts` owns limits and the savings target; `/budgets` reads `budgetOverview(member, month)` only. Its `savings` are the person's: their target against the net of their own accounts in all households (`personalMonthTotals`); the rest is the household's. The screen's month is `readBudgetMonth` (up to 12 months ahead, else this month).
 - A usual limit always starts this month, so past months get only their own limit (`limit_form.vue` offers no usual-limit change there). The form prefills this month's usual limit, not the viewed month's: `budgetOverview` gives it, and this month's savings target, as `usualLimits` and `currentTarget` in the same queries.
-- `router.delete(url, options)` takes its options second, unlike `post` and `put`; with `{}` there, `onSuccess` never runs.
-- After changing routes, start `npm run dev` once: only the dev server rewrites the client's route list (`.adonisjs/client/registry`), not `build` or the tests.
 - `MonthSwitcher` (`components/month_switcher.vue`) is shared with `PeriodPicker`, the dates of `/reports` and `/transactions`. Limits are saved for calendar months, so this page has no date range.
 
 ## Limit alerts and the worker

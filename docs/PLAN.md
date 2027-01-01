@@ -1,6 +1,6 @@
 # Meowth: what the app does and its rules
 
-These are the requirements of the app as it is built. How the code does it is in `docs/guide/`, and what is left before launch is in `docs/HANDOFF.md`. When a decision changes a rule here, change it here too.
+These are the requirements of the app as it is built. How the code does it is in `docs/guide/`, what to build next in `docs/ROADMAP.md`, and what is left before going public in `docs/HANDOFF.md`. When a decision changes a rule here, change it here too.
 
 ## Goals
 
@@ -128,7 +128,7 @@ Members of a household share its records, within the rules under Households and 
 - Locally, Docker Compose runs PostgreSQL, Redis, SeaweedFS (S3) and Mailpit, which catches all mail. The web app and worker run on the host with hot reload.
 - In production, Docker runs the web app and the worker from one image, which is built on the server.
 - Passwords and keys, including the web push (VAPID) keys, stay in environment variables outside the code.
-- `docs/guide/operations.md` has the steps of a release. The first one is still to come, see `docs/HANDOFF.md`. Web push needs HTTPS outside localhost, and a reverse proxy must not compress the live event stream.
+- `docs/guide/operations.md` has the steps of a release. Web push needs HTTPS outside localhost, and a reverse proxy must not compress the live event stream.
 
 ## Interface
 
