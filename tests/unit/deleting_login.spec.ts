@@ -16,6 +16,7 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import { rm } from 'node:fs/promises'
 import { changeableEntries } from '#services/access/account_access_service'
 import { canSeeEntry } from '#services/access/visibility_service'
+import { loadDetails } from '#services/ledger/entry_details_service'
 import { lostRepayments } from '#services/access/departure_service'
 import { alertBody, alertTitle } from '#shared/alert_text'
 import { laterWorkSettled } from '#services/system/after_answer_service'
@@ -951,8 +952,8 @@ test.group('Deleting a login, and loans that are shared', (group) => {
     const { loan: usual } = await createLoan(lending(benBank, 'Usual'), asBen)
     const ofUsual = await addRepayment(usual.id, repaying(annBank, 5), asBen)
     const offered = async (member = asAnn) => {
-      const entries = [onAnn, second, own, ofUsual]
-      return [...(await lostRepayments(member, entries, await changeableEntries(member, entries)))]
+      const entries = await loadDetails(member, [onAnn, second, own, ofUsual])
+      return [...(await lostRepayments(member, entries, changeableEntries(entries)))]
     }
     const assertKept = async (why: string) => {
       assert.deepEqual(await offered(), [], why)

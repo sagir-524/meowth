@@ -73,11 +73,8 @@ import {
   updateScheduledItem,
 } from '#services/planning/scheduled_item_service'
 import { entryFormOptions, filterOptions } from '#services/ledger/entry_options_service'
-import {
-  entriesWithDetails,
-  listEntries,
-  type EntryFilters,
-} from '#services/ledger/entry_query_service'
+import { listEntries, type EntryFilters } from '#services/ledger/entry_query_service'
+import { loadDetails } from '#services/ledger/entry_details_service'
 import TransactionTransformer from '#transformers/transaction_transformer'
 import {
   ALL,
@@ -191,8 +188,8 @@ test.group('Someone leaves a household', (group) => {
 
   /** An entry as a screen gets it */
   async function shown(member: Member, id: number) {
-    const entry = await entriesWithDetails(member).where('id', id).firstOrFail()
-    return new TransactionTransformer(entry, await changeableEntries(member, [entry])).toObject()
+    const entries = await loadDetails(member, [await Transaction.findOrFail(id)])
+    return new TransactionTransformer(entries[0], changeableEntries(entries)).toObject()
   }
 
   test('no balance changes, and no spending of the past', async ({ assert }) => {
@@ -393,8 +390,8 @@ test.group('Someone leaves a household', (group) => {
     // Ann recorded it, so that she still sees it
     await Transaction.query().where('id', fromBen.id).update({ created_by: home.ann.id })
     await leave(ben)
-    const entries = await Transaction.query().orderBy('id')
-    const changeable = await changeableEntries(asAnn, entries)
+    const entries = await loadDetails(asAnn, await Transaction.query().orderBy('id'))
+    const changeable = changeableEntries(entries)
     assert.isFalse([paidByBen, toBen, fromBen].some(({ id }) => changeable.has(id)))
     assert.isTrue(changeable.has(forBen.id))
     const before = await Transaction.query().orderBy('id').pojo()
@@ -467,7 +464,7 @@ test.group('Someone leaves a household', (group) => {
     const { asAnn, ben, annBank, loan, repaidToBen, repaidToAnn } = home
     const may = async () => {
       const found = (await findLoan(asAnn, loan.id))!
-      return loanActions(found, await changeableEntries(asAnn, found.entries))
+      return loanActions(found, changeableEntries(found.entries))
     }
     const all = { change: true, money: true, delete: true, share: true }
     assert.deepEqual(await may(), all)

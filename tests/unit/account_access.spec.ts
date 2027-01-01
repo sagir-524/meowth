@@ -826,7 +826,7 @@ test.group('Loans, every action', (group) => {
             assert.equal(viewers.includes(by.id), sees)
             // Only those who can manage it learn who it is shared with
             assert.equal((await sharingOf(by, saved)) !== null, mayManage)
-            const may = found && loanActions(found, await changeableEntries(by, found.entries))
+            const may = found && loanActions(found, changeableEntries(found.entries))
             const money = allowed({ manage: true, spend: !predatesApp })
             if (may) {
               const manage = allowed({ manage: true })

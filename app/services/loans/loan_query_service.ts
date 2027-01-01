@@ -5,7 +5,7 @@ import type { ReadOptions } from '#utils/in_transaction'
 import { onlyVisibleLoans, canManageLoan } from '#services/access/visibility_service'
 import { onlyLoansLostWith } from '#services/access/departure_service'
 import { isId } from '#utils/ids'
-import { entriesWithDetails } from '#services/ledger/entry_query_service'
+import { entriesOfLoan } from '#services/ledger/entry_query_service'
 import type Account from '#models/account'
 import { isFormer, withFormer } from '#services/members/household_member_service'
 import db from '@adonisjs/lucid/services/db'
@@ -79,7 +79,7 @@ export async function findLoan(member: Member, id: number): Promise<LoanDetails 
     .first()
   if (!loan) return null
 
-  const entries = await entriesWithDetails(member).where('loanId', loan.id)
+  const entries = await entriesOfLoan(member, loan.id)
 
   return { ...toSummary(loan), entries, manage: await canManageLoan(member, loan) }
 }

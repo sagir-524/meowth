@@ -3,12 +3,14 @@ import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { previousDay, today } from '#utils/dates'
+import { changeableEntries } from '#services/access/account_access_service'
 import { createEntry } from '#services/ledger/ledger_service'
 import { entryFormOptions } from '#services/ledger/entry_options_service'
 import {
   archivedBalanceWarnings,
   archivedWarning,
   listEntries,
+  recentEntries,
 } from '#services/ledger/entry_query_service'
 import { readFilters } from '#validators/transaction'
 import {
@@ -100,6 +102,42 @@ test.group('Transaction list service', (group) => {
     assert.sameMembers(Object.keys(options.accounts[0]), [
       ...['canSpend', 'id', 'name', 'type', 'userId', 'owner'],
     ])
+  })
+
+  test('shows entries with one query for each table, however many there are', async ({
+    assert,
+  }) => {
+    const [person, other] = [await createPerson(), await createPerson()]
+    const mine = await createAccount({ userId: person.id })
+    const theirs = await createAccount({ userId: other.id })
+    const parent = await createCategory()
+    const category = await createCategory({ parentId: parent.id })
+    for (const account of [mine, theirs]) {
+      for (const personalForId of [null, person.id, other.id]) {
+        await insertEntry({
+          ...{ type: 'expense', amount: 5, date: today(), createdBy: account.userId },
+          ...{ fromAccountId: account.id, categoryId: category.id, personalForId },
+        })
+      }
+    }
+    await insertEntry({
+      ...{ type: 'transfer', amount: 5, date: today(), createdBy: other.id },
+      ...{ fromAccountId: mine.id, toAccountId: theirs.id },
+    })
+    const tables: string[] = []
+    const count = ({ sql }: { sql: string }) => void tables.push(sql.match(/from "(\w+)"/)![1])
+    const knex = db.connection().getReadClient()
+    knex.on('query', count)
+    const entries = await recentEntries(memberFor(person), 10)
+    knex.off('query', count)
+
+    assert.lengthOf(entries, 7)
+    assert.deepEqual(tables, ['transactions', 'accounts', 'users', 'categories', 'attachments'])
+    // And all of it is there
+    const [moved, last] = entries
+    assert.deepEqual([moved.toAccount.user.id, moved.category], [other.id, null])
+    assert.deepEqual([last.category.parent.id, last.personalFor.id], [parent.id, other.id])
+    assert.deepEqual([...changeableEntries(entries)].length, 4)
   })
 
   test('warns about no active or empty account', async ({ assert }) => {

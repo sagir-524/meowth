@@ -27,7 +27,7 @@ export default class DashboardController {
     const summary = await monthTotals(member, month)
     const spending = await categoryTotals(member, month, 'expense')
     const entries = await recentEntries(member, RECENT_ENTRIES)
-    const changeable = await changeableEntries(member, entries)
+    const changeable = changeableEntries(entries)
 
     const safe = await safeToSpend(member, { now })
     const coming = await upcoming(member, { days: COMING_DAYS, now })

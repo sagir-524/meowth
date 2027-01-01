@@ -21,7 +21,7 @@ A card's debt is a negative balance, and a positive one is overpaid: extra credi
 - PostgreSQL refuses a non-member, and any entry but an expense with one. An entry that was for someone who has left can still be changed, and keeps them unless another choice is made.
 - `personalForId` is optional in `createEntry`, `updateEntry` and the scheduled cost inputs. Left out, a new row is the household's and a changed one **keeps what it has**. Null makes it the household's, and so does another type.
 - `markPaid` copies the plan's person, and later changes to the plan leave recorded expenses alone. Cash count shortfalls are household costs.
-- `entriesQuery` and `listScheduledItems` load `personalFor`, which the transformers send as `{ id, name }` or null; so does a cost in `upcoming`. Screens word it with `usePersonalLabel` ("Personal · You"), and give household costs no label.
+- `loadDetails` and `listScheduledItems` load `personalFor`, which the transformers send as `{ id, name }` or null; so does a cost in `upcoming`. Screens word it with `usePersonalLabel` ("Personal · You"), and give household costs no label.
 
 `components/fields/cost_for.vue` is the choice in the entry and scheduled cost forms: null is the household, empty text "Personal" without a person. It is left out in a household of one, unless the cost is personal. The forms send `personalForId` for every expense: null for the household, and 0 without a person, which the validators refuse, so that it cannot become a household cost. In a multipart body (a form with files) null arrives as empty text, which the body parser makes null again. The pay form only says who the cost is for.
 
@@ -38,6 +38,7 @@ A card's debt is a negative balance, and a positive one is overpaid: extra credi
 | Choices of the form and the filters   | `entry_options_service.ts`                                                          |
 | Locks and checks of all of these      | `entry_rules.ts`                                                                    |
 
+- **Entries that are shown go through `loadDetails(member, entries)`** (`entry_details_service.ts`): one query for each table, not one for each relation as with `preload`, and with the member's rights on the accounts. `recentEntries`, `listEntries` and `findLoan` do that already. `tests/unit/transactions.spec.ts` counts the queries.
 - **New code that writes `transactions` rows takes its locks in the order of [locks.md](locks.md)**, or a cash count can miss them. Pass `{ client }` to join a larger transaction.
 - Bad input throws `LedgerException` with a `field` and a message for people. What is wrong with an amount, an account or a category is written once, as functions that give the message or null: `amountProblem` in `shared/money.ts`, and `accountProblem` and `categoryProblem` in `entry_rules.ts`. Scheduled costs and limits use them too, and throw their own exception.
 - Amounts, including opening balances and limits, should not exceed `MAX_AMOUNT`.

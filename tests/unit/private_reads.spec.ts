@@ -49,6 +49,7 @@ import {
   PER_PAGE,
   recentEntries,
 } from '#services/ledger/entry_query_service'
+import { loadDetails } from '#services/ledger/entry_details_service'
 import { upcoming } from '#services/planning/upcoming_service'
 import { readFilters } from '#validators/transaction'
 import {
@@ -142,6 +143,10 @@ const failing = async (read: () => Promise<unknown>) =>
     () => 'nothing',
     (error: Error) => error.message
   )
+
+/** The loan entries in their list, as it shows them */
+const loansListed = async (member: Member) =>
+  loadDetails(member, await entriesQuery(member).where('type', 'loan'))
 
 test.group('Visible entries and loans', (group) => {
   // These make many entries, and each is written like the app does
@@ -387,7 +392,7 @@ test.group('Visible entries and loans', (group) => {
       [5_000, 1_000, 500]
     )
     // The list of entries still has only the one on their own account
-    const listed = await entriesQuery(asGuest).where('type', 'loan')
+    const listed = await loansListed(asGuest)
     assert.deepEqual(
       listed.map((row) => [row.amount, row.loan?.id]),
       [[500, loan.id]]
@@ -400,9 +405,9 @@ test.group('Visible entries and loans', (group) => {
     const { loan } = await createLoan(lending(null), asOwner)
     await addRepayment(loan.id, repaying(own, 500), asOwner)
 
-    const [seen] = await entriesQuery(asGuest).where('type', 'loan')
+    const [seen] = await loansListed(asGuest)
     assert.isNull(seen.loan ?? null)
-    const [theirs] = await entriesQuery(asOwner).where('type', 'loan')
+    const [theirs] = await loansListed(asOwner)
     assert.equal(theirs.loan.id, loan.id)
   })
 })

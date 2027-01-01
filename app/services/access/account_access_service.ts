@@ -6,7 +6,7 @@ import db from '@adonisjs/lucid/services/db'
 import AccountPermission from '#models/account_permission'
 import type Transaction from '#models/transaction'
 import { formerMemberIds } from '#services/members/household_member_service'
-import type Account from '#models/account'
+import Account from '#models/account'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 
 /**
@@ -54,15 +54,39 @@ export async function accessTo(
   accountIds: (number | null | undefined)[],
   client?: QueryClientContract
 ): Promise<Map<number, Access>> {
-  const rows: (Access & { id: number })[] = await reachable(member, client)
-    .whereIn('accounts.id', accountIds.filter(isId))
+  const rows: (Access & { id: number })[] = await rightsOn(member, accountIds.filter(isId), client)
+
+  return new Map(rows.map(({ id, ...access }) => [id, access]))
+}
+
+/** The rows of "accessTo" */
+function rightsOn(member: Member, ids: number[], client?: QueryClientContract) {
+  return reachable(member, client)
+    .whereIn('accounts.id', ids)
     .select('accounts.id')
     .select(db.raw('accounts.user_id = ? as owner', [member.id]))
     .select(db.raw(`${allowed('view')} as view`, [member.id]))
     .select(db.raw(`${allowed('spend')} as spend`, [member.id]))
     .select(db.raw(`${allowed('manage')} as manage`, [member.id]))
+}
 
-  return new Map(rows.map(({ id, ...access }) => [id, access]))
+/**
+ * The accounts that entries name, each with what "accessTo" says of it, for "isPrivate"
+ * and "changeableEntries", in one query. Also those of former members, which have no
+ * rights. Ask "isPrivate" before showing anything of one.
+ */
+export async function accountsNamed(member: Member, ids: number[]): Promise<Account[]> {
+  const rights = rightsOn(member, ids).toSQL()
+  const accounts = await Account.query()
+    .whereIn('accounts.id', ids)
+    .joinRaw(`left join (${rights.sql}) as access on access.id = accounts.id`, [
+      ...(rights.bindings as any[]),
+    ])
+    .select('accounts.*')
+    .select(db.raw('to_json(access) as access'))
+  for (const { $extras } of accounts) $extras.isKnown = isKnown($extras.access ?? undefined)
+
+  return accounts
 }
 
 /** What one member was given on an account */
@@ -157,14 +181,17 @@ export function ifViewable({ id }: Member, figure: string, name: string) {
 
 /**
  * Which of these entries the member can change and delete ("refusalToChange"), for the
- * screens, in one query for all of them. The services ask again when something is
- * written.
+ * screens. The entries come from "loadDetails" for that member, which has read the rights,
+ * so this needs no query. The services ask again when something is written.
  */
-export async function changeableEntries(
-  member: Member,
-  entries: Pick<Transaction, 'id' | 'fromAccountId' | 'toAccountId'>[]
-): Promise<Set<number>> {
-  const access = await accessTo(member, entries.flatMap(accountsOf))
+export function changeableEntries(entries: Transaction[]): Set<number> {
+  const access = new Map<number, Access>()
+  for (const { id, fromAccount, toAccount } of entries) {
+    if (!fromAccount && !toAccount) throw new Error(`Load entry ${id} with "loadDetails" first`)
+    for (const account of [fromAccount, toAccount]) {
+      if (account?.$extras.access) access.set(account.id, account.$extras.access)
+    }
+  }
   const changeable = entries.filter((entry) => refusal(entry, access) === null)
 
   return new Set(changeable.map((entry) => entry.id))

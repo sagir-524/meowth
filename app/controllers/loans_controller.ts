@@ -98,7 +98,7 @@ export default class LoansController {
     const member = memberOf(ctx)
     const found = await findLoanOrFail(member, params.id)
     const { entries } = found
-    const changeable = await changeableEntries(member, entries)
+    const changeable = changeableEntries(entries)
     const sharing = await sharingOf(member, found.loan)
     const members = sharing && (await membersOf(member))
     // Whoever added it has every right on it, and nobody can change that

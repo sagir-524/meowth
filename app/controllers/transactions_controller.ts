@@ -31,7 +31,7 @@ export default class TransactionsController {
     const thisMonth = monthOf(date)
     // All time has no dates, so a date range starts from this month
     const period = filters.period ?? monthRange(filters.month ?? thisMonth)
-    const changeable = await changeableEntries(member, entries)
+    const changeable = changeableEntries(entries)
 
     return inertia.render('transactions/index', {
       entries: TransactionTransformer.transform(

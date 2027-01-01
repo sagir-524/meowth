@@ -6,12 +6,11 @@ import {
   accountsOf,
   knownAccountIds,
   viewableAccountIds,
-  withKnown,
 } from '#services/access/account_access_service'
-import { onlyVisibleEntries, onlyVisibleLoans } from '#services/access/visibility_service'
+import { onlyVisibleEntries } from '#services/access/visibility_service'
+import { loadDetails } from '#services/ledger/entry_details_service'
 import { findBalance } from '#services/accounts/balance_service'
 import { monthRange, type Period } from '#utils/dates'
-import { withFormer } from '#services/members/household_member_service'
 import { formatWithSign } from '#shared/money'
 import type { Member } from '#services/members/member'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
@@ -99,7 +98,8 @@ export async function listEntries(member: Member, filters: EntryFilters): Promis
       : { otherEntries: [], offset: start, limit: PER_PAGE }
   const query = entriesQuery(member)
   applyFilters(query, filters, member)
-  const entries = limit > 0 ? await query.offset(offset).limit(limit) : []
+  const entries =
+    limit > 0 ? await loadDetails(member, await query.offset(offset).limit(limit)) : []
 
   const hasAnyEntry =
     ofHousehold > 0 ||
@@ -179,35 +179,26 @@ async function otherEntriesOf(member: Member, filters: EntryFilters, start: numb
 }
 
 /** The newest entries that the member can see, in the order of the list */
-export function recentEntries(member: Member, limit: number): Promise<Transaction[]> {
-  return entriesQuery(member).limit(limit)
+export async function recentEntries(member: Member, limit: number): Promise<Transaction[]> {
+  return loadDetails(member, await entriesQuery(member).limit(limit))
 }
 
-/** The entries that the member can see, with all that showing them needs, newest first */
+/** The entries that the member can see, newest first. Showing them needs "loadDetails". */
 export function entriesQuery(member: Member) {
-  return onlyVisibleEntries(entriesWithDetails(member), member)
+  return onlyVisibleEntries(newestFirst(Transaction.query()), member)
 }
 
 /**
- * All entries of the household, for one who may see them for another reason: the
- * loan they belong to. "loan" is null on an entry whose loan the member cannot see.
+ * All entries of a loan, for one who can see it, also those that are not in their list of
+ * entries, with what showing them needs
  */
-export function entriesWithDetails(member: Member) {
-  // Old entries also name people who have left since
-  const named = (people: Parameters<typeof withFormer>[0]) => void withFormer(people, member)
-
-  return Transaction.query()
-    .where('householdId', member.householdId)
-    .preload('fromAccount', (account) => withKnown(account, member).preload('user', named))
-    .preload('toAccount', (account) => withKnown(account, member).preload('user', named))
-    .preload('category', (category) => category.preload('parent'))
-    .preload('creator', named)
-    .preload('personalFor', named)
-    .preload('loan', (loan) => onlyVisibleLoans(loan, member))
-    .preload('attachments', (attachments) => attachments.orderBy('id'))
-    .orderBy('date', 'desc')
-    .orderBy('id', 'desc')
+export async function entriesOfLoan(member: Member, loanId: number): Promise<Transaction[]> {
+  const { householdId } = member
+  return loadDetails(member, await newestFirst(Transaction.query().where({ householdId, loanId })))
 }
+
+const newestFirst = (entries: ModelQueryBuilderContract<typeof Transaction>) =>
+  entries.orderBy('date', 'desc').orderBy('id', 'desc')
 
 /** Every entry of the household, on the first page */
 const NO_FILTERS: EntryFilters = {

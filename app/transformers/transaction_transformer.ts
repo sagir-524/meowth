@@ -27,9 +27,8 @@ const account = (item: Account | null) => {
 }
 
 /**
- * Needs both accounts with their users, the category with its parent, the creator, the person it
- * was for, the loan and the attachments loaded, the people "withFormer", as
- * "entriesWithDetails" does. "changeable" is from "changeableEntries",
+ * Needs an entry from "loadDetails" (app/services/ledger/entry_details_service.ts) for the
+ * member who gets it. "changeable" is from "changeableEntries",
  * and "lost" from "lostRepayments".
  */
 export default class TransactionTransformer extends BaseTransformer<Transaction> {
