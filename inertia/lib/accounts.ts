@@ -5,6 +5,12 @@ import { archivedLabel, formerLabel } from '~/lib/entries'
 
 export type AccountType = Data.Account['type']
 
+/** What the dashboard has of an account */
+export type AccountSummary = Pick<
+  Data.Account,
+  'id' | 'name' | 'type' | 'userId' | 'owner' | 'balance' | 'card'
+>
+
 /** In the order the groups are shown */
 export const accountTypes = [
   { type: 'bank', label: 'Bank', group: 'Bank', icon: Landmark },

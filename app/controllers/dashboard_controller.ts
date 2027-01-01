@@ -1,8 +1,7 @@
-import AccountTransformer from '#transformers/account_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
 import { changeableEntries, hasHiddenAccounts } from '#services/access/account_access_service'
 import { lostRepayments } from '#services/access/departure_service'
-import { accountOverview } from '#services/accounts/account_service'
+import { accountSummaries } from '#services/accounts/balance_service'
 import { categoryTotals, contributions, monthTotals } from '#services/ledger/report_service'
 import { recentEntries } from '#services/ledger/entry_query_service'
 import { safeToSpend } from '#services/planning/safe_to_spend_service'
@@ -24,7 +23,7 @@ export default class DashboardController {
     // One moment for every figure
     const now = new Date()
     const month = currentMonth(now)
-    const { accounts } = await accountOverview(member)
+    const accounts = await accountSummaries(member)
     const summary = await monthTotals(member, month)
     const spending = await categoryTotals(member, month, 'expense')
     const entries = await recentEntries(member, RECENT_ENTRIES)
@@ -34,7 +33,7 @@ export default class DashboardController {
     const coming = await upcoming(member, { days: COMING_DAYS, now })
 
     return inertia.render('dashboard', {
-      accounts: AccountTransformer.transform(accounts.filter((item) => !item.account.archivedAt)),
+      accounts,
       safe,
       coming: coming.slice(0, COMING_ROWS),
       comingMore: Math.max(0, coming.length - COMING_ROWS),

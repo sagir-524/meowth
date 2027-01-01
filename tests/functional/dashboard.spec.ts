@@ -3,7 +3,7 @@ import { DateTime } from 'luxon'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { currentMonth, today } from '#utils/dates'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
-import { createAccount, createCategory } from '#tests/helpers/ledger'
+import { cardFields, createAccount, createCategory } from '#tests/helpers/ledger'
 import { signedIn, threePeople, twoMonths } from '#tests/helpers/reports'
 
 type Dashboard = {
@@ -85,7 +85,10 @@ test.group('Dashboard', (group) => {
 
   test('leaves out archived accounts and keeps only five categories', async ({ assert }) => {
     const { visit, cash, spend } = await twoMonths()
-    await createAccount({ name: 'Old', archivedAt: DateTime.now() })
+    // As when an old entry on one is changed: the money left on it is in no total
+    const archivedAt = DateTime.now()
+    await createAccount({ name: 'Old', openingBalance: 700_000, archivedAt })
+    await createAccount({ name: 'Old card', ...cardFields, openingBalance: -90_000, archivedAt })
     for (let number = 1; number <= 5; number++) {
       const category = await createCategory({ name: `Extra ${number}` })
       await spend(cash.id, category.id, number)
@@ -93,10 +96,12 @@ test.group('Dashboard', (group) => {
 
     const { data } = await dashboard(visit)
 
-    assert.notInclude(
+    assert.deepEqual(
       data.accounts.map((item) => item.name),
-      'Old'
+      ['Bank', 'Card', 'Cash']
     )
+    // 1 + 2 + 3 + 4 + 5 less than before
+    assert.deepInclude(data.safe, { money: 23_249_985, cardsOwed: 50_000 })
     assert.deepEqual(
       data.topCategories.map((item) => item.name),
       ['Rent', 'Food', 'Extra 5', 'Extra 4', 'Extra 3']

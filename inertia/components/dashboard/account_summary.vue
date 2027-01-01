@@ -2,14 +2,13 @@
 /** One account on the dashboard: what is in it, or owed on it */
 import { computed } from 'vue'
 import { TriangleAlert } from '@lucide/vue'
-import type { Data } from '@generated/data'
 import { Link } from '@adonisjs/inertia/vue'
 import Money from '~/components/money.vue'
-import { accountTypes, useAccountNames } from '~/lib/accounts'
+import { accountTypes, useAccountNames, type AccountSummary } from '~/lib/accounts'
 import { entriesHref } from '~/lib/entries'
 import { taka } from '~/lib/money'
 
-const props = defineProps<{ account: Data.Account }>()
+const props = defineProps<{ account: AccountSummary }>()
 
 const { ownerOf } = useAccountNames()
 const type = computed(() => accountTypes.find((item) => item.type === props.account.type)!)

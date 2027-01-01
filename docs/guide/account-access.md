@@ -27,6 +27,8 @@ Only the owner may use an account, until they give another member of a household
 
 - Every account belongs to the person who added it (`user_id`, which a trigger keeps from changing), and its name is unique among that person's active accounts. Members of a household see each other's accounts, and any other gives a 404. What they may do with them is under Account access.
 - `accountOverview(member)` gives null for a balance and card status without "See balance", and `hasEntries` only to the owner; its totals cover viewable accounts. The buttons follow those rights; "Access" (`access_form.vue`) and "Delete" are the owner's.
+- `accountSummaries(member)` (`balance_service.ts`) is the short list of the dashboard: the active accounts with owner, balance and card status, in one query. It follows the same rules, and `tests/unit/private_reads.spec.ts` compares the two. `accountsToShow` and `ifViewable` (`account_access_service.ts`) are for such queries: a private figure is null before it leaves PostgreSQL.
+- **Archived accounts are in no list or total of balances** but the archived ones of the accounts page. Old entries on them still count as income and spending, can be filtered by, and keep them as a choice when they are changed.
 - A person can have several cash accounts; `ownCashAccountId` is the oldest active one.
 - Only an empty account can be archived, archived ones cannot be edited, and only one without entries can be deleted, counting the entries of all households.
 - The ledger still lets an old entry on an archived account be changed or deleted, which gives that account a balance that the totals leave out, so entry screens must deal with this.

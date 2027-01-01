@@ -634,8 +634,13 @@ test.group('The access dialog', (group) => {
     assert.deepEqual(listed.find(({ id }) => id === all.own.id)!.given, [])
 
     const dashboard = await inertiaPage(all.visit, '/dashboard')
-    const shown = dashboard.props.accounts as ShownAccount[]
-    assert.isNull(shown.find(({ id }) => id === all.cash.id)!.given)
+    const shown = dashboard.props.accounts as object[]
+    assert.isNotEmpty(shown)
+    // It has no use for them, so it gets nobody's, not even one's own
+    for (const account of shown) {
+      assert.notProperty(account, 'given')
+      assert.notProperty(account, 'access')
+    }
   })
 })
 

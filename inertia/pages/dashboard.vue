@@ -12,7 +12,8 @@ import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
 import EmptyState from '~/components/empty_state.vue'
 import Money from '~/components/money.vue'
-import AccountSummary from '~/components/dashboard/account_summary.vue'
+import type { AccountSummary } from '~/lib/accounts'
+import AccountSummaryRow from '~/components/dashboard/account_summary.vue'
 import HiddenNote from '~/components/reports/hidden_note.vue'
 import SafeToSpend from '~/components/dashboard/safe_to_spend.vue'
 import UpcomingList from '~/components/scheduled/upcoming_list.vue'
@@ -25,7 +26,7 @@ import { Card, CardContent } from '~/components/ui/card'
 defineOptions({ layout: AppLayout })
 
 const props = defineProps<{
-  accounts: Data.Account[]
+  accounts: AccountSummary[]
   safe: {
     money: number
     scheduled: number
@@ -193,7 +194,7 @@ const textLink = 'h-11 md:h-9'
         </div>
         <Card class="overflow-hidden py-0">
           <ul class="divide-y">
-            <AccountSummary v-for="account in accounts" :key="account.id" :account="account" />
+            <AccountSummaryRow v-for="account in accounts" :key="account.id" :account="account" />
           </ul>
         </Card>
       </section>

@@ -1,7 +1,10 @@
 import Account from '#models/account'
+import { displayNameSql } from '#models/user'
+import { accountsToShow, ifViewable } from '#services/access/account_access_service'
 import { memberIds } from '#services/members/household_member_service'
 import type { HouseholdRef, Member, PersonRef } from '#services/members/member'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
+import db from '@adonisjs/lucid/services/db'
 import type { ReadOptions } from '#utils/in_transaction'
 
 /**
@@ -48,6 +51,42 @@ export async function listBalances(
     .orderByRaw('lower(name), id')
 
   return accounts.map(toBalance)
+}
+
+/** An account with what a short list shows of it. The figures are null if it is private. */
+export type AccountSummary = {
+  id: number
+  name: string
+  type: Account['type']
+  userId: number
+  owner: string
+  balance: number | null
+  /** Null on what is not a card, too */
+  card: CardStatus | null
+}
+
+/**
+ * The active accounts of a household's members as the member may see them, by name, all in
+ * one query. The accounts page needs more, which "accountOverview" has.
+ */
+export async function accountSummaries(member: Member): Promise<AccountSummary[]> {
+  const rows: (Omit<AccountSummary, 'card'> & { creditLimit: number | null })[] =
+    await accountsToShow(member)
+      .join('users', 'users.id', 'accounts.user_id')
+      .whereNull('accounts.archived_at')
+      .select('accounts.id', 'accounts.name', 'accounts.type', 'accounts.user_id as userId')
+      .select(db.raw(`${displayNameSql} as owner`))
+      .select(ifViewable(member, BALANCE, 'balance'))
+      .select(ifViewable(member, 'accounts.credit_limit', 'creditLimit'))
+      .orderByRaw('lower(accounts.name), accounts.id')
+
+  return rows.map(({ creditLimit, ...account }) => ({
+    ...account,
+    card:
+      account.balance === null || creditLimit === null
+        ? null
+        : cardStatus(account.balance, creditLimit),
+  }))
 }
 
 /**
@@ -144,6 +183,9 @@ const moved = (condition = '') =>
   `(coalesce((select sum(amount) from transactions where to_account_id = accounts.id ${condition}), 0)
     - coalesce((select sum(amount) from transactions where from_account_id = accounts.id ${condition}), 0))`
 
+/** The balance of a row of "accounts" */
+const BALANCE = `accounts.opening_balance + ${moved()}`
+
 const IN_HOUSEHOLD = 'and transactions.household_id = ?'
 /** For both of its sides */
 const inHousehold = (householdId: number) => [householdId, householdId]
@@ -151,7 +193,7 @@ const inHousehold = (householdId: number) => [householdId, householdId]
 function withBalance(client?: QueryClientContract) {
   const query = Account.query({ client })
 
-  return query.select('*').select(query.client.raw(`opening_balance + ${moved()} as balance`))
+  return query.select('*').select(query.client.raw(`${BALANCE} as balance`))
 }
 
 function toBalance(account: Account): AccountBalance {

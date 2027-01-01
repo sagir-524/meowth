@@ -90,6 +90,23 @@ export function accountsToChoose(member: Member) {
 }
 
 /**
+ * The accounts of the household's members, for a query that shows their figures with
+ * "ifViewable". The caller selects its own columns of "accounts".
+ */
+export function accountsToShow(member: Member) {
+  return reachable(member)
+}
+
+/**
+ * A figure of an account as a column of "accountsToShow": null on those whose balance the
+ * member may not see, for which PostgreSQL does not even work it out. "figure" is SQL of
+ * ours, never what someone typed.
+ */
+export function ifViewable({ id }: Member, figure: string, name: string) {
+  return db.raw(`case when ${allowed('view')} then ${figure} end as "${name}"`, [id])
+}
+
+/**
  * Which of these entries the member can change and delete ("refusalToChange"), for the
  * screens, in one query for all of them. The services ask again when something is
  * written.

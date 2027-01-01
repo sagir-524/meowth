@@ -21,6 +21,7 @@ import {
 } from '#services/access/visibility_service'
 import { saveWithAttachments } from '#services/attachments/attachment_service'
 import { accountOverview } from '#services/accounts/account_service'
+import { accountSummaries } from '#services/accounts/balance_service'
 import { budgetOverview, setMonthLimit } from '#services/planning/budget_service'
 import { cardBills } from '#services/accounts/card_bill_service'
 import { categoryOverview, deleteCategory } from '#services/planning/category_service'
@@ -529,6 +530,48 @@ test.group('Reports with private accounts', (group) => {
     // 100,000 + 80,600 - 9,000 - 3,000 in the bank, and 3,000 in the purse
     const forOwner = await read(asOwner)
     assert.deepEqual(forOwner.totals, { money: 171_600, cardsOwed: 5_000 })
+  })
+
+  test('the accounts of the dashboard say the same as the accounts page', async ({ assert }) => {
+    const { asOwner, asGuest, bank, owner } = await home()
+    const fields = { ...cardFields, userId: owner.id, openingBalance: -5_000 }
+    const card = await createAccount({ ...fields, name: 'Card' })
+    await createAccount({ ...fields, name: 'Old card', archivedAt: DateTime.now() })
+    const compare = async (member: Member) => {
+      const shown = await accountSummaries(member)
+      const { accounts } = await accountOverview(member)
+      assert.deepEqual(
+        shown,
+        accounts
+          .filter(({ account }) => !account.archivedAt)
+          .map(({ account: { id, name, type, userId, user }, balance, card: status }) => ({
+            ...{ id, name, type, userId, owner: user.displayName },
+            ...{ balance, card: status },
+          }))
+      )
+      return shown.map((row) => [row.name, row.balance, row.card?.owed ?? null])
+    }
+
+    assert.deepEqual(await compare(asGuest), [
+      ['Bank', null, null],
+      ['Card', null, null],
+      ['Own', 25_000, null],
+      ['Purse', null, null],
+    ])
+    // To use and change an account is not to see what is in it
+    await giveAccess(bank, asGuest, { spend: true, manage: true })
+    await giveAccess(card, asGuest, { view: true })
+    assert.deepEqual(await compare(asGuest), [
+      ['Bank', null, null],
+      ['Card', -5_000, 5_000],
+      ['Own', 25_000, null],
+      ['Purse', null, null],
+    ])
+    await compare(asOwner)
+
+    // Not even names, for a page that was asked for as they left
+    await leave(asGuest)
+    assert.deepEqual(await accountSummaries(asGuest), [])
   })
 
   test('a category says that it is used only for entries one can see', async ({ assert }) => {
