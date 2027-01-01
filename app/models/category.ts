@@ -1,3 +1,7 @@
+import ScheduledItem from '#models/scheduled_item'
+import Budget from '#models/budget'
+import CategoryLimit from '#models/category_limit'
+import Household from '#models/household'
 import Transaction from '#models/transaction'
 import { CategorySchema } from '#database/schema'
 import { belongsTo, hasMany } from '@adonisjs/lucid/orm'
@@ -12,6 +16,20 @@ export default class Category extends CategorySchema {
 
   @hasMany(() => Transaction)
   declare transactions: HasMany<typeof Transaction>
+
+  @belongsTo(() => Household)
+  declare household: BelongsTo<typeof Household>
+
+  /** Its usual limits, each from a month on */
+  @hasMany(() => CategoryLimit)
+  declare limits: HasMany<typeof CategoryLimit>
+
+  /** Its limits of single months */
+  @hasMany(() => Budget)
+  declare budgets: HasMany<typeof Budget>
+
+  @hasMany(() => ScheduledItem)
+  declare scheduledItems: HasMany<typeof ScheduledItem>
 }
 
 export type CategoryKind = Category['kind']

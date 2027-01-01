@@ -1,8 +1,16 @@
+import NotificationRecipient from '#models/notification_recipient'
+import LimitCheck from '#models/limit_check'
+import Loan from '#models/loan'
+import ScheduledItem from '#models/scheduled_item'
+import Transaction from '#models/transaction'
+import Category from '#models/category'
+import Account from '#models/account'
+import Household from '#models/household'
 import User from '#models/user'
 import Invitation from '#models/invitation'
 import { NotificationSchema } from '#database/schema'
-import { belongsTo } from '@adonisjs/lucid/orm'
-import type { BelongsTo } from '@adonisjs/lucid/types/relations'
+import { belongsTo, hasMany } from '@adonisjs/lucid/orm'
+import type { BelongsTo, HasMany } from '@adonisjs/lucid/types/relations'
 
 /**
  * An expense that reached a limit (app/services/planning/limit_check_service.ts), a reminder of a
@@ -16,4 +24,28 @@ export default class Notification extends NotificationSchema {
 
   @belongsTo(() => Invitation)
   declare invitation: BelongsTo<typeof Invitation>
+
+  @belongsTo(() => Household)
+  declare household: BelongsTo<typeof Household>
+
+  @belongsTo(() => Account)
+  declare account: BelongsTo<typeof Account>
+
+  @belongsTo(() => Category)
+  declare category: BelongsTo<typeof Category>
+
+  @belongsTo(() => Transaction)
+  declare transaction: BelongsTo<typeof Transaction>
+
+  @belongsTo(() => ScheduledItem)
+  declare scheduledItem: BelongsTo<typeof ScheduledItem>
+
+  @belongsTo(() => Loan)
+  declare loan: BelongsTo<typeof Loan>
+
+  @belongsTo(() => LimitCheck)
+  declare limitCheck: BelongsTo<typeof LimitCheck>
+
+  @hasMany(() => NotificationRecipient)
+  declare recipients: HasMany<typeof NotificationRecipient>
 }

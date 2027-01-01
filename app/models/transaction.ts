@@ -1,11 +1,13 @@
+import ScheduledPayment from '#models/scheduled_payment'
+import Household from '#models/household'
 import User from '#models/user'
 import Loan from '#models/loan'
 import Account from '#models/account'
 import Category from '#models/category'
 import Attachment from '#models/attachment'
 import { TransactionSchema } from '#database/schema'
-import { belongsTo, hasMany } from '@adonisjs/lucid/orm'
-import type { BelongsTo, HasMany } from '@adonisjs/lucid/types/relations'
+import { belongsTo, hasMany, hasOne } from '@adonisjs/lucid/orm'
+import type { BelongsTo, HasMany, HasOne } from '@adonisjs/lucid/types/relations'
 
 /**
  * One ledger entry. Money leaves "fromAccount" and arrives in "toAccount".
@@ -32,4 +34,11 @@ export default class Transaction extends TransactionSchema {
 
   @hasMany(() => Attachment)
   declare attachments: HasMany<typeof Attachment>
+
+  @belongsTo(() => Household)
+  declare household: BelongsTo<typeof Household>
+
+  /** The due date that it paid, if it is of a scheduled cost */
+  @hasOne(() => ScheduledPayment)
+  declare scheduledPayment: HasOne<typeof ScheduledPayment>
 }

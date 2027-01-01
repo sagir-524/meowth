@@ -1,3 +1,4 @@
+import Household from '#models/household'
 import User from '#models/user'
 import Account from '#models/account'
 import Category from '#models/category'
@@ -24,4 +25,7 @@ export default class ScheduledItem extends ScheduledItemSchema {
 
   @hasMany(() => ScheduledPayment)
   declare payments: HasMany<typeof ScheduledPayment>
+
+  @belongsTo(() => Household)
+  declare household: BelongsTo<typeof Household>
 }
