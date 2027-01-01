@@ -3,7 +3,8 @@ import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { archiveCategory } from '#services/planning/category_service'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
-import { createCategory, createPerson } from '#tests/helpers/ledger'
+import { createAccount, createCategory, createPerson, insertEntry } from '#tests/helpers/ledger'
+import { queriesOf } from '#tests/helpers/queries'
 import { inDefaultHousehold } from '#tests/helpers/households'
 import type { HouseholdRef } from '#services/members/member'
 
@@ -251,5 +252,43 @@ test.group('Categories', (group) => {
     const { categories } = await categoriesPage(visit)
 
     assert.isTrue(categories.find((row) => row.id === spare.id)!.archived)
+  })
+})
+
+/** Of the whole page, with the session, the shared props and everything on it */
+const MOST_QUERIES = 6
+
+test.group('Categories, the number of queries', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.setup(inOurHousehold)
+
+  test('needs no more of them for a household with more in it', async ({ assert }) => {
+    const { visit, person } = await signedIn()
+    const { id: fromAccountId } = await createAccount({ userId: person.id })
+    const add = async (name: string) => {
+      const { id: parentId } = await createCategory({ name })
+      const { id: categoryId } = await createCategory({ name: `${name} part`, parentId })
+      await insertEntry({
+        ...{ type: 'expense', amount: 900, date: '2026-01-01' },
+        ...{ fromAccountId, categoryId, createdBy: person.id },
+      })
+    }
+    const count = async () => {
+      let rows: Row[] = []
+      const queries = await queriesOf(
+        async () => ({ categories: rows } = await categoriesPage(visit))
+      )
+      return { queries, rows }
+    }
+
+    await add('First')
+    const before = await count()
+    for (const name of ['Second', 'Third']) await add(name)
+    const after = await count()
+
+    assert.lengthOf(after.rows, before.rows.length + 4)
+    assert.equal(after.queries.length, before.queries.length)
+    // Each is a trip to the database. Before raising this, see if one can go
+    assert.isAtMost(after.queries.length, MOST_QUERIES, after.queries.join('\n@@'))
   })
 })
