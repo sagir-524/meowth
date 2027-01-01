@@ -98,8 +98,8 @@ export type EntryFormOptions = {
 }
 
 /**
- * What the entry form offers. It is sent with every page, so it takes three light
- * queries and reads no balances.
+ * What the forms for entries, loans and scheduled costs offer. Someone waits for it with
+ * the form open, so it takes three light queries and reads no balances.
  */
 export async function entryFormOptions(member: Member): Promise<EntryFormOptions> {
   const { id: userId, householdId } = member

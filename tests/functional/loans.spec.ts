@@ -1,4 +1,5 @@
 import Attachment from '#models/attachment'
+import Account from '#models/account'
 import Loan from '#models/loan'
 import Transaction from '#models/transaction'
 import { test } from '@japa/runner'
@@ -11,6 +12,7 @@ import { categoryTotals, monthTotals } from '#services/ledger/report_service'
 import { browser, inertiaPage } from '#tests/helpers/browser'
 import { createAccount, createPerson, giveAccess } from '#tests/helpers/ledger'
 import { fakes } from '#tests/helpers/files'
+import { DateTime } from 'luxon'
 import { readdir, rm } from 'node:fs/promises'
 import { firstMember, memberFor } from '#tests/helpers/households'
 import type { Member } from '#services/members/member'
@@ -120,6 +122,7 @@ async function setup() {
       loan: props.loan as LoanProps,
       entries: props.entries as Entry[],
       rooms: props.rooms as Record<string, number>,
+      canRepay: props.canRepay as boolean,
       errors: props.errors,
     }
   }
@@ -205,6 +208,11 @@ test.group('Loans', (group) => {
       part: 'opening',
     })
     assert.deepEqual(shown.rooms, {})
+    assert.isTrue(shown.canRepay)
+
+    await Account.query().update({ archivedAt: DateTime.now() })
+    const { canRepay } = await home.detail(rahim.id)
+    assert.isFalse(canRepay)
   })
 
   test('answers 404 for the loan "{$self}"')

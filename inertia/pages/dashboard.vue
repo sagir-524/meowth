@@ -207,7 +207,7 @@ const textLink = 'h-11 md:h-9'
           <Link :href="`${urlFor('transactions.index')}?month=all`">All transactions</Link>
         </Button>
       </div>
-      <EntryDays v-if="entries.length" :entries="entries" heading="h3" />
+      <EntryDays v-if="entries.length" :entries="entries" :today="today" heading="h3" />
       <EmptyState v-else :icon="ArrowLeftRight" title="No transactions yet" heading="h3">
         Record what you spend, earn and move between accounts.
         <template #action>

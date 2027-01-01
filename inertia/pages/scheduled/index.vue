@@ -14,6 +14,7 @@ import Page from '~/components/page.vue'
 import EmptyState from '~/components/empty_state.vue'
 import Money from '~/components/money.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
+import EntryChoices from '~/components/fields/entry_choices.vue'
 import ItemForm from '~/components/scheduled/item_form.vue'
 import PayForm from '~/components/scheduled/pay_form.vue'
 import UpcomingList from '~/components/scheduled/upcoming_list.vue'
@@ -50,19 +51,14 @@ const editing = ref<Data.ScheduledItem>()
 const payOpen = ref(false)
 const paying = ref<{ item: Data.ScheduledItem; dueOn: string }>()
 
-/** The page may have been open since before midnight, or choices may be new */
-const refreshChoices = () => router.reload({ only: ['entryForm'] })
-
 function openForm(item?: Data.ScheduledItem) {
   editing.value = item
   formOpen.value = true
-  refreshChoices()
 }
 
 function openPay(itemId: number, dueOn: string) {
   paying.value = { item: props.items.find((one) => one.id === itemId)!, dueOn }
   payOpen.value = true
-  refreshChoices()
 }
 
 const { confirmOpen, confirming, opener, busy, confirm, visit } =
@@ -180,22 +176,25 @@ const action = 'h-11 md:h-9'
       v-model:open="formOpen"
       :title="editing ? 'Edit scheduled cost' : 'Add scheduled cost'"
     >
-      <ItemForm
-        :key="editing?.id ?? 'new'"
-        :item="editing"
-        @saved="formOpen = false"
-        @remove="confirm(editing!)"
-      />
+      <EntryChoices :key="editing?.id ?? 'new'" v-slot="{ options }">
+        <ItemForm
+          :options="options"
+          :item="editing"
+          @saved="formOpen = false"
+          @remove="confirm(editing!)"
+        />
+      </EntryChoices>
     </ResponsiveDialog>
 
     <ResponsiveDialog v-model:open="payOpen" title="Mark as paid" :description="paying?.item.name">
-      <PayForm
-        v-if="paying"
-        :key="`${paying.item.id}-${paying.dueOn}`"
-        :item="paying.item"
-        :due-on="paying.dueOn"
-        @saved="payOpen = false"
-      />
+      <EntryChoices v-if="paying" :key="`${paying.item.id}-${paying.dueOn}`" v-slot="{ options }">
+        <PayForm
+          :options="options"
+          :item="paying.item"
+          :due-on="paying.dueOn"
+          @saved="payOpen = false"
+        />
+      </EntryChoices>
     </ResponsiveDialog>
 
     <ConfirmAction

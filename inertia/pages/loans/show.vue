@@ -6,12 +6,12 @@ import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { useConfirm } from '~/composables/use_confirm'
-import { usableAccounts } from '~/lib/accounts'
 import { directionLabel, sharedWith } from '~/lib/loans'
 import { taka } from '~/lib/money'
 import AppLayout from '~/layouts/app.vue'
 import Page from '~/components/page.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
+import EntryChoices from '~/components/fields/entry_choices.vue'
 import LoanHistory from '~/components/loans/loan_history.vue'
 import LoanForm from '~/components/loans/loan_form.vue'
 import LoanLimits from '~/components/loans/loan_limits.vue'
@@ -30,6 +30,8 @@ const props = defineProps<{
   rooms: Record<number, number>
   /** What the server would not refuse */
   may: { change: boolean; money: boolean; delete: boolean; share: boolean }
+  /** Whether they have an account to put a repayment on */
+  canRepay: boolean
   /** Who it is shared with, and whom it can be. Null for whoever cannot manage it. */
   sharing: { everyone: boolean; people: { userId: number; manage: boolean }[] } | null
   members: Data.User[] | null
@@ -37,8 +39,6 @@ const props = defineProps<{
 }>()
 
 const page = usePage()
-/** A repayment needs an account to put it on */
-const canRepay = computed(() => usableAccounts(page.props.entryForm?.accounts ?? []).length > 0)
 
 const onFormerAccount = computed(() =>
   props.entries.some(({ fromAccount, toAccount }) => fromAccount?.former || toAccount?.former)
@@ -62,13 +62,9 @@ const repaymentOpen = ref(false)
 const editing = ref<Data.Transaction>()
 const session = ref(0)
 
-/** The page may have been open since before midnight, or choices may be new */
-const refreshChoices = () => router.reload({ only: ['entryForm'] })
-
 function openLoan() {
   session.value++
   loanOpen.value = true
-  refreshChoices()
 }
 
 const shareOpen = ref(false)
@@ -90,7 +86,6 @@ function openRepayment(entry?: Data.Transaction) {
   editing.value = entry
   session.value++
   repaymentOpen.value = true
-  refreshChoices()
 }
 
 /** What is about to be deleted: a repayment, or else the loan */
@@ -158,13 +153,15 @@ const action = 'h-11 md:h-9'
     </Page>
 
     <ResponsiveDialog v-model:open="loanOpen" title="Edit loan">
-      <LoanForm
-        :key="session"
-        :loan="loan"
-        :opening="opening"
-        :money="may.money"
-        @saved="loanOpen = false"
-      />
+      <EntryChoices :key="session" v-slot="{ options }">
+        <LoanForm
+          :options="options"
+          :loan="loan"
+          :opening="opening"
+          :money="may.money"
+          @saved="loanOpen = false"
+        />
+      </EntryChoices>
     </ResponsiveDialog>
 
     <ResponsiveDialog v-model:open="shareOpen" title="Share loan" :description="loan.person">
@@ -184,13 +181,15 @@ const action = 'h-11 md:h-9'
       :title="editing ? 'Edit repayment' : 'Add repayment'"
       :description="loan.person"
     >
-      <RepaymentForm
-        :key="session"
-        :loan="loan"
-        :entry="editing"
-        :room="editing ? rooms[editing.id] : loan.outstanding"
-        @saved="repaymentOpen = false"
-      />
+      <EntryChoices :key="session" v-slot="{ options }">
+        <RepaymentForm
+          :options="options"
+          :loan="loan"
+          :entry="editing"
+          :room="editing ? rooms[editing.id] : loan.outstanding"
+          @saved="repaymentOpen = false"
+        />
+      </EntryChoices>
     </ResponsiveDialog>
 
     <ConfirmAction

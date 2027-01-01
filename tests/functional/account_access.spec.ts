@@ -24,7 +24,7 @@ import {
 } from '#services/loans/loan_service'
 import { setSharing } from '#services/loans/loan_sharing_service'
 import { createScheduledItem } from '#services/planning/scheduled_item_service'
-import { inertiaPage, type Browser } from '#tests/helpers/browser'
+import { formChoices, inertiaPage, type Browser } from '#tests/helpers/browser'
 import {
   cardFields,
   createAccount,
@@ -516,7 +516,7 @@ type ShownEntry = { id: number; type: string; canChange: boolean }
 
 async function accountsSeen(visit: Browser) {
   const { props } = await inertiaPage(visit, '/accounts')
-  const { accounts: choices } = props.entryForm as { accounts: ShownAccount[] }
+  const { accounts: choices } = await formChoices(visit)
   const listed = props.accounts as ShownAccount[]
 
   return {

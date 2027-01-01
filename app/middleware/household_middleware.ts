@@ -28,11 +28,17 @@ export function memberOf({ member }: HttpContext): Member {
  * some of its data, and one with errors still has its form. Both stay in the
  * page's own household, or a second try could save there what was meant for
  * this one. (A browser sends the header again when it follows a redirect.)
+ * "ofPage" is for a route that only gives a part of a page, which stays there too.
  */
-export async function openMember(ctx: HttpContext, user: User): Promise<Member | null> {
+export async function openMember(
+  ctx: HttpContext,
+  user: User,
+  { ofPage = false } = {}
+): Promise<Member | null> {
   if (ctx.member) return ctx.member
 
   const staysOnPage =
+    ofPage ||
     ctx.request.header('x-inertia-partial-component') !== undefined ||
     ctx.session.flashMessages.has('inputErrorsBag')
 
@@ -44,10 +50,10 @@ export async function openMember(ctx: HttpContext, user: User): Promise<Member |
  * that creates one, and refuses changes from a page of another household.
  */
 export default class HouseholdMiddleware {
-  async handle(ctx: HttpContext, next: NextFn) {
+  async handle(ctx: HttpContext, next: NextFn, options: { ofPage?: boolean } = {}) {
     const user = ctx.auth.getUserOrFail()
     const isRead = ['GET', 'HEAD'].includes(ctx.request.method())
-    const member = isRead ? await openMember(ctx, user) : await findMember(user)
+    const member = isRead ? await openMember(ctx, user, options) : await findMember(user)
 
     if (!member) {
       ctx.session.reflash()

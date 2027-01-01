@@ -7,7 +7,7 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
 import { createHousehold } from '#services/households/household_service'
 import { memberOf } from '#middleware/household_middleware'
-import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
+import { browser, formChoices, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createOtherHousehold, createPerson } from '#tests/helpers/households'
 import { createAccount, createCategory } from '#tests/helpers/ledger'
 
@@ -86,7 +86,6 @@ test.group('Someone without a household', (group) => {
       const { props } = await inertiaPage(visit, path)
       assert.isNull(props.householdId)
       assert.deepEqual(props.households, [])
-      assert.isNull(props.entryForm)
       assert.equal(props.unreadNotifications, 0)
       assert.property(props, 'push')
     }
@@ -97,6 +96,7 @@ test.group('Someone without a household', (group) => {
 
     const unread = await visit('/notifications/unread')
     assert.deepEqual(await unread.json(), { unread: 0 })
+    assertRedirect(assert, await visit('/entry-form'), CREATE_PAGE)
     assertRedirect(assert, await visit('/notifications/read', {}), '/notifications/read')
     const key = await visit('/push/key')
     assert.equal(key.status, 200)
@@ -277,18 +277,40 @@ test.group('A page of a household that is no longer open', (group) => {
     const { visit, home, office } = await stale()
 
     for (const { id } of [home, office]) {
-      const props = await reloadPart(visit, id, 'householdId,entryForm')
+      const props = await reloadPart(visit, id, 'householdId,accounts')
       assert.equal(props.householdId, id)
-      assert.property(props, 'entryForm')
+      assert.property(props, 'accounts')
     }
 
     // Unless asked for, so that the browser goes on with the one it has
-    assert.notProperty(await reloadPart(visit, office.id, 'entryForm'), 'householdId')
+    assert.notProperty(await reloadPart(visit, office.id, 'accounts'), 'householdId')
+  })
+
+  test('offers in its forms what its own household has', async ({ assert }) => {
+    const { visit, home, office } = await stale()
+    for (const { id: householdId } of [home, office]) {
+      await createCategory({ name: `Of ${householdId}`, householdId })
+    }
+
+    for (const { id } of [home, office]) {
+      visit.page.householdId = id
+      const { categories } = await formChoices(visit)
+      const names = categories.map(({ name }) => name).filter((name) => name.startsWith('Of '))
+      assert.deepEqual(names, [`Of ${id}`])
+    }
   })
 
   test('is no way into a household of others', async ({ assert }) => {
     const { visit, home } = await stale()
     const { household } = await createOtherHousehold('Secret')
+    await createCategory({ name: 'Of others', householdId: household.id })
+
+    visit.page.householdId = household.id
+    const { categories } = await formChoices(visit)
+    assert.notInclude(
+      categories.map(({ name }) => name),
+      'Of others'
+    )
 
     visit.page.householdId = household.id
     await visit('/accounts', bankForm)

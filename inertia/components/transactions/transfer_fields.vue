@@ -2,7 +2,7 @@
 /** The two accounts of a transfer in the entry form, which can be swapped */
 import { computed } from 'vue'
 import { ArrowDownUp } from '@lucide/vue'
-import type { Data } from '@generated/data'
+import type { EntryFormOptions } from '#services/ledger/entry_options_service'
 import { usableAccounts } from '~/lib/accounts'
 import FormField from '~/components/form_field.vue'
 import AccountSelect from '~/components/fields/account_select.vue'
@@ -10,9 +10,9 @@ import { Button } from '~/components/ui/button'
 
 const props = defineProps<{
   /** All of them, for "To" */
-  accounts: NonNullable<Data.SharedProps['entryForm']>['accounts']
+  accounts: EntryFormOptions['accounts']
   /** Those that money can leave, for "From" */
-  sources: NonNullable<Data.SharedProps['entryForm']>['accounts']
+  sources: EntryFormOptions['accounts']
   /** The account that money left as the entry was saved, which can stay there */
   saved?: number
   fromError?: string

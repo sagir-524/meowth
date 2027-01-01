@@ -7,7 +7,7 @@ import { rm } from 'node:fs/promises'
 import { attachmentsPath } from '#services/attachments/attachment_service'
 import { today } from '#utils/dates'
 import { createEntry } from '#services/ledger/ledger_service'
-import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
+import { browser, formChoices, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
 import { createOtherHousehold, enter, memberFor } from '#tests/helpers/households'
 
@@ -238,8 +238,7 @@ test.group('Personal costs, the forms', (group) => {
     const { ann, ben } = await setup()
     const cem = await createPerson({ fullName: null, email: 'cem@example.com' })
 
-    const { props } = await inertiaPage(await signIn(ben), '/dashboard')
-    const { people } = props.entryForm as { people: ForWhom[] }
+    const { people } = await formChoices(await signIn(ben))
 
     assert.deepEqual(people, [
       { id: ben.id, name: 'Ben' },

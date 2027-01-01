@@ -10,6 +10,7 @@ export const controllers = {
   Categories: () => import('#controllers/categories_controller'),
   Dashboard: () => import('#controllers/dashboard_controller'),
   EmailVerification: () => import('#controllers/email_verification_controller'),
+  EntryForm: () => import('#controllers/entry_form_controller'),
   HouseholdMembers: () => import('#controllers/household_members_controller'),
   Households: () => import('#controllers/households_controller'),
   InvitationAnswers: () => import('#controllers/invitation_answers_controller'),

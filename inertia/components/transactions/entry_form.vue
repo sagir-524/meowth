@@ -8,6 +8,7 @@ import { Trash2 } from '@lucide/vue'
 import { router, useForm } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
+import type { EntryFormOptions } from '#services/ledger/entry_options_service'
 import { urlFor } from '~/client'
 import { useConfirm } from '~/composables/use_confirm'
 import { formatTaka } from '~/lib/money'
@@ -29,10 +30,14 @@ import { Input } from '~/components/ui/input'
 type Type = 'expense' | 'income' | 'transfer'
 
 const props = defineProps<{
-  options: NonNullable<Data.SharedProps['entryForm']>
+  options: EntryFormOptions
   entry?: Data.Transaction
 }>()
-const emit = defineEmits<{ done: [] }>()
+const emit = defineEmits<{
+  done: []
+  /** Saved, and the form stays for the next one */
+  another: []
+}>()
 
 const types: { value: Type; label: string }[] = [
   { value: 'expense', label: 'Expense' },
@@ -160,6 +165,7 @@ function save(another: boolean) {
     onHttpException: keepOpen,
     onSuccess: async () => {
       if (!another) return emit('done')
+      emit('another')
       form.amount = ''
       form.note = ''
       form.attachments = []

@@ -22,6 +22,12 @@ export function shiftMonth(month: string, by: number) {
   return new Date(Date.UTC(year, number - 1 + by, 1)).toISOString().slice(0, 7)
 }
 
+/** "2026-03-01" gives "2026-02-28" */
+export function dayBefore(date: string) {
+  const [year, month, number] = date.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, number - 1)).toISOString().slice(0, 10)
+}
+
 export function formatDate(date: string, options: Intl.DateTimeFormatOptions) {
   return new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(new Date(date))
 }

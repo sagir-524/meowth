@@ -61,6 +61,9 @@ export interface ApiDefinition {
     destroy: typeof routes['push.destroy']
     test: typeof routes['push.test']
   }
+  entryForm: {
+    show: typeof routes['entry_form.show']
+  }
   dashboard: typeof routes['dashboard']
   reports: {
     index: typeof routes['reports.index']

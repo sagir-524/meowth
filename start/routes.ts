@@ -97,6 +97,11 @@ router
   })
   .use(middleware.auth())
 
+// What a form on a page offers, so it is about the household of that page
+router
+  .get('entry-form', [controllers.EntryForm, 'show'])
+  .use([middleware.auth(), middleware.household({ ofPage: true })])
+
 // Household data. A new screen or action on it belongs here.
 router
   .group(() => {

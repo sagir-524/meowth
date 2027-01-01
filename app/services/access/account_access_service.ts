@@ -126,6 +126,17 @@ export function accountsToChoose(member: Member) {
   return reachable(member).select(db.raw(`${allowed('spend')} as "canSpend"`, [member.id]))
 }
 
+/** Whether there is any account that the member can add expenses to, as a form offers them */
+export async function canSpendFromAny(member: Member): Promise<boolean> {
+  const found = await reachable(member)
+    .whereNull('accounts.archived_at')
+    .whereRaw(allowed('spend'), [member.id])
+    .select('accounts.id')
+    .first()
+
+  return found !== null
+}
+
 /**
  * The accounts that the member knows of: their own, and those of other members that they
  * were given something on. The caller selects its own columns of "accounts".

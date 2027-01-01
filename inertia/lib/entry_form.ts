@@ -2,7 +2,6 @@
  * The entry form is hosted once, in the app layout. These open it from anywhere.
  */
 import { shallowReactive } from 'vue'
-import { router } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
 
 export const entryDialog = shallowReactive<{
@@ -25,6 +24,4 @@ function show(entry: Data.Transaction | undefined) {
   entryDialog.entry = entry
   entryDialog.session++
   entryDialog.open = true
-  // The page may have been open since before midnight
-  router.reload({ only: ['entryForm'] })
 }

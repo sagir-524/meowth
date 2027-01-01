@@ -19,7 +19,14 @@ import { runReminders } from '#services/planning/reminder_service'
 import Household from '#models/household'
 import Notification from '#models/notification'
 import type User from '#models/user'
-import { baseUrl, browser, inertiaPage, readPage, type Browser } from '#tests/helpers/browser'
+import {
+  baseUrl,
+  browser,
+  formChoices,
+  inertiaPage,
+  readPage,
+  type Browser,
+} from '#tests/helpers/browser'
 import { createHousehold } from '#services/households/household_service'
 import { createPerson, leave, memberFor } from '#tests/helpers/households'
 import { registeredRoutes } from '#tests/helpers/isolation'
@@ -66,6 +73,7 @@ const PAGES: Record<string, ((home: PrivateHome) => string[]) | string> = {
   'GET /budgets': () => ['/budgets'],
   'GET /categories': () => ['/categories'],
   'GET /notifications': () => ['/notifications'],
+  'GET /entry-form': () => ['/entry-form'],
   'GET /notifications/unread': () => ['/notifications/unread'],
   'GET /push/key': () => ['/push/key'],
   'GET /verify-email': () => ['/verify-email'],
@@ -438,7 +446,7 @@ test.group('Private accounts', (group) => {
       const planned = await inertiaPage(visit, '/scheduled')
       const entries = list.props.entries as { fromAccount: Named; toAccount: Named | null }[]
       const filters = list.props.accounts as Named[]
-      const form = list.props.entryForm as { accounts: Named[] }
+      const form = await formChoices(visit)
       return {
         paid: entries.find(({ fromAccount }) => fromAccount?.id === bank.id)!.fromAccount,
         moved: entries.find(({ toAccount }) => toAccount?.id === wallet.id)!.toAccount,

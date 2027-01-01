@@ -4,10 +4,9 @@
  * households, which come last within a day.
  */
 import { computed } from 'vue'
-import { usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
 import { openEditEntry } from '~/lib/entry_form'
-import { formatDate } from '~/lib/months'
+import { dayBefore, formatDate } from '~/lib/months'
 import type { OtherEntry } from '~/lib/entries'
 import EntryRow from '~/components/transactions/entry_row.vue'
 import OtherEntryRow from '~/components/transactions/other_entry_row.vue'
@@ -16,17 +15,16 @@ import { Card } from '~/components/ui/card'
 const props = withDefaults(
   defineProps<{
     entries: Data.Transaction[]
+    today: string
     otherEntries?: OtherEntry[]
     heading?: 'h2' | 'h3'
   }>(),
   { heading: 'h2', otherEntries: () => [] }
 )
 
-const page = usePage()
-
 function dayLabel(date: string) {
-  if (date === page.props.entryForm?.today) return 'Today'
-  if (date === page.props.entryForm?.yesterday) return 'Yesterday'
+  if (date === props.today) return 'Today'
+  if (date === dayBefore(props.today)) return 'Yesterday'
   return formatDate(date, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })
 }
 

@@ -5,7 +5,6 @@ import { readThemePreference } from '#services/system/theme'
 import { unreadCount } from '#services/alerts/notification_service'
 import { pushKeys } from '#services/alerts/push_keys'
 import { deviceState } from '#services/alerts/push_subscription_service'
-import { entryFormOptions } from '#services/ledger/entry_options_service'
 import { householdsOf } from '#services/households/household_service'
 import { openMember } from '#middleware/household_middleware'
 import HouseholdTransformer from '#transformers/household_transformer'
@@ -60,13 +59,6 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
       // For the switcher
       households: signedIn
         ? async () => HouseholdTransformer.transform(await householdsOf(signedIn))
-        : undefined,
-      // What the "Add" form offers on every page. Only read when a page renders.
-      entryForm: signedIn
-        ? async () => {
-            const found = await open(signedIn)
-            return found && entryFormOptions(found)
-          }
         : undefined,
       // The badge on the bell
       unreadNotifications: signedIn ? () => unreadCount(signedIn) : undefined,

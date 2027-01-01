@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /** Adds or changes money paid back on a loan */
 import { computed } from 'vue'
-import { useForm, usePage } from '@inertiajs/vue3'
+import { useForm } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
+import type { EntryFormOptions } from '#services/ledger/entry_options_service'
 import { urlFor } from '~/client'
 import { usableAccounts, withUsed } from '~/lib/accounts'
 import { changedFiles, followToday, keepOpenWhenGone, useFormFiles } from '~/lib/forms'
@@ -16,6 +17,7 @@ import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 
 const props = defineProps<{
+  options: EntryFormOptions
   loan: Data.Loan
   entry?: Data.Transaction
   /** The most this repayment can be, from the server */
@@ -23,16 +25,13 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ saved: [] }>()
 
-const page = usePage<Data.SharedProps>()
-const options = computed(() => page.props.entryForm!)
-
 const entry = props.entry
 const used = entry?.fromAccount ?? entry?.toAccount
 
 const form = useForm({
   amount: entry ? formatTaka(entry.amount) : '',
-  date: entry?.date ?? options.value.today,
-  accountId: String(used?.id ?? options.value.ownCashAccountId ?? ''),
+  date: entry?.date ?? props.options.today,
+  accountId: String(used?.id ?? props.options.ownCashAccountId ?? ''),
   note: entry?.note ?? '',
   attachments: [] as File[],
   removeAttachmentIds: [] as number[],
@@ -41,10 +40,10 @@ const form = useForm({
 const errors = computed(() => form.errors as Partial<Record<string, string>>)
 
 const { progress } = useFormFiles(form)
-followToday(form, () => options.value.today)
+followToday(form, () => props.options.today)
 
 const accounts = computed(() =>
-  usableAccounts(withUsed(options.value.accounts, used), used?.id, form.accountId)
+  usableAccounts(withUsed(props.options.accounts, used), used?.id, form.accountId)
 )
 
 function fillIn() {

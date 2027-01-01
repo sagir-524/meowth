@@ -7,6 +7,7 @@
 import { computed } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
+import type { EntryFormOptions } from '#services/ledger/entry_options_service'
 import { formerLabel } from '~/lib/entries'
 import FormField from '~/components/form_field.vue'
 import Segmented from '~/components/segmented.vue'
@@ -20,7 +21,7 @@ import {
 
 const props = defineProps<{
   idPrefix: string
-  people: NonNullable<Data.SharedProps['entryForm']>['people']
+  people: EntryFormOptions['people']
   /** The one the saved cost is for, to keep the choice for it in a household of one */
   saved?: number | null
   /** Whom the saved cost is for, if they have left: they can stay, but not be chosen anew */

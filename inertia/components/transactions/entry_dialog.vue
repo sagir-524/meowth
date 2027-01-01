@@ -6,12 +6,12 @@
 import { computed, watch } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
+import EntryChoices from '~/components/fields/entry_choices.vue'
 import EntryForm from '~/components/transactions/entry_form.vue'
 import EntryView from '~/components/transactions/entry_view.vue'
 import { entryDialog } from '~/lib/entry_form'
 
 const page = usePage()
-const options = computed(() => page.props.entryForm)
 /** As the entry was when it was opened. The server decides again when it is saved. */
 const readOnly = computed(() => {
   const { entry } = entryDialog
@@ -27,29 +27,28 @@ watch(
   () => page.url.split('?')[0],
   () => (entryDialog.open = false)
 )
-
-function focusAmount(event: Event) {
-  const amount = document.getElementById('entry-amount')
-  if (!amount) return
-  event.preventDefault()
-  amount.focus()
-}
 </script>
 
 <template>
-  <ResponsiveDialog v-model:open="entryDialog.open" :title="title" @open-auto-focus="focusAmount">
+  <ResponsiveDialog v-model:open="entryDialog.open" :title="title">
     <EntryView
       v-if="readOnly"
       :key="entryDialog.session"
       :entry="entryDialog.entry!"
       @done="entryDialog.open = false"
     />
-    <EntryForm
-      v-else-if="options"
+    <EntryChoices
+      v-else
       :key="entryDialog.session"
-      :options="options"
-      :entry="entryDialog.entry"
-      @done="entryDialog.open = false"
-    />
+      v-slot="{ options, refresh }"
+      focus="entry-amount"
+    >
+      <EntryForm
+        :options="options"
+        :entry="entryDialog.entry"
+        @another="refresh"
+        @done="entryDialog.open = false"
+      />
+    </EntryChoices>
   </ResponsiveDialog>
 </template>

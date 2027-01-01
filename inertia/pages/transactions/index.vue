@@ -179,7 +179,7 @@ const pageLink = 'h-11 md:h-9'
         </template>
       </p>
 
-      <EntryDays :entries="entries" :other-entries="otherEntries" />
+      <EntryDays :entries="entries" :today="today" :other-entries="otherEntries" />
 
       <nav
         v-if="pagination.lastPage > 1"

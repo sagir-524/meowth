@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /** Records the expense for one due date of a scheduled cost */
 import { computed } from 'vue'
-import { useForm, usePage } from '@inertiajs/vue3'
+import { useForm } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
+import type { EntryFormOptions } from '#services/ledger/entry_options_service'
 import { urlFor } from '~/client'
 import { formatTaka } from '~/lib/money'
 import { usableAccounts, usePersonalLabel } from '~/lib/accounts'
@@ -14,33 +15,34 @@ import MoneyInput from '~/components/money_input.vue'
 import AccountSelect from '~/components/fields/account_select.vue'
 import { Button } from '~/components/ui/button'
 
-const props = defineProps<{ item: Data.ScheduledItem; dueOn: string }>()
+const props = defineProps<{
+  options: EntryFormOptions
+  item: Data.ScheduledItem
+  dueOn: string
+}>()
 const emit = defineEmits<{ saved: [] }>()
-
-const page = usePage<Data.SharedProps>()
-const options = computed(() => page.props.entryForm!)
 
 const personalLabel = usePersonalLabel()
 /** Who it is for, which is not asked again. A household of one need not be told its own. */
 const forWhom = computed(
   () =>
-    personalLabel(props.item.personalFor) ?? (options.value.people.length > 1 ? 'Household' : null)
+    personalLabel(props.item.personalFor) ?? (props.options.people.length > 1 ? 'Household' : null)
 )
 
 /** The usual account if the person can pay from it, otherwise their own cash */
-const usual = usableAccounts(options.value.accounts).find(
+const usual = usableAccounts(props.options.accounts).find(
   (account) => account.id === props.item.account?.id
 )
 const form = useForm({
   amount: formatTaka(props.item.amount),
-  date: options.value.today,
-  fromAccountId: String(usual?.id ?? options.value.ownCashAccountId ?? ''),
+  date: props.options.today,
+  fromAccountId: String(usual?.id ?? props.options.ownCashAccountId ?? ''),
 })
 /** With the chosen one, should the right to it be taken away while the form is open */
-const accounts = computed(() => usableAccounts(options.value.accounts, form.fromAccountId))
+const accounts = computed(() => usableAccounts(props.options.accounts, form.fromAccountId))
 const errors = computed(() => form.errors as Partial<Record<string, string>>)
 
-followToday(form, () => options.value.today)
+followToday(form, () => props.options.today)
 
 function pay() {
   if (form.processing) return

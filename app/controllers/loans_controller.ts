@@ -1,7 +1,7 @@
 import LoanTransformer from '#transformers/loan_transformer'
 import TransactionTransformer from '#transformers/transaction_transformer'
 import UserTransformer from '#transformers/user_transformer'
-import { changeableEntries } from '#services/access/account_access_service'
+import { canSpendFromAny, changeableEntries } from '#services/access/account_access_service'
 import { today } from '#utils/dates'
 import { membersOf } from '#services/members/household_member_service'
 import { sharingOf } from '#services/loans/loan_sharing_service'
@@ -108,6 +108,8 @@ export default class LoansController {
       loan: LoanTransformer.transform(found, member),
       entries: TransactionTransformer.transform(entries, changeable),
       may: loanActions(found, changeable),
+      /** A repayment needs an account to put it on */
+      canRepay: await canSpendFromAny(member),
       /** Null for whoever cannot manage it, who is not told that there is any. So is "members". */
       sharing,
       /** Those it can be shared with, among them whoever asks if somebody else added it */

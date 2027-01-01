@@ -230,6 +230,12 @@ const routes = {
     tokens: [[0,"push"],[0,"test"]],
     types: placeholder as Registry['push.test']['types'],
   },
+  'entry_form.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/entry-form',
+    tokens: [[0,"entry-form"]],
+    types: placeholder as Registry['entry_form.show']['types'],
+  },
   'dashboard': {
     methods: ["GET","HEAD"],
     pattern: '/dashboard',

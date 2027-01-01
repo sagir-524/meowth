@@ -1,6 +1,7 @@
 import User from '#models/user'
 import env from '#start/env'
 import { findMember } from '#services/households/household_service'
+import type { EntryFormOptions } from '#services/ledger/entry_options_service'
 
 export const baseUrl = () => `http://${env.get('HOST')}:${env.get('PORT')}`
 
@@ -134,4 +135,12 @@ export async function inertiaPage(visit: Browser, path: string) {
   if (!page) throw new Error(`No Inertia page in the response of ${path}`)
 
   return page
+}
+
+/** What a form offers when it opens, in the household of the last page */
+export async function formChoices(visit: Browser) {
+  const response = await visit('/entry-form')
+  if (response.status !== 200) throw new Error(`/entry-form answered ${response.status}`)
+
+  return (await response.json()) as EntryFormOptions
 }

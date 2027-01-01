@@ -1,4 +1,4 @@
-import type Account from '#models/account'
+import Account from '#models/account'
 import AccountPermission from '#models/account_permission'
 import Attachment from '#models/attachment'
 import type Category from '#models/category'
@@ -16,6 +16,7 @@ import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import {
   accessTo,
+  canSpendFromAny,
   changeableEntries,
   viewableAccountIds,
   type Rights,
@@ -885,6 +886,22 @@ test.group('Account access', (group) => {
     const access = await accessTo(memberFor(owner), [cash.id])
     assert.deepEqual(access.get(cash.id), { view: true, spend: true, manage: true, owner: true })
     assert.isTrue(await viewable(memberFor(owner)))
+  })
+
+  test('tells whether there is any account to add expenses to', async ({ assert }) => {
+    const { owner, guest, cash } = await home()
+    await Account.query().where('userId', guest.id).delete()
+
+    for (const rights of COMBINATIONS) {
+      await giveAccess(cash, guest, rights)
+      assert.equal(await canSpendFromAny(memberFor(guest)), rights.spend, JSON.stringify(rights))
+    }
+    assert.isTrue(await canSpendFromAny(memberFor(owner)))
+
+    // An archived one is no choice in a form
+    await giveAccess(cash, guest, { ...NOTHING, spend: true })
+    await Account.query().where('userId', owner.id).update({ archivedAt: DateTime.now() })
+    assert.isFalse(await canSpendFromAny(memberFor(guest)))
   })
 
   test('replaces what was given, and keeps no row for nothing', async ({ assert }) => {

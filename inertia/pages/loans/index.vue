@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { HandCoins, Plus } from '@lucide/vue'
-import { router } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
@@ -14,6 +13,7 @@ import Page from '~/components/page.vue'
 import EmptyState from '~/components/empty_state.vue'
 import Money from '~/components/money.vue'
 import ResponsiveDialog from '~/components/responsive_dialog.vue'
+import EntryChoices from '~/components/fields/entry_choices.vue'
 import LoanForm from '~/components/loans/loan_form.vue'
 import LoanStatus from '~/components/loans/loan_status.vue'
 import { Button } from '~/components/ui/button'
@@ -46,8 +46,6 @@ const session = ref(0)
 function openForm() {
   session.value++
   formOpen.value = true
-  // The page may have been open since before midnight, or choices may be new
-  router.reload({ only: ['entryForm'] })
 }
 </script>
 
@@ -126,7 +124,9 @@ function openForm() {
     </section>
 
     <ResponsiveDialog v-model:open="formOpen" title="Add loan">
-      <LoanForm :key="session" @saved="formOpen = false" />
+      <EntryChoices :key="session" v-slot="{ options }">
+        <LoanForm :options="options" @saved="formOpen = false" />
+      </EntryChoices>
     </ResponsiveDialog>
   </Page>
 </template>

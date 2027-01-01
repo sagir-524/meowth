@@ -5,8 +5,9 @@
  * the right field.
  */
 import { computed, watch } from 'vue'
-import { useForm, usePage } from '@inertiajs/vue3'
+import { useForm } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
+import type { EntryFormOptions } from '#services/ledger/entry_options_service'
 import { urlFor } from '~/client'
 import { usableAccounts, withUsed } from '~/lib/accounts'
 import { changedFiles, followToday, keepOpenWhenGone, useFormFiles } from '~/lib/forms'
@@ -24,6 +25,7 @@ import { Label } from '~/components/ui/label'
 
 const props = withDefaults(
   defineProps<{
+    options: EntryFormOptions
     loan?: Data.Loan
     /** The loan's opening entry, which one from before the app does not have */
     opening?: Data.Transaction
@@ -34,9 +36,6 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ saved: [] }>()
 
-const page = usePage<Data.SharedProps>()
-const options = computed(() => page.props.entryForm!)
-
 const loan = props.loan
 const opening = props.opening
 const used = opening?.fromAccount ?? opening?.toAccount
@@ -46,10 +45,10 @@ const form = useForm({
   direction: (loan?.direction ?? 'lent') as Data.Loan['direction'],
   person: loan?.person ?? '',
   amount: loan ? formatTaka(loan.amount) : '',
-  date: loan?.date ?? options.value.today,
+  date: loan?.date ?? props.options.today,
   dueOn: loan?.dueOn ?? '',
   note: loan?.note ?? '',
-  accountId: String(used?.id ?? options.value.ownCashAccountId ?? ''),
+  accountId: String(used?.id ?? props.options.ownCashAccountId ?? ''),
   predatesApp: loan?.predatesApp ?? false,
   attachments: [] as File[],
   removeAttachmentIds: [] as number[],
@@ -65,13 +64,13 @@ const { progress } = useFormFiles(form)
 // A date that cannot be changed stays as it was saved
 followToday(
   form,
-  () => options.value.today,
+  () => props.options.today,
   () => props.money
 )
 
 /** Those the person can add expenses to, and the one that this loan already uses */
 const accounts = computed(() =>
-  usableAccounts(withUsed(options.value.accounts, used), used?.id, form.accountId)
+  usableAccounts(withUsed(props.options.accounts, used), used?.id, form.accountId)
 )
 
 const keepOpen = keepOpenWhenGone(form, 'loan', 'loan')

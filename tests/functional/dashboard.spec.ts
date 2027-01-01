@@ -31,7 +31,7 @@ type Dashboard = {
 }
 
 /** Of the whole page, with the session, the shared props and everything on it */
-const MOST_QUERIES = 26
+const MOST_QUERIES = 23
 
 async function dashboard(visit: Browser) {
   const page = await inertiaPage(visit, '/dashboard')

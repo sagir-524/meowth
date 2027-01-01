@@ -5,8 +5,9 @@
  */
 import { computed, ref, watch } from 'vue'
 import { Trash2 } from '@lucide/vue'
-import { useForm, usePage } from '@inertiajs/vue3'
+import { useForm } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
+import type { EntryFormOptions } from '#services/ledger/entry_options_service'
 import { urlFor } from '~/client'
 import { formatTaka } from '~/lib/money'
 import { usableAccounts, withUsed } from '~/lib/accounts'
@@ -27,11 +28,8 @@ import {
   SelectValue,
 } from '~/components/ui/select'
 
-const props = defineProps<{ item?: Data.ScheduledItem }>()
+const props = defineProps<{ options: EntryFormOptions; item?: Data.ScheduledItem }>()
 const emit = defineEmits<{ saved: []; remove: [] }>()
-
-const page = usePage<Data.SharedProps>()
-const options = computed(() => page.props.entryForm!)
 
 const item = props.item
 /** Not an account id, as the list cannot have an empty value */
@@ -42,11 +40,11 @@ const NONE = 0
  * which it can keep
  */
 const usable = computed(() =>
-  usableAccounts(withUsed(options.value.accounts, item?.account), item?.account?.id, form.accountId)
+  usableAccounts(withUsed(props.options.accounts, item?.account), item?.account?.id, form.accountId)
 )
 const accounts = computed(() => [{ id: NONE, name: 'No usual account' }, ...usable.value])
 const categories = computed(() => [
-  ...options.value.categories.filter((category) => category.kind === 'expense'),
+  ...props.options.categories.filter((category) => category.kind === 'expense'),
   ...(item?.category.archived ? [item.category] : []),
 ])
 
@@ -59,7 +57,7 @@ const form = useForm({
   categoryId: item ? String(item.category.id) : '',
   accountId: String(item?.account?.id ?? NONE),
   frequency: (item?.frequency ?? 'monthly') as Frequency,
-  nextDueOn: item ? (item.nextDueOn ?? '') : options.value.today,
+  nextDueOn: item ? (item.nextDueOn ?? '') : props.options.today,
   note: item?.note ?? '',
   personalForId: null as number | null,
 })

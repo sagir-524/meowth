@@ -155,6 +155,7 @@ const CASES: Record<string, Case | Case[]> = {
     silent: 'Who listens is kept in memory',
   },
 
+  'GET /entry-form': {},
   'GET /dashboard': {},
   'GET /reports': [
     { query: { month, kind: 'expense' } },

@@ -15,7 +15,7 @@ import {
   today,
 } from '#utils/dates'
 import { createEntry, type EntryInput } from '#services/ledger/ledger_service'
-import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
+import { browser, formChoices, inertiaPage, type Browser } from '#tests/helpers/browser'
 import {
   cardFields,
   createAccount as account,
@@ -37,14 +37,6 @@ type Entry = {
   category: (Named & { parentName: string | null }) | null
   createdBy: string
 }
-type EntryForm = {
-  accounts: { id: number; name: string; type: string }[]
-  categories: { id: number; name: string; kind: string; parentId: number | null }[]
-  ownCashAccountId: number | null
-  today: string
-  yesterday: string
-}
-
 async function signedIn() {
   const person = await createPerson()
   const visit = browser()
@@ -63,7 +55,6 @@ async function listPage(visit: Browser, query = '') {
     totals: page.props.totals as { income: number; expense: number },
     pagination: page.props.pagination as { page: number; lastPage: number; total: number },
     filters: page.props.filters as Record<string, unknown>,
-    form: page.props.entryForm as EntryForm,
   }
 }
 
@@ -161,8 +152,7 @@ test.group('Transactions, the entry form', (group) => {
     await category({ name: 'Rice', parentId: food.id })
     await category({ name: 'Old', archivedAt: DateTime.now() })
 
-    const { props } = await inertiaPage(visit, '/dashboard')
-    const options = props.entryForm as EntryForm
+    const options = await formChoices(visit)
 
     assert.equal(options.ownCashAccountId, own.id)
     assert.deepEqual(
@@ -191,14 +181,18 @@ test.group('Transactions, the entry form', (group) => {
     const other = await createPerson()
     await account({ type: 'cash', userId: other.id })
 
-    const { form: options } = await listPage(visit)
+    const options = await formChoices(visit)
 
     assert.isNull(options.ownCashAccountId)
   })
 
-  test('sends no options to someone signed out', async ({ assert }) => {
-    const { props } = await inertiaPage(browser(), '/login')
+  test('sends no options to someone signed out, and with no page', async ({ assert }) => {
+    const headers = { accept: 'application/json' }
+    const answer = await browser()('/entry-form', undefined, 'GET', '/', headers)
+    assert.equal(answer.status, 401)
 
+    const { visit } = await signedIn()
+    const { props } = await inertiaPage(visit, '/transactions')
     assert.notProperty(props, 'entryForm')
   })
 

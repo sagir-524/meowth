@@ -584,7 +584,7 @@ test.group('Someone who has not confirmed their address', (group) => {
     const { visit } = await register()
 
     const { props } = await inertiaPage(visit, NOTICE)
-    for (const name of ['householdId', 'households', 'entryForm', 'push', 'unreadNotifications']) {
+    for (const name of ['householdId', 'households', 'push', 'unreadNotifications']) {
       assert.notProperty(props, name)
     }
   })
