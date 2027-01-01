@@ -9,7 +9,7 @@ import { useForm, usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { formatTaka } from '~/lib/money'
-import { usableAccounts, withArchived } from '~/lib/accounts'
+import { usableAccounts, withUsed } from '~/lib/accounts'
 import { frequencies, type Frequency } from '~/lib/scheduled'
 import DatePicker from '~/components/date_picker.vue'
 import FormField from '~/components/form_field.vue'
@@ -42,11 +42,7 @@ const NONE = 0
  * which it can keep
  */
 const usable = computed(() =>
-  usableAccounts(
-    withArchived(options.value.accounts, item?.account),
-    item?.account?.id,
-    form.accountId
-  )
+  usableAccounts(withUsed(options.value.accounts, item?.account), item?.account?.id, form.accountId)
 )
 const accounts = computed(() => [{ id: NONE, name: 'No usual account' }, ...usable.value])
 const categories = computed(() => [

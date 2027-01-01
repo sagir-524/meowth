@@ -2,6 +2,7 @@ import Attachment from '#models/attachment'
 import Transaction from '#models/transaction'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
+import { errors as lucidErrors } from '@adonisjs/lucid'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type { Rights } from '#services/access/account_access_service'
 import { updateAccount } from '#services/accounts/account_service'
@@ -149,7 +150,7 @@ const REFUSED: [
   /** The field, or null for a toast after a button without a form */
   field: string | null,
   message: string,
-  /** What they need to get that far. Without it, the answer is a 404. */
+  /** What they need to get that far. Without it, the answer is a 404. If missing, see PRIVATE. */
   rights?: Partial<Rights>,
 ][] = [
   [
@@ -325,6 +326,13 @@ const REFUSED: [
   ],
 ]
 
+/** What they are told instead while the account is private to them. For others, a 404. */
+const PRIVATE: Record<string, string> = {
+  [CANNOT_USE]: 'This account does not exist',
+  [CANNOT_CHANGE]:
+    'You cannot change or delete this entry, because you cannot add expenses to a private account',
+}
+
 test.group('Account access, over HTTP', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
 
@@ -332,20 +340,25 @@ test.group('Account access, over HTTP', (group) => {
     test(`refuses ${title} next to what is wrong`, async ({ assert }) => {
       const all = await setup()
       const before = await stored()
-      if (rights) {
-        const unseen = await all.visit(path(all), strings(body(all)), method, '/household')
-        assert.equal(unseen.status, 404)
-        await all.give(rights)
+      const assertTold = async (told: string) => {
+        const response = await all.visit(path(all), strings(body(all)), method, '/household')
+        assert.equal(response.status, 302)
+
+        const { props, flash } = await inertiaPage(all.visit, '/household')
+        if (field) assert.deepEqual(props.errors, { [field]: told })
+        else assert.equal(flash?.error, told)
+        assert.isUndefined(flash?.success)
+        assert.deepEqual(await stored(), before)
       }
 
-      const response = await all.visit(path(all), strings(body(all)), method, '/household')
-      assert.equal(response.status, 302)
-
-      const { props, flash } = await inertiaPage(all.visit, '/household')
-      if (field) assert.deepEqual(props.errors, { [field]: message })
-      else assert.equal(flash?.error, message)
-      assert.isUndefined(flash?.success)
-      assert.deepEqual(await stored(), before)
+      if (!rights && PRIVATE[message]) await assertTold(PRIVATE[message])
+      else {
+        const unseen = await all.visit(path(all), strings(body(all)), method, '/household')
+        assert.equal(unseen.status, 404)
+      }
+      // To see its balance is enough to know its name
+      await all.give(rights ?? SEEN)
+      await assertTold(message)
     })
   }
 
@@ -359,7 +372,7 @@ test.group('Account access, over HTTP', (group) => {
     await visit(`/transactions/${expense.id}`, form, 'PUT', '/household')
 
     const { props } = await inertiaPage(visit, '/household')
-    assert.deepEqual(props.errors, { entry: CANNOT_CHANGE })
+    assert.deepEqual(props.errors, { entry: PRIVATE[CANNOT_CHANGE] })
     assert.lengthOf(await Attachment.all(), 0)
   })
 
@@ -479,7 +492,13 @@ async function accepts(write: () => Promise<unknown>) {
       await write()
       return true
     } catch (error) {
-      const refusals = [LedgerException, LoanException, AccountException]
+      // The last is for an account that is private to them
+      const refusals = [
+        LedgerException,
+        LoanException,
+        AccountException,
+        lucidErrors.E_ROW_NOT_FOUND,
+      ]
       if (refusals.some((refusal) => error instanceof refusal)) return false
       throw error
     }
@@ -674,9 +693,12 @@ test.group('What the screens offer', (group) => {
       })
 
       const seen = await accountsSeen(visit)
-      assert.deepEqual(seen.listed(cash.id).access, rights)
+      // Without any right, the page does not have it
+      const listed = named.length ? seen.listed(cash.id).access : undefined
+      if (!named.length) assert.isUndefined(seen.listed(cash.id))
+      assert.deepEqual(listed, named.length ? rights : undefined)
       assert.equal(
-        seen.listed(cash.id).access.manage,
+        rights.manage,
         await accepts(() => updateAccount(cash.id, { name: 'Shared cash' }, me))
       )
       assert.equal(

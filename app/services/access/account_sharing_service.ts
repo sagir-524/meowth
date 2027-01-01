@@ -1,9 +1,13 @@
-import type { Rights, GivenAccess } from '#services/access/account_access_service'
+import {
+  knownAccountIds,
+  type Rights,
+  type GivenAccess,
+} from '#services/access/account_access_service'
 import type { Member } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import Account from '#models/account'
 import { safeId, isId } from '#utils/ids'
-import { memberIds, isMember } from '#services/members/household_member_service'
+import { isMember } from '#services/members/household_member_service'
 import AccessException from '#exceptions/access_exception'
 import AccountPermission from '#models/account_permission'
 import { inTransaction } from '#utils/in_transaction'
@@ -31,10 +35,10 @@ export async function setAccess(
 ): Promise<void> {
   const { householdId } = member
   const write = async (trx: TransactionClientContract) => {
-    // One of another household is a "row not found" error, shown as a 404
+    // One of another household, or a private one, is a "row not found" error, shown as a 404
     const account = await Account.query({ client: trx })
       .where('id', safeId(accountId))
-      .whereIn('userId', memberIds(member))
+      .whereIn('id', knownAccountIds(member, trx))
       .forUpdate()
       .firstOrFail()
     if (account.userId !== member.id) {

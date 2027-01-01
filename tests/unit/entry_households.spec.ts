@@ -540,23 +540,21 @@ test.group('Entries of two households', (group) => {
     const nameless = await createPerson({ fullName: null, email: 'shanta@example.com' })
     const same = await createAccount({ name: 'City Bank', userId: nameless.id })
 
+    const own = {
+      ...{ id: bank.id, name: 'City Bank', type: 'bank', userId: person.id, owner: 'Sagir' },
+      canSpend: true,
+    }
+    const theirs = {
+      ...{ id: same.id, userId: nameless.id, owner: 'shanta@example.com' },
+      canSpend: false,
+    }
+    // Private, so that a transfer can go to it, and nothing else is told
     const { accounts } = await entryFormOptions(home)
-    assert.deepEqual(accounts, [
-      {
-        ...{ id: bank.id, name: 'City Bank', type: 'bank', userId: person.id, owner: 'Sagir' },
-        canSpend: true,
-      },
-      {
-        id: same.id,
-        name: 'City Bank',
-        type: 'bank',
-        userId: nameless.id,
-        owner: 'shanta@example.com',
-        canSpend: false,
-      },
-    ])
-    await same.merge({ archivedAt: same.createdAt, openingBalance: 100 }).save()
+    assert.deepEqual(accounts, [own, { ...theirs, name: 'Private account', type: null }])
     await giveAccess(same, home, { view: true })
+    const { accounts: known } = await entryFormOptions(home)
+    assert.deepEqual(known, [own, { ...theirs, name: 'City Bank', type: 'bank' }])
+    await same.merge({ archivedAt: same.createdAt, openingBalance: 100 }).save()
     const [warning] = await archivedBalanceWarnings(home, [same.id])
     assert.match(warning, /^"City Bank" \(shanta@example\.com\) is archived but now holds/)
   })

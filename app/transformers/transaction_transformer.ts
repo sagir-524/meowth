@@ -1,24 +1,26 @@
 import type Account from '#models/account'
 import type Transaction from '#models/transaction'
+import { isPrivate, PRIVATE_ACCOUNT } from '#services/access/account_access_service'
 import { isFormer } from '#services/members/household_member_service'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 
 /**
  * An account of someone who has left the household is known by its owner only. Its
  * name, and whether it is archived, may have changed since, which is not the
- * household's business.
+ * household's business. Of a private one, nothing is told but whose it is.
  */
 const account = (item: Account | null) => {
   if (!item) return null
   const former = isFormer(item.user)
+  const hidden = former || isPrivate(item)
 
   return {
     id: item.id,
-    name: former ? 'Account' : item.name,
-    type: item.type,
+    name: former ? 'Account' : hidden ? PRIVATE_ACCOUNT : item.name,
+    type: hidden ? null : item.type,
     userId: item.userId,
     owner: item.user.displayName,
-    archived: !former && item.archivedAt !== null,
+    archived: !hidden && item.archivedAt !== null,
     /** Whether its owner has left the household */
     former,
   }

@@ -4,8 +4,9 @@ import { accountProblem, categoryProblem } from '#services/ledger/entry_rules'
 
 const open = { name: 'Bank', archivedAt: null }
 const archived = { name: 'Bank', archivedAt: DateTime.now() }
-const may = { spend: true }
-const mayNot = { spend: false }
+const may = { view: false, spend: true, manage: false }
+const mayNot = { view: true, spend: false, manage: false }
+const nothing = { view: false, spend: false, manage: false }
 
 test.group('What is wrong with choosing an account', () => {
   test('nothing, if the person may use it', ({ assert }) => {
@@ -20,6 +21,15 @@ test.group('What is wrong with choosing an account', () => {
       assert.equal(accountProblem(open, undefined, { kept, needsSpend: false }), missing)
       assert.equal(accountProblem(archived, undefined, { kept, needsSpend: true }), missing)
     }
+  })
+
+  test('a private one does not exist either, but a transfer can go to it', ({ assert }) => {
+    const missing = 'This account does not exist'
+
+    assert.equal(accountProblem(open, nothing, { kept: false, needsSpend: true }), missing)
+    assert.equal(accountProblem(archived, nothing, { kept: false, needsSpend: false }), missing)
+    assert.isNull(accountProblem(open, nothing, { kept: false, needsSpend: false }))
+    assert.isNull(accountProblem(archived, nothing, { kept: true, needsSpend: false }))
   })
 
   test('"Add expenses" is asked only where money leaves', ({ assert }) => {

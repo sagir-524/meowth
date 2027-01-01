@@ -68,13 +68,17 @@ export function usableAccounts<T extends { id: number; canSpend?: boolean }>(
   return accounts.filter((account) => account.canSpend || kept.includes(String(account.id)))
 }
 
-/** The accounts to choose from, with the archived ones that what is being changed already uses */
-export function withArchived<Account, Used extends { archived?: boolean }>(
+/**
+ * The accounts to choose from, with those that what is being changed already uses and that
+ * are no choice any more, as they are archived
+ */
+export function withUsed<Account extends { id: number }, Used extends { id: number }>(
   accounts: Account[],
   ...used: (Used | null | undefined)[]
 ) {
-  const archived = used.filter((account) => account?.archived)
-  return [...accounts, ...archived.map((account) => ({ ...account!, canSpend: false }))]
+  // Not by "archived", which is not told of a private account
+  const missing = used.filter((one) => one && !accounts.some(({ id }) => id === one.id))
+  return [...accounts, ...missing.map((account) => ({ ...account!, canSpend: false }))]
 }
 
 /**

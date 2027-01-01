@@ -1,6 +1,6 @@
 import Account from '#models/account'
 import { displayNameSql } from '#models/user'
-import { accountsToShow, ifViewable } from '#services/access/account_access_service'
+import { ifViewable, knownAccounts } from '#services/access/account_access_service'
 import { memberIds } from '#services/members/household_member_service'
 import type { HouseholdRef, Member, PersonRef } from '#services/members/member'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -53,7 +53,7 @@ export async function listBalances(
   return accounts.map(toBalance)
 }
 
-/** An account with what a short list shows of it. The figures are null if it is private. */
+/** An account with what a short list shows of it. The figures are null without "See balance". */
 export type AccountSummary = {
   id: number
   name: string
@@ -66,12 +66,12 @@ export type AccountSummary = {
 }
 
 /**
- * The active accounts of a household's members as the member may see them, by name, all in
- * one query. The accounts page needs more, which "accountOverview" has.
+ * The active accounts that the member knows of, as they may see them, by name, all in one
+ * query. The accounts page needs more, which "accountOverview" has.
  */
 export async function accountSummaries(member: Member): Promise<AccountSummary[]> {
   const rows: (Omit<AccountSummary, 'card'> & { creditLimit: number | null })[] =
-    await accountsToShow(member)
+    await knownAccounts(member)
       .join('users', 'users.id', 'accounts.user_id')
       .whereNull('accounts.archived_at')
       .select('accounts.id', 'accounts.name', 'accounts.type', 'accounts.user_id as userId')

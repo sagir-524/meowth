@@ -1,12 +1,13 @@
 import type { Member } from '#services/members/member'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
-import { reachable, allowed } from '#services/access/access_sql'
+import { reachable, allowed, KNOWN } from '#services/access/access_sql'
 import { isId } from '#utils/ids'
 import db from '@adonisjs/lucid/services/db'
 import AccountPermission from '#models/account_permission'
 import type Transaction from '#models/transaction'
 import { memberIds } from '#services/members/household_member_service'
 import type Account from '#models/account'
+import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 
 /**
  * Who may do what with an account. Only this folder decides. The owner may do
@@ -17,6 +18,10 @@ import type Account from '#models/account'
  * - "view": see its balance, and its income, transfers and loan entries
  * - "spend": record expenses and income on it, and move money out of it
  * - "manage": change, archive and restore it
+ *
+ * Without any of the three, an account is private: the member does not know of it, as if
+ * it did not exist. Where it shows all the same, as the account that an expense was paid
+ * from or that a transfer can go to, it is only "PRIVATE_ACCOUNT" of its owner.
  *
  * Only the owner deletes an account and changes who may do what
  * ("account_sharing_service.ts").
@@ -32,6 +37,13 @@ export type Rights = {
 }
 
 export type Access = Rights & { owner: boolean }
+
+/** What a private account is called to everyone but its owner */
+export const PRIVATE_ACCOUNT = 'Private account'
+
+/** Whether the member knows of an account, from what "accessTo" says of it */
+export const isKnown = (rights: Rights | undefined) =>
+  rights !== undefined && (rights.view || rights.spend || rights.manage)
 
 /**
  * What the member may do with each of these accounts. One that no member of the
@@ -83,22 +95,59 @@ export async function givenAccess({
 
 /**
  * The accounts of the household's members, each with "canSpend", for the choices
- * of a form. The caller selects its own columns of "accounts".
+ * of a form. Private ones too, as a transfer can go to them: take what the member may not
+ * know of those through "ifKnown". The caller selects its own columns of "accounts".
  */
 export function accountsToChoose(member: Member) {
   return reachable(member).select(db.raw(`${allowed('spend')} as "canSpend"`, [member.id]))
 }
 
 /**
- * The accounts of the household's members, for a query that shows their figures with
- * "ifViewable". The caller selects its own columns of "accounts".
+ * The accounts that the member knows of: their own, and those of other members that they
+ * were given something on. The caller selects its own columns of "accounts".
  */
-export function accountsToShow(member: Member) {
-  return reachable(member)
+export function knownAccounts(member: Member, client?: QueryClientContract) {
+  return reachable(member, client).whereRaw(KNOWN, [member.id])
+}
+
+/** Their ids, archived ones too, for "whereIn" */
+export function knownAccountIds(member: Member, client?: QueryClientContract) {
+  return knownAccounts(member, client).select('accounts.id')
 }
 
 /**
- * A figure of an account as a column of "accountsToShow": null on those whose balance the
+ * Something of an account as a column of "accountsToChoose", null on a private one.
+ * "column" is SQL of ours, never what someone typed.
+ */
+export function ifKnown({ id }: Member, column: string, name: string) {
+  return db.raw(`case when ${KNOWN} then ${column} end as "${name}"`, [id])
+}
+
+/**
+ * Loads accounts that old rows or the rows of others name, with whether the member knows
+ * of them, which "isPrivate" needs. In the query itself, so it costs no other.
+ */
+export function withKnown<Query extends ModelQueryBuilderContract<any>>(
+  accounts: Query,
+  member: Member
+): Query {
+  accounts.select('accounts.*').select(
+    db.raw(
+      `(accounts.user_id = ? or exists (
+        select 1 from account_permissions as given
+        where given.account_id = accounts.id and given.household_id = ? and given.user_id = ?
+      )) as "isKnown"`,
+      [member.id, member.householdId, member.id]
+    )
+  )
+  return accounts
+}
+
+/** Whether only its owner may know its name. Also for one that was loaded without "withKnown". */
+export const isPrivate = (account: Account) => account.$extras.isKnown !== true
+
+/**
+ * A figure of an account as a column of "knownAccounts": null on those whose balance the
  * member may not see, for which PostgreSQL does not even work it out. "figure" is SQL of
  * ours, never what someone typed.
  */

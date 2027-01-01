@@ -341,7 +341,7 @@ test.group('Someone leaves a household', (group) => {
     await benBank.merge({ name: 'Secret plans', archivedAt: DateTime.now() }).save()
 
     const theirs = {
-      ...{ id: benBank.id, name: 'Account', type: 'bank' as const },
+      ...{ id: benBank.id, name: 'Account', type: null },
       ...{ userId: ben.id, owner: 'Ben', archived: false, former: true },
     }
     const paid = await shown(asAnn, paidByBen.id)

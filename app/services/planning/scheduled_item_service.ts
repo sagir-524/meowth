@@ -1,7 +1,7 @@
 import ScheduledItem from '#models/scheduled_item'
 import ScheduledPayment from '#models/scheduled_payment'
 import { addDays, isDate, today, type Frequency } from '#utils/dates'
-import { accessTo } from '#services/access/account_access_service'
+import { accessTo, withKnown } from '#services/access/account_access_service'
 import {
   accountProblem,
   categoryProblem,
@@ -93,11 +93,11 @@ type ScheduleOptions = WriteOptions & { now?: Date }
  * Every item of the household with its category and account, the next due first
  * and paid one-offs last
  */
-export function listScheduledItems({ householdId }: HouseholdRef): Promise<ScheduledItem[]> {
+export function listScheduledItems(member: Member): Promise<ScheduledItem[]> {
   return ScheduledItem.query()
-    .where({ householdId })
+    .where({ householdId: member.householdId })
     .preload('category', (category) => category.preload('parent'))
-    .preload('account', (account) => account.preload('user'))
+    .preload('account', (account) => withKnown(account, member).preload('user'))
     .preload('personalFor')
     .orderByRaw('next_due_on nulls last, lower(name), id')
 }

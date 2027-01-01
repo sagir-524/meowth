@@ -90,7 +90,8 @@ function remove() {
         This entry cannot be changed, because it is on an account of a former member.
       </template>
       <template v-else>
-        You cannot change this entry, because you cannot add expenses to "{{ inCharge.name }}".
+        You cannot change this entry, because you cannot add expenses to
+        {{ inCharge.type ? `"${inCharge.name}"` : 'a private account' }}.
       </template>
     </p>
 

@@ -2,12 +2,17 @@ import Account from '#models/account'
 import Category from '#models/category'
 import User, { displayNameSql } from '#models/user'
 import db from '@adonisjs/lucid/services/db'
-import { accountsToChoose } from '#services/access/account_access_service'
+import {
+  accountsToChoose,
+  ifKnown,
+  knownAccountIds,
+  PRIVATE_ACCOUNT,
+} from '#services/access/account_access_service'
 import { onlyVisibleEntries } from '#services/access/visibility_service'
 import { memberIds, membersOf } from '#services/members/household_member_service'
 import { previousDay, today } from '#utils/dates'
 import type { EntryFilters } from '#services/ledger/entry_query_service'
-import type { HouseholdRef, Member } from '#services/members/member'
+import type { Member } from '#services/members/member'
 
 /**
  * What can be chosen in the entry form and in the filters of the list: accounts,
@@ -44,26 +49,33 @@ export async function formerChosen(member: Member, { personId, forWhom }: EntryF
   }
 }
 
-/** Everything the list can be filtered by, archived accounts and categories too */
-export async function filterOptions(household: HouseholdRef) {
+/**
+ * Everything the list can be filtered by, archived accounts and categories too. Not the
+ * private accounts of others.
+ */
+export async function filterOptions(member: Member) {
   const accounts = await Account.query()
-    .whereIn('userId', memberIds(household))
+    .whereIn('id', knownAccountIds(member))
     .preload('user')
     .orderByRaw('lower(name), id')
   const categories = await Category.query()
-    .where('householdId', household.householdId)
+    .where('householdId', member.householdId)
     .orderByRaw('lower(name), id')
-  const people = await membersOf(household)
+  const people = await membersOf(member)
 
   return { accounts, categories, people }
 }
 
 export type EntryFormOptions = {
-  /** Active accounts of the household's members, by name */
+  /**
+   * Active accounts of the household's members, by name. Those that are private come last:
+   * a transfer can go to them, but nothing is told of them except whose they are.
+   */
   accounts: {
     id: number
     name: string
-    type: Account['type']
+    /** Null on a private one */
+    type: Account['type'] | null
     /** Two people can use the same name, so the owner is shown beside it */
     userId: number
     owner: string
@@ -91,12 +103,22 @@ export type EntryFormOptions = {
  */
 export async function entryFormOptions(member: Member): Promise<EntryFormOptions> {
   const { id: userId, householdId } = member
-  const accounts: EntryFormOptions['accounts'] = await accountsToChoose(member)
+  type Row = Omit<EntryFormOptions['accounts'][number], 'name'> & { name: string | null }
+  const rows: Row[] = await accountsToChoose(member)
     .join('users', 'users.id', 'accounts.user_id')
     .whereNull('accounts.archived_at')
-    .select('accounts.id', 'accounts.name', 'accounts.type', 'accounts.user_id as userId')
+    .select('accounts.id', 'accounts.user_id as userId')
+    .select(ifKnown(member, 'accounts.name', 'name'), ifKnown(member, 'accounts.type', 'type'))
     .select(db.raw(`${displayNameSql} as owner`))
     .orderByRaw('lower(accounts.name), accounts.id')
+  const accounts = [
+    ...rows.flatMap(({ name, ...row }) => (name === null ? [] : { ...row, name })),
+    // In an order that says nothing about their names
+    ...rows
+      .filter(({ name }) => name === null)
+      .sort((a, b) => a.owner.localeCompare(b.owner, 'en') || a.id - b.id)
+      .map((row) => ({ ...row, name: PRIVATE_ACCOUNT })),
+  ]
   const categories: EntryFormOptions['categories'] = await db
     .from('categories')
     .select('id', 'name', 'kind', 'parent_id as parentId')

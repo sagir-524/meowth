@@ -13,6 +13,7 @@ import {
   createAccount as account,
   createCategory,
   createPerson,
+  giveAccess,
   insertEntry,
 } from '#tests/helpers/ledger'
 
@@ -176,11 +177,19 @@ test.group('Accounts', (group) => {
     assert.isTrue(accounts.every((item) => item.userId === person.id))
   })
 
-  test("shows another person's account but refuses to change it", async ({ assert }) => {
-    const { visit } = await signedIn()
+  test("shows another person's account once they give a right, but refuses to change it", async ({
+    assert,
+  }) => {
+    const { visit, person } = await signedIn()
     const { id: userId } = await createPerson()
     const cash = await account({ type: 'cash', name: 'Theirs', openingBalance: 500, userId })
     const old = await account({ name: 'Old', userId, archivedAt: DateTime.now() })
+
+    const { accounts: known } = await accountsPage(visit)
+    assert.deepEqual(known, [])
+    const unknown = await visit(`/accounts/${cash.id}`, { name: 'Mine' }, 'PUT')
+    assert.equal(unknown.status, 404)
+    for (const one of [cash, old]) await giveAccess(one, person, { view: true })
 
     const { accounts } = await accountsPage(visit)
     assert.deepEqual(

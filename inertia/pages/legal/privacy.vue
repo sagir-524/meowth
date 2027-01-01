@@ -133,12 +133,13 @@ const contents = [
       <ul>
         <li>The names and email addresses of the members, and who the owner is.</li>
         <li>
-          The names and types of the accounts of every member, and whose they are. Your accounts
-          show in every household you belong to.
+          That a member has an account they have not shared, but not its name or type. It shows as
+          "Private account" with the member's name, on entries, loans and scheduled costs that use
+          it, and as a place to transfer money to.
         </li>
         <li>
-          All expenses of the household, also personal ones, with amount, date, category, account,
-          note, attached files, who entered them and who they were for.
+          All expenses of the household, also personal ones, with amount, date, category, whose
+          account paid, note, attached files, who entered them and who they were for.
         </li>
         <li>Categories, limits, scheduled costs, reports and who paid how much.</li>
         <li>Alerts about limits and scheduled costs.</li>
@@ -146,14 +147,18 @@ const contents = [
       <h3>Private unless you share it</h3>
       <ul>
         <li>
+          The names and types of your accounts. A member sees them once you let them see the
+          balance, record entries on the account or change it, in that household only.
+        </li>
+        <li>
           Balances, card debt, income, transfers and loans on your accounts. You can let another
           member see them, account by account. A transfer or loan is also seen by those who can see
           the other account in it, and an entry or loan by whoever recorded it.
         </li>
         <li>
           A loan can also be shared, with members you choose or with everyone, including people who
-          join later. Those see all of it, also its repayments, notes and files and the names of the
-          accounts, and can record repayments. Whoever added it can let them change it and who it is
+          join later. Those see all of it, also its repayments, notes and files and whose accounts
+          it used, and can record repayments. Whoever added it can let them change it and who it is
           shared with. Those who see a loan are notified when a repayment is recorded.
         </li>
         <li>

@@ -38,6 +38,12 @@ export function reachable({ id, householdId }: Member, client?: QueryClientContr
     )
 }
 
+/**
+ * Whether the member knows of an account of "reachable": their own, or one they were given
+ * something on. There is no row of "given" with nothing allowed. Takes the id of the member.
+ */
+export const KNOWN = '(accounts.user_id = ? or given.id is not null)'
+
 /** The rule itself, for "reachable" and "SEES_LOAN". It takes the id of the member. */
 export function allowed(right: 'view' | 'spend' | 'manage', person = '?') {
   return `(accounts.user_id = ${person} or coalesce(given.can_${right}, false))`

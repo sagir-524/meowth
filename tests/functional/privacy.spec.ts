@@ -11,6 +11,7 @@ import { deliverAlerts } from '#services/alerts/alert_delivery_service'
 import { saveRepaidAlert } from '#services/loans/loan_alert_service'
 import { setSharing } from '#services/loans/loan_sharing_service'
 import { addRepayment, createLoan } from '#services/loans/loan_service'
+import { createEntry } from '#services/ledger/ledger_service'
 import { listLoans } from '#services/loans/loan_query_service'
 import { formatTaka } from '#shared/money'
 import { pushesSettled } from '#services/alerts/push_delivery_service'
@@ -25,8 +26,10 @@ import { registeredRoutes } from '#tests/helpers/isolation'
 import { giveAccess } from '#tests/helpers/ledger'
 import { listen } from '#tests/helpers/live'
 import {
+  hideNames,
   isIn,
   MARK,
+  NAME,
   OLD_LOAN,
   privateHome,
   privateIn,
@@ -399,6 +402,77 @@ test.group('Private accounts', (group) => {
     )
   })
 
+  for (const { who, ...rights } of HIDDEN_FROM.filter(({ here }) => !here)) {
+    test(`neither a page nor an answer names them to ${who}`, async ({ assert }) => {
+      const { visit, home } = await setup(rights)
+      await hideNames(home)
+
+      for (const path of pathsOf(home)) {
+        assert.notInclude(JSON.stringify(await open(visit, path)), NAME, path)
+      }
+      for (const route of Object.keys(CHANGES)) {
+        for (const { method, path, body } of requestsOf(route, home)) {
+          const seen = await send(visit, method, path, body)
+          assert.notInclude(JSON.stringify(seen), NAME, `${route} ${JSON.stringify(body)}`)
+        }
+      }
+    })
+  }
+
+  test('an entry and a planned cost say "Private account" until there is a right on it', async ({
+    assert,
+  }) => {
+    const { visit, home, person } = await setup()
+    const { bank, old, wallet } = home.accounts
+    const { id: userId } = home.owner
+    await createEntry(
+      {
+        ...{ type: 'transfer', amount: 70, date, note: null },
+        ...{ fromAccountId: home.own.id, toAccountId: wallet.id },
+      },
+      memberFor(person)
+    )
+    type Named = { id: number; name: string; type?: string | null }
+    const read = async () => {
+      const list = await inertiaPage(visit, '/transactions?month=all')
+      const planned = await inertiaPage(visit, '/scheduled')
+      const entries = list.props.entries as { fromAccount: Named; toAccount: Named | null }[]
+      const filters = list.props.accounts as Named[]
+      const form = list.props.entryForm as { accounts: Named[] }
+      return {
+        paid: entries.find(({ fromAccount }) => fromAccount?.id === bank.id)!.fromAccount,
+        moved: entries.find(({ toAccount }) => toAccount?.id === wallet.id)!.toAccount,
+        planned: (planned.props.items as { account: Named }[])[0].account,
+        filters: filters.map(({ name }) => name),
+        choices: form.accounts.map(({ name }) => name),
+      }
+    }
+    const hidden = { name: 'Private account', userId, owner: 'Owner', archived: false }
+
+    const before = await read()
+    assert.deepInclude(before.paid, { ...hidden, id: bank.id, type: null })
+    assert.deepInclude(before.moved, { ...hidden, id: wallet.id, type: null })
+    assert.deepInclude(before.planned, { ...hidden, id: bank.id })
+    assert.deepEqual(before.filters, ['Own'])
+    // To move money to, and the archived one is not even that
+    assert.deepEqual(before.choices, ['Own', ...Array(4).fill('Private account')])
+
+    // Any right tells its name, and nothing of the others
+    await giveAccess(bank, person, { ...NOTHING, spend: true })
+    await giveAccess(old, person, { ...NOTHING, manage: true })
+    const after = await read()
+    assert.deepInclude(after.paid, { name: 'Bank', type: 'bank' })
+    assert.equal(after.moved!.name, 'Private account')
+    assert.equal(after.planned.name, 'Bank')
+    assert.sameMembers(after.filters, ['Bank', 'Old', 'Own'])
+    assert.deepEqual(after.choices, ['Bank', 'Own', ...Array(3).fill('Private account')])
+
+    // The owner always sees it
+    const own = await inertiaPage(await login(home.owner), '/transactions?month=all')
+    const names = JSON.stringify(own.props.entries)
+    assert.include(names, '"Wallet"')
+  })
+
   for (const { who, ...rights } of HIDDEN_FROM) {
     test(`no page shows anything of them to ${who}`, async ({ assert }) => {
       const { visit, home } = await setup(rights)
@@ -535,6 +609,11 @@ test.group('Private accounts', (group) => {
       return [pages[0].hiddenAccounts, pages[1].hasHiddenAccounts, pages[2].hasHiddenAccounts]
     }
 
+    // The accounts page says nothing of those that are private
+    assert.deepEqual(await flags(visit), [0, true, true])
+    for (const account of Object.values(home.accounts)) {
+      await giveAccess(account, person, { spend: true })
+    }
     // Of the owner's five, one is archived
     assert.deepEqual(await flags(visit), [4, true, true])
     for (const account of Object.values(home.accounts)) {
@@ -546,7 +625,7 @@ test.group('Private accounts', (group) => {
     assert.deepEqual(await flags(visit), [0, false, false])
   })
 
-  test('accounts are listed for everyone, with nulls for what is private', async ({ assert }) => {
+  test('accounts are listed with any right, with nulls for what is private', async ({ assert }) => {
     const { visit, home, person } = await setup()
     const read = async () => {
       const { props } = await inertiaPage(visit, '/accounts')
@@ -561,6 +640,14 @@ test.group('Private accounts', (group) => {
       ...{ hasEntries: null },
     }
 
+    const unknown = await read()
+    assert.deepEqual(
+      unknown.accounts.map(({ name }) => name),
+      ['Own']
+    )
+    for (const account of Object.values(home.accounts)) {
+      await giveAccess(account, person, { spend: true })
+    }
     const without = await read()
     assert.sameMembers(
       without.accounts.map(({ name }) => name),
@@ -569,7 +656,7 @@ test.group('Private accounts', (group) => {
     assert.deepEqual(without.card, {
       ...{ id: home.accounts.card.id, name: 'Card', ...named, ...figures },
       ...{ statementDay: null, dueDay: null },
-      ...{ access: { view: false, spend: false, manage: false }, given: null },
+      ...{ access: { view: false, spend: true, manage: false }, given: null },
     })
     assert.deepEqual(without.totals, { money: 90_000, cardsOwed: 0 })
 
@@ -630,9 +717,11 @@ test.group('Private accounts', (group) => {
   test('someone a loan is shared with sees that loan and nothing else', async ({ assert }) => {
     const { visit, home } = await sharedHome()
     const { loan, oldLoan, files } = home
+    await hideNames(home)
     const seen: unknown[] = []
     for (const path of pathsOf(home)) seen.push(...(await open(visit, path)))
 
+    assert.notInclude(JSON.stringify(seen), NAME)
     const { loan: amount, repayment, ...others } = SECRETS
     assert.deepEqual(notIn(seen, { amount, repayment }), [])
     assert.sameMembers(notIn(seen, { ...others, OLD_LOAN }), [...Object.keys(others), 'OLD_LOAN'])
@@ -654,7 +743,7 @@ test.group('Private accounts', (group) => {
     for (const id of files) statuses.push(await statusOf(visit, `/attachments/${id}`))
     assert.deepEqual(statuses, [404, 200, 200])
     const accounts = await inertiaPage(visit, '/accounts')
-    assert.equal(accounts.props.hiddenAccounts, 4)
+    assert.equal(accounts.props.hiddenAccounts, 0)
   })
 
   test('only those who can manage a loan are told who it is shared with, or that it is', async ({

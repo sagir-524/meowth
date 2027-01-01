@@ -510,22 +510,18 @@ test.group('Reports with private accounts', (group) => {
 
     // 9,000 + 20,000 - 4,000
     assert.deepEqual(await read(asGuest), {
-      hiddenAccounts: 3,
+      // Those that are private are not even counted
+      hiddenAccounts: 0,
       totals: { money: 25_000, cardsOwed: 0 },
-      balances: [
-        ['Bank', null, null],
-        ['Card', null, null],
-        ['Own', 25_000, null],
-        ['Purse', null, null],
-      ],
-      used: [null, null, true, null],
+      balances: [['Own', 25_000, null]],
+      used: [true],
     })
     await giveAccess(card, asGuest, { view: true })
     await giveAccess(bank, asGuest, { spend: true, manage: true })
     const seen = await read(asGuest)
     assert.deepEqual(seen.totals, { money: 25_000, cardsOwed: 5_000 })
-    assert.equal(seen.hiddenAccounts, 2)
-    assert.deepEqual(seen.used, [null, null, true, null])
+    assert.equal(seen.hiddenAccounts, 1)
+    assert.deepEqual(seen.used, [null, null, true])
     assert.deepEqual(await safeToSpend(asGuest, { now: NOW }), before)
     // 100,000 + 80,600 - 9,000 - 3,000 in the bank, and 3,000 in the purse
     const forOwner = await read(asOwner)
@@ -552,12 +548,7 @@ test.group('Reports with private accounts', (group) => {
       return shown.map((row) => [row.name, row.balance, row.card?.owed ?? null])
     }
 
-    assert.deepEqual(await compare(asGuest), [
-      ['Bank', null, null],
-      ['Card', null, null],
-      ['Own', 25_000, null],
-      ['Purse', null, null],
-    ])
+    assert.deepEqual(await compare(asGuest), [['Own', 25_000, null]])
     // To use and change an account is not to see what is in it
     await giveAccess(bank, asGuest, { spend: true, manage: true })
     await giveAccess(card, asGuest, { view: true })
@@ -565,7 +556,6 @@ test.group('Reports with private accounts', (group) => {
       ['Bank', null, null],
       ['Card', -5_000, 5_000],
       ['Own', 25_000, null],
-      ['Purse', null, null],
     ])
     await compare(asOwner)
 
@@ -611,18 +601,17 @@ test.group('The list of entries with private accounts', (group) => {
       { income: 20_600, expense: 13_000 },
       true,
     ])
+    // A private account is none to filter by, although its expenses are in the list
+    const none = [[], 0, { income: 0, expense: 0 }, true]
+    assert.deepEqual(await read(asGuest, { accountId: bank.id }), none)
+    await giveAccess(bank, asGuest, { spend: true })
     assert.deepEqual(await read(asGuest, { accountId: bank.id }), [
       [600, 7_000, 2_000],
       3,
       { income: 600, expense: 9_000 },
       true,
     ])
-    assert.deepEqual(await read(asGuest, { accountId: purse.id }), [
-      [],
-      0,
-      { income: 0, expense: 0 },
-      true,
-    ])
+    assert.deepEqual(await read(asGuest, { accountId: purse.id }), none)
     const recent = await recentEntries(asGuest, 3)
     assert.deepEqual(
       recent.map(({ amount }) => amount),

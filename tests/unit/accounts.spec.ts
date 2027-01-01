@@ -182,11 +182,17 @@ test.group('Account service', (group) => {
     const bank = await account({ name: 'City', userId: owner.id })
     const old = await account({ userId: owner.id, archivedAt: DateTime.now() })
 
-    for (const write of [
+    const writes = [
       () => updateAccount(bank.id, { name: 'X', openingBalance: 9 }, memberFor(other)),
       () => archiveAccount(bank.id, memberFor(other)),
       () => restoreAccount(old.id, memberFor(other)),
-    ]) {
+    ]
+    // To them, a private account is not there at all
+    for (const write of [...writes, () => deleteAccount(bank.id, memberFor(other))]) {
+      await assert.rejects(write, 'Row not found')
+    }
+    for (const one of [bank, old]) await giveAccess(one, other, { view: true })
+    for (const write of writes) {
       await assertRefused(assert, 'account', /You cannot change/, write)
     }
     await assertRefused(assert, 'account', /Only its owner can delete/, () =>
@@ -268,9 +274,12 @@ test.group('Account service', (group) => {
     assert.equal(totals.money - before.money, 7_000)
     assert.equal(totals.cardsOwed - before.cardsOwed, 4_000)
     assert.isTrue(accounts.find((item) => item.account.id === bank.id)!.hasEntries)
-    // Only its owner is told
+    // Only its owner knows of it, and only they are told whether it has entries
     const theirs = await accountOverview(memberFor(person))
-    assert.isNull(accounts.find((item) => item.account.id === gone.id)!.hasEntries)
+    assert.isUndefined(accounts.find((item) => item.account.id === gone.id))
+    await giveAccess(gone, await firstMember(), { view: true })
+    const { accounts: known } = await accountOverview(await firstMember())
+    assert.isNull(known.find((item) => item.account.id === gone.id)!.hasEntries)
     assert.isFalse(theirs.accounts.find((item) => item.account.id === gone.id)!.hasEntries)
   })
 

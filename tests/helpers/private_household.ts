@@ -189,6 +189,19 @@ export async function privateHome(guest: User) {
   }
 }
 
+/** In every name from "hideNames", and in nothing that someone without a right may read */
+export const NAME = 'Numbat'
+
+/** Gives the accounts of the owner names that can be searched for */
+export async function hideNames({ accounts }: PrivateHome) {
+  for (const { id } of Object.values(accounts)) {
+    await db
+      .from('accounts')
+      .where({ id })
+      .update({ name: `${NAME} ${id}` })
+  }
+}
+
 /** Everything private in what someone was sent: a page object, other data or plain text */
 export function privateIn(value: unknown): string[] {
   if (typeof value === 'number') return Math.abs(value) >= LARGE ? [String(value)] : []

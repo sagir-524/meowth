@@ -97,7 +97,7 @@ test.group('Transaction list service', (group) => {
     const options = await entryFormOptions(memberFor(person))
 
     assert.equal(options.ownCashAccountId, cash.id)
-    assert.deepEqual(Object.keys(options.accounts[0]), [
+    assert.sameMembers(Object.keys(options.accounts[0]), [
       ...['canSpend', 'id', 'name', 'type', 'userId', 'owner'],
     ])
   })

@@ -8,7 +8,7 @@ import { computed, watch } from 'vue'
 import { useForm, usePage } from '@inertiajs/vue3'
 import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
-import { usableAccounts, withArchived } from '~/lib/accounts'
+import { usableAccounts, withUsed } from '~/lib/accounts'
 import { changedFiles, followToday, keepOpenWhenGone, useFormFiles } from '~/lib/forms'
 import { formatTaka } from '~/lib/money'
 import DatePicker from '~/components/date_picker.vue'
@@ -71,7 +71,7 @@ followToday(
 
 /** Those the person can add expenses to, and the one that this loan already uses */
 const accounts = computed(() =>
-  usableAccounts(withArchived(options.value.accounts, used), used?.id, form.accountId)
+  usableAccounts(withUsed(options.value.accounts, used), used?.id, form.accountId)
 )
 
 const keepOpen = keepOpenWhenGone(form, 'loan', 'loan')

@@ -5,6 +5,7 @@ import {
   accessTo,
   accountInCharge,
   cannotSpend,
+  isKnown,
   refusalToChange,
   type Rights,
 } from '#services/access/account_access_service'
@@ -51,20 +52,25 @@ export async function checkPerson(
   }
 }
 
+const MISSING = 'This account does not exist'
+
 /**
  * What is wrong with choosing an account, in words for people, or null. "kept" is for one
  * that was saved there before, which can stay when it is archived. Ask it with the account
- * locked, and with the rights that were read after that.
+ * locked, and with the rights that were read after that. One that is private to the member
+ * does not exist for them, except as what a transfer goes to.
  */
 export function accountProblem(
   account: Pick<Account, 'name' | 'archivedAt'> | undefined,
-  rights: Pick<Rights, 'spend'> | undefined,
+  rights: Rights | undefined,
   { kept, needsSpend }: { kept: boolean; needsSpend: boolean }
 ): string | null {
   // Without rights, its owner has left the household while this waited for the lock
-  if (!account || !rights) return 'This account does not exist'
-  if (needsSpend && !rights.spend) return cannotSpend(account)
-  if (account.archivedAt && !kept) return `"${account.name}" is archived. Choose another account`
+  if (!account || !rights) return MISSING
+  if (needsSpend && !rights.spend) return isKnown(rights) ? cannotSpend(account) : MISSING
+  if (account.archivedAt && !kept) {
+    return isKnown(rights) ? `"${account.name}" is archived. Choose another account` : MISSING
+  }
   return null
 }
 
@@ -145,10 +151,12 @@ export async function checkCanChange(
   // Their account is not named, as it could have got a new name since
   if (refused === 'former') throw new LedgerException('entry', HAS_FORMER)
 
-  const name = accounts.find((account) => account.id === accountInCharge(entry))?.name
+  const account = accounts.find(({ id }) => id === accountInCharge(entry))!
+  const access = await accessTo(member, [account.id], client)
+  const named = isKnown(access.get(account.id)) ? `"${account.name}"` : 'a private account'
   throw new LedgerException(
     'entry',
-    `You cannot change or delete this entry, because you cannot add expenses to "${name}"`
+    `You cannot change or delete this entry, because you cannot add expenses to ${named}`
   )
 }
 

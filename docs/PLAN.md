@@ -21,7 +21,7 @@ These features cover the goals, and a few accounting rules keep their totals hon
 
 | Feature             | What you can do                                                                                                                                                       |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Accounts            | Keep balances for bank, mobile wallets and each person’s cash, and amounts owed on credit cards. Balances are private to the owner, who can give other members access |
+| Accounts            | Keep balances for bank, mobile wallets and each person’s cash, and amounts owed on credit cards. Accounts are private to the owner, who can give other members access |
 | Transactions        | Log income and expenses with amount, date, category, account, note and optional images or documents                                                                   |
 | Categories          | Create your own, with subcategories such as Food → Groceries                                                                                                          |
 | Budgets and savings | Set a default monthly limit per category, change it for a single month, and see spent, remaining and saved. Set your own savings target                               |
@@ -154,7 +154,8 @@ A person can belong to several households. Their accounts are theirs, work in al
 | Add expenses | Recording expenses and income on it, and transfers or loan money out of it                                                                                  |
 | Manage       | Edit, archive, restore. Without "See balance", the opening balance is hidden and left unchanged, and cash count is refused, because both reveal the balance |
 
-- **Transfers** need rights on the account the money leaves. They can go to any active account of a member. So members see the names and owners of all accounts, but not balances.
+- **An account without any of the three is private.** Other members do not see it among the accounts, in filters or in any message. An entry, loan or scheduled cost that they see shows it as "Private account", with whose it is but not its name or type. Any of the three shows its name.
+- **Transfers** need rights on the account the money leaves. They can go to any active account of a member. A private one is offered there as "Private account" of its owner, so members can tell that it exists.
 - **Changing or deleting an entry** needs "Add expenses" on the account the money left, or on the receiving account if it is income. Moving an entry needs it on the old and the new account.
 - **Visible entries in a household:** all its expenses, its entries on accounts you can view, and entries you recorded.
 - **Entries from other households:** the entry list filtered by an account you can view also shows them as "Other household", with only date, direction and amount. If you belong to that household too, you see its name.

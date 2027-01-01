@@ -167,7 +167,8 @@ test.group('Transactions, the entry form', (group) => {
     assert.equal(options.ownCashAccountId, own.id)
     assert.deepEqual(
       options.accounts.map((item) => item.name),
-      ['B cash', 'C cash']
+      // Somebody else's is there for transfers, without its name
+      ['C cash', 'Private account']
     )
     assert.notProperty(options.accounts[0], 'balance')
     assert.deepEqual(

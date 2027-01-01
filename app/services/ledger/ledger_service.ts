@@ -1,7 +1,7 @@
 import Account from '#models/account'
 import Category from '#models/category'
 import Transaction from '#models/transaction'
-import { accessTo } from '#services/access/account_access_service'
+import { accessTo, isKnown } from '#services/access/account_access_service'
 import { findBalance } from '#services/accounts/balance_service'
 import { today } from '#utils/dates'
 import { memberIds } from '#services/members/household_member_service'
@@ -210,8 +210,9 @@ export async function countCash(
     }
     const rights = await accessTo(member, [account.id], client)
     const access = rights.get(account.id)
-    // Its owner has left the household while this waited for the account
-    if (!access) throw new LedgerException('accountId', 'This account does not exist')
+    // Its owner has left the household while this waited for the account, or it is private
+    if (!access || !isKnown(access))
+      throw new LedgerException('accountId', 'This account does not exist')
     if (!access.manage) {
       throw new LedgerException('accountId', `You cannot count "${account.name}"`)
     }

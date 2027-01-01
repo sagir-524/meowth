@@ -475,6 +475,9 @@ async function takingBack(run: () => Promise<void>) {
   }
 }
 
+const MISSING = 'This account does not exist'
+const isPrivateTo = (rights: Rights | null) => !rights || !Object.values(rights).some(Boolean)
+
 const named = (rights: Rights) =>
   Object.entries(rights)
     .filter(([, on]) => on)
@@ -513,6 +516,14 @@ test.group('Account access, every action', (group) => {
           }
 
           const error = await refusal(() => run(scene))
+          assert.deepEqual(await stored(), before, who)
+          if (!isOwner && isPrivateTo(rights)) {
+            for (const { name } of [all.cash, all.spare, all.closed]) {
+              assert.notInclude(error.message, `"${name}"`, who)
+            }
+            // As for an account that is not there
+            if (error.message === 'Row not found') return
+          }
           assert.match(
             error.name,
             /^(Ledger|Loan|ScheduledItem|Attachment|Account|Access)Exception$/
@@ -520,7 +531,6 @@ test.group('Account access, every action', (group) => {
           assert.isString(error.field, who)
           // Also no digits, as they could be an amount
           assert.notMatch(error.message, /[৳\d]/, who)
-          assert.deepEqual(await stored(), before, who)
         })
       }
     })
@@ -597,6 +607,8 @@ test.group('Account access, every action', (group) => {
     // With and without "See balance", which decides whether it is there at all
     await giveAccess(cash, all.guest, { view: true })
     await check()
+    const renaming = await refusal(() => updateAccount(cash.id, rename, by))
+    assert.equal(renaming.field, 'account')
     await giveAccess(cash, all.guest, NOTHING)
     await check()
 
@@ -620,7 +632,6 @@ test.group('Account access, every action', (group) => {
         ['accountId', () => createScheduledItem(costing(food, cash), by)],
         ['fromAccountId', () => markPaid(all.cost.id, paying(cash), by)],
         ['accountId', () => countCash({ accountId: cash.id, countedAmount: 1 }, by)],
-        ['account', () => updateAccount(cash.id, rename, by)],
       ] as const) {
         const error = await refusal(write)
         assert.equal(error.field, field, String(write))
@@ -837,7 +848,14 @@ test.group('Loans, every action', (group) => {
                 const { message } = await refusal(() => run(scene))
                 if (!sees) assert.match(message, /^This (loan|repayment) no longer exists$/, who)
                 else if (needs.manage && !mayManage) assert.equal(message, CANNOT_MANAGE, who)
-                else assert.match(message, /^You cannot .*("Shared"|files of this entry)/, who)
+                else if (!isOwner && isPrivateTo(rights)) {
+                  assert.match(
+                    message,
+                    /^You cannot .*(a private account|files of this entry)|^This account does not/,
+                    who
+                  )
+                  assert.notInclude(message, '"Shared"', who)
+                } else assert.match(message, /^You cannot .*("Shared"|files of this entry)/, who)
                 assert.deepEqual(await stored(), before, who)
               })
             }
@@ -950,8 +968,7 @@ test.group('Account access', (group) => {
       () => createScheduledItem(costing(otherFood, cash), inOther),
       () => createLoan({ ...lending(cash), predatesApp: false }, inOther),
     ]) {
-      const error = await refusal(write)
-      assert.match(error.message, /You cannot/)
+      assert.include([MISSING, 'Row not found'], await messageOf(write))
     }
     const gone = await refusal(() => deleteEntry(expense.id, inOther))
     assert.equal(gone.message, 'This entry no longer exists')
@@ -961,8 +978,7 @@ test.group('Account access', (group) => {
     await setAccess(cash.id, guest.id, { ...NOTHING, spend: true }, memberFor(owner))
     await setAccess(cash.id, guest.id, NOTHING, inHome)
     await createEntry(spend(cash, otherFood), inOther)
-    const error = await refusal(() => createEntry(spend(cash, food), guestInHome))
-    assert.match(error.message, /You cannot add expenses to "Shared"/)
+    assert.equal(await messageOf(() => createEntry(spend(cash, food), guestInHome)), MISSING)
   })
 
   test('whoever recorded something has no right to it by that', async ({ assert }) => {
@@ -986,8 +1002,9 @@ test.group('Account access', (group) => {
       () => markPaid(cost.id, paying(cash), by),
       () => saveWithAttachments(async () => opening!, attach([receipt()], []), by),
     ]) {
-      const error = await refusal(write)
-      assert.match(error.message, /^You cannot/)
+      const message = await messageOf(write)
+      assert.match(message, /^You cannot|^This account does not exist$/)
+      assert.notInclude(message, '"Shared"')
     }
     assert.deepEqual(await stored(), before)
     // But the loan is theirs, and this changes no balance
@@ -1004,8 +1021,10 @@ test.group('Account access', (group) => {
     await setSharing(loan.id, sharing(guest, true), memberFor(owner))
     await giveAccess(cash, guest, { spend: true, view: true })
 
-    const hidden = await refusal(() => deleteLoan(loan.id, memberFor(guest)))
-    assert.match(hidden.message, /You cannot .* "Other"/)
+    const deleting = () => messageOf(() => deleteLoan(loan.id, memberFor(guest)))
+    assert.match(await deleting(), /^You cannot .* a private account$/)
+    await giveAccess(other, guest, { view: true })
+    assert.match(await deleting(), /^You cannot .* "Other"/)
 
     await giveAccess(other, guest, { spend: true })
     const { message } = await refusal(() => deleteLoan(loan.id, memberFor(guest)))
@@ -1348,7 +1367,11 @@ test.group('Account access, taken away during a write', (group) => {
         if (what && !isNew) {
           const field = title === 'a repayment' ? 'loan' : what
           assert.equal(error.message, `This ${field} no longer exists`)
-        } else assert.match(error.message, /^You cannot/)
+        } else {
+          assert.match(error.message, /^You cannot|^This account does not exist$|^Row not found$/)
+          // Not even its name is theirs to know any more
+          assert.notMatch(error.message, /"/)
+        }
         // Only the permissions are gone
         const after = await stored()
         assert.lengthOf(after[4], 0)
@@ -1400,8 +1423,7 @@ test.group('Account access, taken away during a write', (group) => {
       assert.isNotNull(await Transaction.find(entry.id))
       const now = await accessTo(by, [all.cash.id])
       assert.isFalse(now.get(all.cash.id)!.spend)
-      const error = await refusal(() => createEntry(spend(all.cash, all.food), by))
-      assert.match(error.message, /You cannot add expenses/)
+      assert.equal(await messageOf(() => createEntry(spend(all.cash, all.food), by)), MISSING)
     } finally {
       if (!saving.isCompleted) await saving.rollback()
     }

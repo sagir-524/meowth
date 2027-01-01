@@ -41,7 +41,7 @@ export const LEGAL_DETAILS = {
 export type LegalDetails = Record<keyof typeof LEGAL_DETAILS, Detail>
 
 /** The day each text was last changed. Move it when you change what a page says. */
-export const LEGAL_CHANGED_ON = { terms: '2026-12-30', privacy: '2026-12-30' }
+export const LEGAL_CHANGED_ON = { terms: '2026-12-30', privacy: '2027-01-02' }
 
 /** What is still to be filled in */
 export function openGaps(details: Record<string, Detail> = LEGAL_DETAILS) {

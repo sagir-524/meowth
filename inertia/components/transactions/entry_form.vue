@@ -11,7 +11,7 @@ import type { Data } from '@generated/data'
 import { urlFor } from '~/client'
 import { useConfirm } from '~/composables/use_confirm'
 import { formatTaka } from '~/lib/money'
-import { usableAccounts, withArchived } from '~/lib/accounts'
+import { usableAccounts, withUsed } from '~/lib/accounts'
 import { changedFiles, followToday, keepOpenWhenGone, useFormFiles } from '~/lib/forms'
 import DatePicker from '~/components/date_picker.vue'
 import FormField from '~/components/form_field.vue'
@@ -86,7 +86,7 @@ followToday(form, () => props.options.today)
 
 /** Active accounts, and the archived ones that this entry already uses */
 const accounts = computed(() =>
-  withArchived(props.options.accounts, entry?.fromAccount, entry?.toAccount)
+  withUsed(props.options.accounts, entry?.fromAccount, entry?.toAccount)
 )
 /** Those offered for "Paid from", "Received in" and "From". "To" offers them all. */
 const sources = computed(() =>

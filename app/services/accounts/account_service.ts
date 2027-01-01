@@ -3,10 +3,13 @@ import Account from '#models/account'
 import ScheduledItem from '#models/scheduled_item'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
+import { errors as lucidErrors } from '@adonisjs/lucid'
 import { DateTime } from 'luxon'
 import {
   accessTo,
   givenAccess,
+  isKnown,
+  knownAccountIds,
   type Access,
   type GivenAccess,
 } from '#services/access/account_access_service'
@@ -18,8 +21,7 @@ import {
   type CardStatus,
 } from '#services/accounts/balance_service'
 import { lockPerson } from '#services/auth/email_token_service'
-import { memberIds } from '#services/members/household_member_service'
-import type { HouseholdRef, Member, PersonRef } from '#services/members/member'
+import type { Member, PersonRef } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { safeId } from '#utils/ids'
 import { isConflict } from '#utils/pg_errors'
@@ -90,11 +92,11 @@ export type ListedAccount = {
 }
 
 export type AccountOverview = {
-  /** Every account of the household's members, archived ones too, by name */
+  /** Every account that the member knows of, archived ones too, by name. Not the private ones. */
   accounts: ListedAccount[]
   /** Totals of the accounts that are not archived and whose balance the member can see */
   totals: AccountTotals
-  /** How many accounts that are not archived the totals leave out, as they are private */
+  /** How many of them the totals leave out, as the member cannot see their balance */
   hiddenAccounts: number
 }
 
@@ -125,11 +127,12 @@ function totalsOf(balances: AccountBalance[]): AccountTotals {
 const NO_ACCESS: Access = { view: false, spend: false, manage: false, owner: false }
 
 export async function accountOverview(member: Member): Promise<AccountOverview> {
-  const balances = await listBalances(member, { includeArchived: true })
+  const all = await listBalances(member, { includeArchived: true })
   const rights = await accessTo(
     member,
-    balances.map(({ account }) => account.id)
+    all.map(({ account }) => account.id)
   )
+  const balances = all.filter(({ account }) => isKnown(rights.get(account.id)))
   const accessOf = ({ id }: Account) => rights.get(id) ?? NO_ACCESS
   const people = await User.query().whereIn(
     'id',
@@ -173,17 +176,17 @@ export async function accountOverview(member: Member): Promise<AccountOverview> 
 }
 
 /**
- * An account of a member of the household, or a "row not found" error, which is
- * shown as a 404
+ * An account that the member knows of, or a "row not found" error, which is shown as a
+ * 404. A private one of another member is not found either.
  */
 export async function findAccountOrFail(
-  household: HouseholdRef,
+  member: Member,
   id: number,
   client?: TransactionClientContract
 ) {
   return Account.query({ client })
     .where('id', safeId(id))
-    .whereIn('userId', memberIds(household))
+    .whereIn('id', knownAccountIds(member, client))
     .firstOrFail()
 }
 
@@ -355,7 +358,9 @@ async function lockAccount(
   // Asked after the lock, so that access taken away while it waited counts
   const rights = await accessTo(member, [accountId], client)
   const access = rights.get(accountId)
-  if (!access?.[needs]) {
+  // All of it was taken away meanwhile, so not even its name is theirs to know
+  if (!access || !isKnown(access)) throw new lucidErrors.E_ROW_NOT_FOUND()
+  if (!access[needs]) {
     throw new AccountException(
       'account',
       needs === 'owner'

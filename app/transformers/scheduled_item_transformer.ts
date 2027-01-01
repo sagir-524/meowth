@@ -1,7 +1,8 @@
 import type ScheduledItem from '#models/scheduled_item'
+import { isPrivate, PRIVATE_ACCOUNT } from '#services/access/account_access_service'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 
-/** Needs the account with its user, the category with its parent, and the person loaded */
+/** Needs the account "withKnown" and with its user, the category with its parent, and the person loaded */
 export default class ScheduledItemTransformer extends BaseTransformer<ScheduledItem> {
   toObject() {
     const { id, name, amount, frequency, nextDueOn, note, category, account } = this.resource
@@ -26,10 +27,10 @@ export default class ScheduledItemTransformer extends BaseTransformer<ScheduledI
       account: account
         ? {
             id: account.id,
-            name: account.name,
+            name: isPrivate(account) ? PRIVATE_ACCOUNT : account.name,
             userId: account.userId,
             owner: account.user.displayName,
-            archived: account.archivedAt !== null,
+            archived: !isPrivate(account) && account.archivedAt !== null,
           }
         : null,
     }

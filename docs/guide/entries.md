@@ -3,7 +3,7 @@
 ## Entries: the form and the list
 
 - The add and edit form is `inertia/components/transactions/entry_form.vue`, hosted once by the app layout. Open it with `openNewEntry()` or `openEditEntry(entry)` from `inertia/lib/entry_form.ts`. An entry with `canChange` false opens read-only (`entry_view.vue`).
-- A select of the account that money leaves takes `usableAccounts(accounts, ...keep)` (`inertia/lib/accounts.ts`). Keep the saved and the chosen one, so that a right taken away meanwhile does not empty the field, and add a saved one that is archived with `withArchived`. The target of a transfer offers all.
+- A select of the account that money leaves takes `usableAccounts(accounts, ...keep)` (`inertia/lib/accounts.ts`). Keep the saved and the chosen one, so that a right taken away meanwhile does not empty the field, and add a saved one that is no choice any more, as it is archived, with `withUsed`. The target of a transfer offers all, private ones of others as "Private account".
 - A form whose entry or loan can disappear while it is open passes `keepOpenWhenGone` (`inertia/lib/forms.ts`) as `onHttpException`, or the error page replaces it. The file also has what such forms do when the day changes (`followToday`) and with files (`useFormFiles`, `changedFiles`).
 - Its choices come from the shared prop `entryForm` (`entryFormOptions` in `app/services/ledger/entry_options_service.ts`), sent with every signed-in page: the household's active accounts, with their owners and `canSpend`, categories, the members as `people` (the person first), own cash account, today. Keep it to three light queries.
 - Saving redirects back with the query string (`response.redirect().withQs().back()`); plain `back()` drops the list's filters.

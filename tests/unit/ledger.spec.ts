@@ -613,6 +613,8 @@ test.group('Ledger | cash count', (group) => {
       await assertRefused(assert, 'accountId', /Only cash/, count(id, 1))
     }
     await assertRefused(assert, 'accountId', /does not exist/, count(0, 1))
+    await assertRefused(assert, 'accountId', /does not exist/, count(otherCash.id, 1))
+    await giveAccess(otherCash, person, { spend: true })
     await assertRefused(assert, 'accountId', /You cannot count/, count(otherCash.id, 1))
     await archive(cash)
     await assertRefused(assert, 'accountId', /is archived/, count(cash.id, 1))

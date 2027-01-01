@@ -1,13 +1,19 @@
 import Account from '#models/account'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
-import { accessTo, accountsOf, viewableAccountIds } from '#services/access/account_access_service'
+import {
+  accessTo,
+  accountsOf,
+  knownAccountIds,
+  viewableAccountIds,
+  withKnown,
+} from '#services/access/account_access_service'
 import { onlyVisibleEntries, onlyVisibleLoans } from '#services/access/visibility_service'
 import { findBalance } from '#services/accounts/balance_service'
 import { monthRange, type Period } from '#utils/dates'
-import { memberIds, withFormer } from '#services/members/household_member_service'
+import { withFormer } from '#services/members/household_member_service'
 import { formatWithSign } from '#shared/money'
-import type { HouseholdRef, Member } from '#services/members/member'
+import type { Member } from '#services/members/member'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybuilder'
 import { safeId } from '#utils/ids'
@@ -192,8 +198,8 @@ export function entriesWithDetails(member: Member) {
 
   return Transaction.query()
     .where('householdId', member.householdId)
-    .preload('fromAccount', (account) => account.preload('user', named))
-    .preload('toAccount', (account) => account.preload('user', named))
+    .preload('fromAccount', (account) => withKnown(account, member).preload('user', named))
+    .preload('toAccount', (account) => withKnown(account, member).preload('user', named))
     .preload('category', (category) => category.preload('parent'))
     .preload('creator', named)
     .preload('personalFor', named)
@@ -219,7 +225,7 @@ const NO_FILTERS: EntryFilters = {
 function applyFilters(
   query: DatabaseQueryBuilderContract | ModelQueryBuilderContract<typeof Transaction>,
   { month, period, type, accountId, categoryId, personId, forWhom, search }: EntryFilters,
-  household: HouseholdRef
+  member: Member
 ) {
   // Both builders take these calls, but their types do not combine
   const builder = query as DatabaseQueryBuilderContract
@@ -232,10 +238,8 @@ function applyFilters(
       .where((either) =>
         either.where('from_account_id', accountId).orWhere('to_account_id', accountId)
       )
-      // That of a former member finds nothing, like one that does not exist
-      .whereExists(
-        db.from('accounts').where('id', accountId).whereIn('user_id', memberIds(household))
-      )
+      // That of a former member, or a private one, finds nothing, like one that does not exist
+      .whereExists(knownAccountIds(member).where('accounts.id', accountId))
   }
   if (categoryId) {
     builder.whereIn(
