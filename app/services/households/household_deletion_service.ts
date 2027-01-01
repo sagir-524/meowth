@@ -1,3 +1,4 @@
+import type User from '#models/user'
 import type Household from '#models/household'
 import db from '@adonisjs/lucid/services/db'
 import { onlyVisibleEntries } from '#services/access/visibility_service'
@@ -9,7 +10,7 @@ import {
 } from '#services/attachments/attachment_service'
 import { keepBalancesOfFormer, ownBalancesWithout } from '#services/accounts/balance_service'
 import { retryDeadlocks } from '#utils/deadlocks'
-import { findMemberIds, membersOf } from '#services/members/household_member_service'
+import { findMemberIds, isOwner, membersOf } from '#services/members/household_member_service'
 import { lockHousehold } from '#services/households/household_service'
 import type { HouseholdRef, Member } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -135,13 +136,16 @@ export type BeforeDeleting = {
 
 /**
  * What the owner should know before they delete the household. Null for anyone who
- * cannot delete it now. Nothing in it is about the accounts of former members.
+ * cannot delete it now. Nothing in it is about the accounts of former members. Give the
+ * household and its members if they are loaded already.
  */
-export async function beforeDeleting(member: Member): Promise<BeforeDeleting | null> {
-  const { householdId } = member
-  const own = await db.from('households').where({ id: householdId, owner_id: member.id }).first()
-  const members = await membersOf(member)
-  if (!own || members.length > 1) return null
+export async function beforeDeleting(
+  member: Member,
+  known: { household?: Household; members?: User[] } = {}
+): Promise<BeforeDeleting | null> {
+  if (!(await isOwner(member, { known: known.household }))) return null
+  const members = known.members ?? (await membersOf(member))
+  if (members.length > 1) return null
 
   const accounts = await ownBalancesWithout(member)
   const [{ total }] = await onlyVisibleEntries(db.from('transactions'), member).count('* as total')

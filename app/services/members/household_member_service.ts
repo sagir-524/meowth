@@ -1,7 +1,8 @@
 import User from '#models/user'
+import Household from '#models/household'
 import db from '@adonisjs/lucid/services/db'
 import HouseholdMember from '#models/household_member'
-import type { HouseholdRef, PersonRef } from '#services/members/member'
+import type { HouseholdRef, Member, PersonRef } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 
@@ -125,6 +126,20 @@ export function findMemberById(
   client: TransactionClientContract
 ): Promise<User | null> {
   return User.query({ client }).whereIn('id', memberIds(household)).where('id', id).first()
+}
+
+/**
+ * Whether someone owns the household. Each service that only answers an owner asks this
+ * itself, so give it the household if that is loaded already ("known").
+ */
+export async function isOwner(
+  { id, householdId }: Member,
+  { known, client }: { known?: Household; client?: TransactionClientContract } = {}
+): Promise<boolean> {
+  const household =
+    known?.id === householdId ? known : await Household.find(householdId, { client })
+
+  return household?.ownerId === id
 }
 
 /**

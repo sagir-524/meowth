@@ -124,9 +124,10 @@ export type BeforeDeletingLogin = {
 export async function beforeDeletingLogin({ id }: Pick<User, 'id'>): Promise<BeforeDeletingLogin> {
   const plan: BeforeDeletingLogin = { deletes: [], leaves: [], blockedBy: [] }
 
-  for (const { id: householdId, name, ownerId } of await householdsOf({ id })) {
+  for (const household of await householdsOf({ id })) {
+    const { id: householdId, name, ownerId } = household
     const member = { id, householdId }
-    const alone = await beforeDeleting(member)
+    const alone = await beforeDeleting(member, { household })
     if (alone) {
       const { entries, files } = alone
       plan.deletes.push({ id: householdId, name, entries, files })

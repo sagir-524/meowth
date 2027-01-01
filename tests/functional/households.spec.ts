@@ -8,10 +8,15 @@ import router from '@adonisjs/core/services/router'
 import { createHousehold } from '#services/households/household_service'
 import { memberOf } from '#middleware/household_middleware'
 import { browser, formChoices, inertiaPage, type Browser } from '#tests/helpers/browser'
-import { createOtherHousehold, createPerson } from '#tests/helpers/households'
-import { createAccount, createCategory } from '#tests/helpers/ledger'
+import { createOtherHousehold, createPerson, enter } from '#tests/helpers/households'
+import { invitationsSettled, inviteTo } from '#tests/helpers/invitations'
+import { createAccount, createCategory, insertEntry } from '#tests/helpers/ledger'
+import { queriesOf } from '#tests/helpers/queries'
 
 const CREATE_PAGE = '/households/create'
+
+/** Of the whole page of a household, with the session, the shared props and all on it */
+const MOST_QUERIES = { 'an owner': 11, 'an owner who is alone': 14, 'another member': 11 }
 
 async function signedIn(person: User) {
   const visit = browser()
@@ -401,4 +406,55 @@ test.group('The household middleware', () => {
     ctx.member = { id: 1, householdId: 2 }
     assert.deepEqual(memberOf(ctx), { id: 1, householdId: 2 })
   })
+})
+
+test.group('The page of a household, the number of queries', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+  group.each.teardown(() => invitationsSettled())
+
+  test('{$self} needs no more of them for a household with more in it')
+    .with(['an owner', 'an owner who is alone', 'another member'] as const)
+    .run(async ({ assert }, who) => {
+      const owner = await createPerson({ household: null })
+      const home = await createHousehold({ name: 'Home' }, owner)
+      const other = await createPerson({ household: null })
+      if (who !== 'an owner who is alone') await enter(other, home)
+      const person = who === 'another member' ? other : owner
+      const { id: categoryId } = await createCategory({ name: 'Food', householdId: home.id })
+
+      const add = async (name: string) => {
+        await inviteTo(home, `${name}@example.com`)
+        const elsewhere = await createOtherHousehold(name)
+        await inviteTo(elsewhere.household, person.email)
+        const { id: fromAccountId } = await createAccount({ name, userId: person.id })
+        await insertEntry({
+          ...{ type: 'expense', amount: 900, fromAccountId, createdBy: person.id },
+          ...{ householdId: home.id, date: '2026-01-01', categoryId },
+        })
+        if (who === 'an owner who is alone') return
+        await enter(await createPerson({ household: null, fullName: name }), home)
+      }
+      const visit = await signedIn(person)
+      const count = async () => {
+        let props: Record<string, unknown> = {}
+        const queries = await queriesOf(async () => {
+          ;({ props } = await inertiaPage(visit, '/household'))
+        })
+        return { queries, props }
+      }
+
+      await add('first')
+      const before = await count()
+      for (const name of ['second', 'third']) await add(name)
+      const { queries, props } = await count()
+
+      assert.lengthOf(props.received as unknown[], 3)
+      assert.lengthOf(props.members as unknown[], who === 'an owner who is alone' ? 1 : 5)
+      assert.equal(props.deleting !== null, who === 'an owner who is alone')
+      assert.equal(props.leaving !== null, who === 'another member')
+      assert.equal(props.invitations !== null, who !== 'another member')
+      assert.equal(queries.length, before.queries.length)
+      // Each is a trip to the database. Before raising this, see if one can go
+      assert.isAtMost(queries.length, MOST_QUERIES[who], queries.join('\n@@'))
+    })
 })

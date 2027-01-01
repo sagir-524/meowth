@@ -28,17 +28,19 @@ export default class HouseholdsController {
   async show(ctx: HttpContext) {
     const { auth, inertia } = ctx
     const member = memberOf(ctx)
-    const { ownerId } = await Household.findOrFail(member.householdId)
-    const invitations = await invitationsOf(member)
-    const share = await storageShare(member)
+    const household = await Household.findOrFail(member.householdId)
+    const { ownerId } = household
+    const members = await membersOf(member)
+    const invitations = await invitationsOf(member, household)
+    const share = await storageShare(member, household)
 
     return inertia.render('households/show', {
-      members: UserTransformer.transform(await membersOf(member)),
+      members: UserTransformer.transform(members),
       ownerId,
       // About the person who looks, never about another member. The owner cannot leave
       leaving: ownerId === member.id ? null : await beforeLeaving(member),
       // Only for an owner who is alone in it. Null for everyone else, who cannot delete it
-      deleting: await beforeDeleting(member),
+      deleting: await beforeDeleting(member, { household, members }),
       invitations: invitations && InvitationTransformer.transform(invitations),
       // Their own, to other households
       received: ReceivedInvitationTransformer.transform(await invitationsFor(auth.getUserOrFail())),

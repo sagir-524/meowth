@@ -9,7 +9,7 @@ import { afterAnswer, withoutWaiting } from '#services/system/after_answer_servi
 import { deliverAlerts } from '#services/alerts/alert_delivery_service'
 import { confirming } from '#services/auth/confirmed_address_service'
 import { endTokens, hashToken, lockPerson, makeToken } from '#services/auth/email_token_service'
-import { membersOf } from '#services/members/household_member_service'
+import { isOwner, membersOf } from '#services/members/household_member_service'
 import { joinHousehold } from '#services/households/household_service'
 import { safeId } from '#utils/ids'
 import type { HouseholdRef, Member } from '#services/members/member'
@@ -210,24 +210,19 @@ export async function answerInvitation(
   return answered
 }
 
-/** Whether someone can invite to this household, and see who is invited */
-export async function canInvite(
-  { id, householdId }: Member,
-  client?: TransactionClientContract
-): Promise<boolean> {
-  const own = await Household.query({ client }).where({ id: householdId, ownerId: id }).first()
-  return own !== null
-}
-
 /** What stands for somebody who has deleted their login. No address looks like this. */
 export const DELETED_NAME = 'Deleted person'
 
 /**
  * The invitations of a household, for its owner: the latest of each address, those
- * that can still be sent again first. Null for other members.
+ * that can still be sent again first. Null for other members. Give the household if it
+ * is loaded already.
  */
-export async function invitationsOf(member: Member): Promise<Invitation[] | null> {
-  if (!(await canInvite(member))) return null
+export async function invitationsOf(
+  member: Member,
+  household?: Household
+): Promise<Invitation[] | null> {
+  if (!(await isOwner(member, { known: household }))) return null
 
   const latest = db
     .from('invitations')
@@ -315,7 +310,7 @@ function keepOwner({ householdId }: HouseholdRef, client: TransactionClientContr
 
 async function requireOwner(member: Member, client: TransactionClientContract) {
   await keepOwner(member, client)
-  if (!(await canInvite(member, client))) throw new InvitationException('form', NOT_OWNER)
+  if (!(await isOwner(member, { client }))) throw new InvitationException('form', NOT_OWNER)
 }
 
 /** Reads all members, so that it takes the same time whoever has an account */

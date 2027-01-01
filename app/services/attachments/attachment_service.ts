@@ -2,11 +2,11 @@ import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
 import Attachment from '#models/attachment'
-import Household from '#models/household'
+import type Household from '#models/household'
 import { refusalToChange } from '#services/access/account_access_service'
 import { onlyVisibleEntries, onlyVisibleLoans } from '#services/access/visibility_service'
 import { openFile, removeFiles, storeFiles } from '#services/attachments/attachment_store_service'
-import { memberIds } from '#services/members/household_member_service'
+import { isOwner, memberIds } from '#services/members/household_member_service'
 import { parseFileSize } from '#utils/file_size'
 import { detectType } from '#services/attachments/file_type'
 import {
@@ -253,13 +253,13 @@ function filesOf({ householdId }: HouseholdRef, client: TransactionClientContrac
 /**
  * How full the household's storage is, in percent, for its owner. Null for anyone
  * else. It counts files on entries that the owner may not see either, so it is
- * rounded to tens here, and the figure behind it must not leave the server.
+ * rounded to tens here, and the figure behind it must not leave the server. Give the
+ * household if it is loaded already.
  */
-export async function storageShare({ id, householdId }: Member): Promise<number | null> {
-  const own = await Household.query().where({ id: householdId, ownerId: id }).first()
-  if (!own) return null
+export async function storageShare(member: Member, household?: Household): Promise<number | null> {
+  if (!(await isOwner(member, { known: household }))) return null
 
-  const share = (await storedBytes(db, { householdId })) / MAX_HOUSEHOLD_STORAGE
+  const share = (await storedBytes(db, member)) / MAX_HOUSEHOLD_STORAGE
   return Math.min(100, Math.round(share * 10) * 10)
 }
 
