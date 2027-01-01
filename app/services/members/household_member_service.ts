@@ -103,12 +103,19 @@ export async function findMemberIds(
   return members.map(({ userId }) => userId)
 }
 
-/** The people of a household, for filters and for naming the owners of accounts */
+/**
+ * The people of a household, for filters and for naming the owners of accounts. None of
+ * them has left, which "isFormer" can be asked too.
+ */
 export function membersOf(
   household: HouseholdRef,
   client?: TransactionClientContract
 ): Promise<User[]> {
-  return User.query({ client }).whereIn('id', memberIds(household)).orderBy('id')
+  return User.query({ client })
+    .whereIn('id', memberIds(household))
+    .select('*')
+    .select(db.raw('false as "isFormer"'))
+    .orderBy('id')
 }
 
 /** One of its people. Null for anyone else. The id has to fit the column ("safeId"). */
@@ -140,7 +147,7 @@ export function withFormer(
   )
 }
 
-/** Whether someone has left the household that "withFormer" was given */
+/** Whether someone has left the household that "withFormer" or "membersOf" was given */
 export function isFormer({ $extras }: User): boolean {
   // A missing answer must not pass for "no"
   if (typeof $extras.isFormer !== 'boolean') {

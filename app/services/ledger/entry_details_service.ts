@@ -1,4 +1,5 @@
 import Attachment from '#models/attachment'
+import type Category from '#models/category'
 import Loan from '#models/loan'
 import type Transaction from '#models/transaction'
 import User from '#models/user'
@@ -9,6 +10,13 @@ import { withFormer } from '#services/members/household_member_service'
 import type { Member } from '#services/members/member'
 import { byId, relate } from '#utils/relations'
 
+export type KnownRows = {
+  /** From "membersOf" */
+  people?: User[]
+  /** Every one of the household, archived ones too */
+  categories?: Category[]
+}
+
 /**
  * Loads all that showing entries needs, for "TransactionTransformer" and
  * "changeableEntries", and gives the same entries back: both accounts with their owners,
@@ -18,8 +26,15 @@ import { byId, relate } from '#utils/relations'
  * One query for each table, however many entries there are, and none for what no entry
  * has. With "preload" it would be one for each relation, and most of those are accounts
  * and people, often the same ones.
+ *
+ * "known" is for a page that has read the members and all categories already. Then only
+ * people who have left are asked for.
  */
-export async function loadDetails(member: Member, entries: Transaction[]): Promise<Transaction[]> {
+export async function loadDetails(
+  member: Member,
+  entries: Transaction[],
+  known: KnownRows = {}
+): Promise<Transaction[]> {
   if (entries.length === 0) return entries
 
   const accounts = await byId(
@@ -32,11 +47,13 @@ export async function loadDetails(member: Member, entries: Transaction[]): Promi
       ...entries.flatMap(({ createdBy, personalForId }) => [createdBy, personalForId]),
       ...[...accounts.values()].map(({ userId }) => userId),
     ],
-    (ids) => withFormer(User.query().whereIn('users.id', ids), member)
+    (ids) => withFormer(User.query().whereIn('users.id', ids), member),
+    known.people
   )
   const categories = await byId(
     entries.map(({ categoryId }) => categoryId),
-    withParents
+    withParents,
+    known.categories
   )
   const loans = await byId(
     entries.map(({ loanId }) => loanId),

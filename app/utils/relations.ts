@@ -7,16 +7,19 @@ import type { LucidRow } from '@adonisjs/lucid/types/model'
 
 /**
  * The rows with these ids, each asked for once. No query if there are none. A row that
- * was just saved has undefined for what it was not given.
+ * was just saved has undefined for what it was not given. Those in "known" were read
+ * before, and are not read again.
  */
 export async function byId<Row extends { id: number }>(
   ids: (number | null | undefined)[],
-  find: (ids: number[]) => PromiseLike<Row[]>
+  find: (ids: number[]) => PromiseLike<Row[]>,
+  known: Row[] = []
 ): Promise<Map<number, Row>> {
-  const wanted = [...new Set(ids.flatMap((id) => id ?? []))]
-  const rows = wanted.length ? await find(wanted) : []
+  const rows = new Map(known.map((row) => [row.id, row]))
+  const wanted = [...new Set(ids.flatMap((id) => id ?? []))].filter((id) => !rows.has(id))
+  for (const row of wanted.length ? await find(wanted) : []) rows.set(row.id, row)
 
-  return new Map(rows.map((row) => [row.id, row]))
+  return rows
 }
 
 /** Sets a relation as "preload" does, null if there is no such row */

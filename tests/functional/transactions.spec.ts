@@ -24,6 +24,8 @@ import {
   giveAccess,
 } from '#tests/helpers/ledger'
 import { memberFor } from '#tests/helpers/households'
+import { queriesOf } from '#tests/helpers/queries'
+import { createLoan } from '#services/loans/loan_service'
 
 type Named = { id: number; name: string; archived: boolean }
 type Entry = {
@@ -136,6 +138,63 @@ test.group('Transactions, signed out', (group) => {
       assert.lengthOf(await Transaction.all(), 1)
       const { amount } = await row(entry.id)
       assert.equal(amount, 500)
+    })
+})
+
+test.group('Transactions, the number of queries', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  /**
+   * Of the whole page, with the session, the shared props and everything on it. Each is a
+   * trip to the database. Before raising one, see if another can go.
+   */
+  const MOST_QUERIES = [
+    { view: 'the list', most: 12, query: () => '' },
+    { view: 'a person', most: 11, query: (_: Account, { id }: User) => `?person=${id}&for=${id}` },
+    { view: 'an account', most: 12, query: ({ id }: Account) => `?month=all&account=${id}` },
+  ]
+
+  test('{view} needs no more for a household with more in it')
+    .with(MOST_QUERIES)
+    .run(async ({ assert }, { most, query }) => {
+      const { visit, person } = await signedIn()
+      const home = await household()
+      await spend(home, person, { personalForId: person.id })
+      /** Entries of someone else, on an account and a category of their own, and a loan */
+      const grow = async (name: string) => {
+        const other = await createPerson({ fullName: name })
+        const bank = await account({ name, userId: other.id })
+        await giveAccess(bank, person, { view: true, spend: true })
+        const parent = await category({ name: `${name} costs` })
+        const { id: categoryId } = await category({ name, parentId: parent.id })
+        const costs = { categoryId, fromAccountId: bank.id }
+        await spend(home, other, { ...costs, personalForId: other.id })
+        await spend(home, other, { personalForId: person.id })
+        await spend(home, person, { ...costs, personalForId: person.id })
+        await createLoan(
+          {
+            ...{ direction: 'lent', person: name, amount: 100, date: today() },
+            ...{ dueOn: null, note: null, accountId: bank.id, predatesApp: false },
+          },
+          memberFor(other)
+        )
+      }
+      const count = async () => {
+        let page!: Awaited<ReturnType<typeof listPage>>
+        const queries = await queriesOf(
+          async () => (page = await listPage(visit, query(home.cash, person)))
+        )
+        return { queries, page }
+      }
+
+      await grow('First')
+      const before = await count()
+      for (const name of ['Second', 'Third', 'Fourth']) await grow(name)
+      const after = await count()
+
+      assert.isAbove(after.page.entries.length, before.page.entries.length)
+      assert.equal(after.queries.length, before.queries.length)
+      assert.isAtMost(after.queries.length, most, after.queries.join('\n@@'))
     })
 })
 

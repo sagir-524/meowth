@@ -13,6 +13,7 @@ import { memberIds, membersOf } from '#services/members/household_member_service
 import { previousDay, today } from '#utils/dates'
 import type { EntryFilters } from '#services/ledger/entry_query_service'
 import type { Member } from '#services/members/member'
+import { relate } from '#utils/relations'
 
 /**
  * What can be chosen in the entry form and in the filters of the list: accounts,
@@ -22,11 +23,17 @@ import type { Member } from '#services/members/member'
 /**
  * Whom the list is filtered by although they have left, so that the filter can name
  * them: they are not among the choices. Only for someone that an entry of the list
- * can name anyway, so that an id in the address tells nothing more.
+ * can name anyway, so that an id in the address tells nothing more. "people" are the
+ * members, from "filterOptions".
  */
-export async function formerChosen(member: Member, { personId, forWhom }: EntryFilters) {
+export async function formerChosen(
+  member: Member,
+  { personId, forWhom }: EntryFilters,
+  people: User[]
+) {
   const find = async (column: 'created_by' | 'personal_for_id', id: number | null) => {
-    if (!id) return null
+    // Mostly it is a member, who has not left
+    if (!id || people.some((person) => person.id === id)) return null
     const person = await User.query()
       .where('id', id)
       .whereIn(
@@ -56,14 +63,17 @@ export async function formerChosen(member: Member, { personId, forWhom }: EntryF
 export async function filterOptions(member: Member) {
   const accounts = await Account.query()
     .whereIn('id', knownAccountIds(member))
-    .preload('user')
     .orderByRaw('lower(name), id')
   const categories = await Category.query()
     .where('householdId', member.householdId)
     .orderByRaw('lower(name), id')
   const people = await membersOf(member)
 
-  return { accounts, categories, people }
+  const members = new Map(people.map((person) => [person.id, person]))
+  for (const account of accounts) relate(account, 'user', members, account.userId)
+
+  // Without those of someone who left since the accounts were read
+  return { accounts: accounts.filter(({ user }) => user), categories, people }
 }
 
 export type EntryFormOptions = {

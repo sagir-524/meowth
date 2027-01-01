@@ -22,11 +22,13 @@ export default class TransactionsController {
     const { request, inertia } = ctx
     const member = memberOf(ctx)
     const filters = readFilters(request.qs())
+    // First, as the list takes names from it
+    const options = await filterOptions(member)
     const { entries, otherEntries, pagination, totals, hasAnyEntry } = await listEntries(
       member,
-      filters
+      filters,
+      options
     )
-    const options = await filterOptions(member)
     const date = today()
     const thisMonth = monthOf(date)
     // All time has no dates, so a date range starts from this month
@@ -50,7 +52,7 @@ export default class TransactionsController {
       accounts: AccountOptionTransformer.transform(options.accounts),
       categories: CategoryOptionTransformer.transform(options.categories),
       people: UserTransformer.transform(options.people),
-      formerChosen: await formerChosen(member, filters),
+      formerChosen: await formerChosen(member, filters, options.people),
     })
   }
 

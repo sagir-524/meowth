@@ -2,13 +2,12 @@ import Account from '#models/account'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import {
-  accessTo,
   accountsOf,
   knownAccountIds,
   viewableAccountIds,
 } from '#services/access/account_access_service'
 import { onlyVisibleEntries } from '#services/access/visibility_service'
-import { loadDetails } from '#services/ledger/entry_details_service'
+import { loadDetails, type KnownRows } from '#services/ledger/entry_details_service'
 import { findBalance } from '#services/accounts/balance_service'
 import { monthRange, type Period } from '#utils/dates'
 import { formatWithSign } from '#shared/money'
@@ -74,7 +73,12 @@ export type EntryList = {
   hasAnyEntry: boolean
 }
 
-export async function listEntries(member: Member, filters: EntryFilters): Promise<EntryList> {
+/** "known" is what the page has read for its filters, see "loadDetails" */
+export async function listEntries(
+  member: Member,
+  filters: EntryFilters,
+  known?: KnownRows
+): Promise<EntryList> {
   const summaryQuery = onlyVisibleEntries(db.from('transactions'), member).select(
     db.raw('count(*) as total'),
     db.raw(`coalesce(sum(amount) filter (where type = 'income'), 0) as income`),
@@ -82,8 +86,7 @@ export async function listEntries(member: Member, filters: EntryFilters): Promis
   )
   applyFilters(summaryQuery, filters, member)
   const [{ total: ofHousehold, income, expense }] = await summaryQuery
-  const others = await hasOtherEntries(member, filters)
-  const [{ total: ofOthers }]: { total: number }[] = others
+  const [{ total: ofOthers }]: { total: number }[] = canHaveOthers(filters)
     ? await otherEntriesQuery(member, filters).count('* as total')
     : [{ total: 0 }]
 
@@ -99,7 +102,7 @@ export async function listEntries(member: Member, filters: EntryFilters): Promis
   const query = entriesQuery(member)
   applyFilters(query, filters, member)
   const entries =
-    limit > 0 ? await loadDetails(member, await query.offset(offset).limit(limit)) : []
+    limit > 0 ? await loadDetails(member, await query.offset(offset).limit(limit), known) : []
 
   const hasAnyEntry =
     ofHousehold > 0 ||
@@ -115,20 +118,21 @@ export async function listEntries(member: Member, filters: EntryFilters): Promis
 }
 
 /**
- * Whether the list also shows the entries of other households on the account of the
- * filter. Only on one that the member can view. Any other filter but the dates
- * leaves them out, as what it finds would tell more about them.
+ * Whether the list can also show the entries of other households, on the account of the
+ * filter. Any other filter but the dates leaves them out, as what it finds would tell more
+ * about them.
  */
-async function hasOtherEntries(member: Member, filters: EntryFilters) {
+function canHaveOthers(filters: EntryFilters) {
   const { accountId, type, categoryId, personId, forWhom, search } = filters
-  if (!accountId || type || categoryId || personId || forWhom || search) return false
-  const access = await accessTo(member, [accountId])
-
-  return access.get(accountId)?.view ?? false
+  return Boolean(accountId) && !(type || categoryId || personId || forWhom || search)
 }
 
+/** Those on the account of the filter, which finds none unless the member can view it */
 function otherEntriesQuery(member: Member, { month, period, accountId }: EntryFilters) {
-  const query = db.from('transactions').whereNot('transactions.household_id', member.householdId)
+  const query = db
+    .from('transactions')
+    .whereNot('transactions.household_id', member.householdId)
+    .whereExists(viewableAccountIds(member).where('accounts.id', accountId!))
   applyFilters(query, { ...NO_FILTERS, month, period, accountId }, member)
 
   return query
