@@ -38,7 +38,7 @@ export default class ScheduledController {
 
     return inertia.render('scheduled/index', {
       items: ScheduledItemTransformer.transform(items),
-      upcoming: await upcoming(member, { days: DAYS_AHEAD }),
+      upcoming: await upcoming(member, { days: DAYS_AHEAD, items }),
       days: DAYS_AHEAD,
       today: today(),
     })

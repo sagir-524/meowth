@@ -1,13 +1,13 @@
 import Attachment from '#models/attachment'
-import Category from '#models/category'
 import Loan from '#models/loan'
 import type Transaction from '#models/transaction'
 import User from '#models/user'
 import { accountsNamed } from '#services/access/account_access_service'
 import { onlyVisibleLoans } from '#services/access/visibility_service'
+import { relateParents, withParents } from '#services/ledger/category_parents'
 import { withFormer } from '#services/members/household_member_service'
 import type { Member } from '#services/members/member'
-import type { LucidRow } from '@adonisjs/lucid/types/model'
+import { byId, relate } from '#utils/relations'
 
 /**
  * Loads all that showing entries needs, for "TransactionTransformer" and
@@ -36,10 +36,7 @@ export async function loadDetails(member: Member, entries: Transaction[]): Promi
   )
   const categories = await byId(
     entries.map(({ categoryId }) => categoryId),
-    (ids) =>
-      Category.query()
-        .whereIn('id', ids)
-        .orWhereIn('id', Category.query().whereIn('id', ids).select('parentId'))
+    withParents
   )
   const loans = await byId(
     entries.map(({ loanId }) => loanId),
@@ -53,9 +50,7 @@ export async function loadDetails(member: Member, entries: Transaction[]): Promi
     .orderBy('id')
 
   for (const account of accounts.values()) relate(account, 'user', people, account.userId)
-  for (const category of categories.values()) {
-    relate(category, 'parent', categories, category.parentId)
-  }
+  relateParents(categories)
   for (const entry of entries) {
     relate(entry, 'fromAccount', accounts, entry.fromAccountId)
     relate(entry, 'toAccount', accounts, entry.toAccountId)
@@ -70,28 +65,4 @@ export async function loadDetails(member: Member, entries: Transaction[]): Promi
   }
 
   return entries
-}
-
-/**
- * The rows with these ids, each asked for once. No query if there are none. An entry that
- * was just saved has undefined for what it was not given.
- */
-async function byId<Row extends { id: number }>(
-  ids: (number | null | undefined)[],
-  find: (ids: number[]) => PromiseLike<Row[]>
-): Promise<Map<number, Row>> {
-  const wanted = [...new Set(ids.flatMap((id) => id ?? []))]
-  const rows = wanted.length ? await find(wanted) : []
-
-  return new Map(rows.map((row) => [row.id, row]))
-}
-
-/** Sets a relation as "preload" does, null if there is no such row */
-function relate<Row extends LucidRow>(
-  row: LucidRow,
-  relation: string,
-  rows: Map<number, Row>,
-  id: number | null
-) {
-  row.$setRelated(relation as never, ((id && rows.get(id)) || null) as never)
 }

@@ -1,8 +1,8 @@
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
-import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { currentMonth, today } from '#utils/dates'
+import { queriesOf } from '#tests/helpers/queries'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import {
   cardFields,
@@ -51,12 +51,8 @@ test.group('Dashboard', (group) => {
   test('needs no more queries for a household with more in it', async ({ assert }) => {
     const { visit, person, food } = await twoMonths()
     const count = async () => {
-      const queries: string[] = []
-      const add = ({ sql }: { sql: string }) => void queries.push(sql)
-      const knex = db.connection().getReadClient()
-      knex.on('query', add)
-      const { data } = await dashboard(visit)
-      knex.off('query', add)
+      let data!: Dashboard
+      const queries = await queriesOf(async () => ({ data } = await dashboard(visit)))
       return { queries, data }
     }
     const grow = async (name: string) => {

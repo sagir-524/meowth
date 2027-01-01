@@ -1,5 +1,7 @@
+import Account from '#models/account'
 import ScheduledItem from '#models/scheduled_item'
 import ScheduledPayment from '#models/scheduled_payment'
+import User from '#models/user'
 import db from '@adonisjs/lucid/services/db'
 import { addDays, isDate, today, type Frequency } from '#utils/dates'
 import { accessTo, withKnown } from '#services/access/account_access_service'
@@ -10,7 +12,9 @@ import {
   lockAccounts,
   lockCategory,
 } from '#services/ledger/entry_rules'
+import { relateParents, withParents } from '#services/ledger/category_parents'
 import { createEntry } from '#services/ledger/ledger_service'
+import { byId, relate } from '#utils/relations'
 import { isId } from '#utils/ids'
 import { amountProblem } from '#shared/money'
 import { householdIdsOf } from '#services/members/household_member_service'
@@ -82,7 +86,7 @@ export type PaymentResult = {
 }
 
 export type UnpaidOccurrence = {
-  /** Without its relations */
+  /** Without its relations, unless it is from "listScheduledItems" */
   item: ScheduledItem
   dueOn: string
 }
@@ -91,16 +95,41 @@ export type UnpaidOccurrence = {
 type ScheduleOptions = WriteOptions & { now?: Date }
 
 /**
- * Every item of the household with its category and account, the next due first
- * and paid one-offs last
+ * Every item of the household with its category, its account and whom it is for, the next
+ * due first and paid one-offs last. One query for each table, however many there are. Their
+ * payments are in the first, so "unpaidOf" can take them without another.
  */
-export function listScheduledItems(member: Member): Promise<ScheduledItem[]> {
-  return ScheduledItem.query()
-    .where({ householdId: member.householdId })
-    .preload('category', (category) => category.preload('parent'))
-    .preload('account', (account) => withKnown(account, member).preload('user'))
-    .preload('personalFor')
-    .orderByRaw('next_due_on nulls last, lower(name), id')
+export async function listScheduledItems(member: Member): Promise<ScheduledItem[]> {
+  const items = await withPayments(
+    ScheduledItem.query()
+      .where({ householdId: member.householdId })
+      .orderByRaw('next_due_on nulls last, lower(name), id')
+  )
+  const accounts = await byId(
+    items.map(({ accountId }) => accountId),
+    (ids) => withKnown(Account.query().whereIn('accounts.id', ids), member)
+  )
+  const people = await byId(
+    [
+      ...items.map(({ personalForId }) => personalForId),
+      ...[...accounts.values()].map(({ userId }) => userId),
+    ],
+    (ids) => User.query().whereIn('id', ids)
+  )
+  const categories = await byId(
+    items.map(({ categoryId }) => categoryId),
+    withParents
+  )
+
+  for (const account of accounts.values()) relate(account, 'user', people, account.userId)
+  relateParents(categories)
+  for (const item of items) {
+    relate(item, 'account', accounts, item.accountId)
+    relate(item, 'personalFor', people, item.personalForId)
+    relate(item, 'category', categories, item.categoryId)
+  }
+
+  return items
 }
 
 export async function createScheduledItem(
@@ -327,6 +356,14 @@ export async function ownUnpaidOccurrences(
     )
 
   return datesOf(items, period)
+}
+
+/** "unpaidOccurrences" from what "listScheduledItems" has read, without a query */
+export function unpaidOf(items: ScheduledItem[], { to }: { to: string }): UnpaidOccurrence[] {
+  return datesOf(
+    items.filter(({ nextDueOn }) => nextDueOn !== null && nextDueOn <= to),
+    { to }
+  )
 }
 
 /** The items with a date that may be unpaid up to "to" */

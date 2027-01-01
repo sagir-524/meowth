@@ -6,7 +6,16 @@ import Transaction from '#models/transaction'
 import type User from '#models/user'
 import { addDays, today } from '#utils/dates'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
-import { createAccount, createPerson, waitForLocks } from '#tests/helpers/ledger'
+import { queriesOf } from '#tests/helpers/queries'
+import {
+  cardFields,
+  createAccount,
+  createCategory,
+  createPerson,
+  giveAccess,
+  waitForLocks,
+} from '#tests/helpers/ledger'
+import { createEntry } from '#services/ledger/ledger_service'
 import { household, itemInput, removeAll, type Home } from '#tests/helpers/scheduled'
 import {
   createScheduledItem,
@@ -25,6 +34,9 @@ type Item = {
   account: { id: number; archived: boolean } | null
   category: { id: number; archived: boolean }
 }
+/** Of the whole page, with the session, the shared props and everything on it */
+const MOST_QUERIES = 11
+
 type Row = { kind: string; name: string; dueOn: string; amount: number; payable?: boolean }
 
 async function signIn(person: User) {
@@ -132,6 +144,43 @@ test.group('Scheduled', (group) => {
         ['Soon', true],
       ]
     )
+  })
+
+  test('needs no more queries for a household with more in it', async ({ assert }) => {
+    const { home, visit } = await signedIn()
+    /** A cost for someone else, from their card, in a category of its own, and the card's bill */
+    const grow = async (name: string) => {
+      const other = await createPerson({ fullName: name })
+      const card = await createAccount({ ...cardFields, name, userId: other.id })
+      await giveAccess(card, home.person, { view: true, spend: true })
+      const parent = await createCategory({ name: `${name} costs` })
+      const category = await createCategory({ name, parentId: parent.id })
+      const details = { categoryId: category.id, personalForId: other.id }
+      await createEntry(
+        {
+          ...{ type: 'expense', amount: 900, date: addDays(TODAY, -40), note: null },
+          ...{ ...details, fromAccountId: card.id },
+        },
+        memberFor(other)
+      )
+      await add(home, { ...details, name, accountId: card.id })
+    }
+    const count = async () => {
+      let page!: Awaited<ReturnType<typeof scheduledPage>>
+      const queries = await queriesOf(async () => (page = await scheduledPage(visit)))
+      return { queries, page }
+    }
+
+    await grow('First')
+    const before = await count()
+    for (const name of ['Second', 'Third', 'Fourth']) await grow(name)
+    const after = await count()
+
+    assert.isAbove(after.page.items.length, before.page.items.length)
+    assert.isAbove(after.page.upcoming.length, before.page.upcoming.length)
+    assert.equal(after.queries.length, before.queries.length)
+    // Each is a trip to the database. Before raising this, see if one can go
+    assert.isAtMost(after.queries.length, MOST_QUERIES, after.queries.join('\n'))
   })
 
   test('adds, changes and deletes a cost', async ({ assert }) => {

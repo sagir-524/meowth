@@ -14,7 +14,7 @@
 
 ## Scheduled screens and Safe to spend
 
-- `/scheduled` (`scheduled_controller.ts`) lists the costs and what is overdue or due in 30 days. Add, edit and pay choices come from `GET /entry-form`, see [entries.md](entries.md).
+- `/scheduled` (`scheduled_controller.ts`) lists the costs and what is overdue or due in 30 days. Add, edit and pay choices come from `GET /entry-form`, see [entries.md](entries.md). `listScheduledItems` reads the costs with their payments, and one query for each other table. The page gives them to `upcoming`, which then does not read them again.
 - `app/services/planning/safe_to_spend_service.ts` is personal, the same in every household: the money in one's own accounts (`ownTotals`) minus the debt on one's own cards, the savings target and unpaid costs to the end of this month in all households (`ownUnpaidOccurrences`: set to one's own account, or added by oneself without one; those of a household that one has left do not count). Card bills are already in the debt, so never subtract them again. Its breakdown links only to `/budgets`, as the accounts and scheduled pages show the open household.
 - `app/services/planning/upcoming_service.ts` merges costs and card bills, also for the dashboard's "Coming up". The queries do not grow with the number of costs or cards: `cardBills` has all bills in one, and the costs come with their payments. `unpaidOccurrences` with `lock` locks the costs first and reads them after that, so that a payment it waited for counts. A card gets one row, because a later bill includes an unpaid earlier one, and bills from before the card was added are left out. Only a cost's next due date is `payable`.
 
