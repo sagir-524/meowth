@@ -5,7 +5,7 @@ import { isId } from '#utils/ids'
 import db from '@adonisjs/lucid/services/db'
 import AccountPermission from '#models/account_permission'
 import type Transaction from '#models/transaction'
-import { memberIds } from '#services/members/household_member_service'
+import { formerMemberIds } from '#services/members/household_member_service'
 import type Account from '#models/account'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 
@@ -185,19 +185,23 @@ export function viewableAccountIds(member: Member) {
  * income does not, as nobody may know of that.
  */
 export async function hasHiddenAccounts(member: Member): Promise<boolean> {
-  const hidden = await reachable(member)
+  const hidden = reachable(member)
     .select('accounts.id')
     .whereRaw(`not ${allowed('view')}`, [member.id])
-    .first()
-  if (hidden) return true
-
-  const paidByFormer = await db
+  // By who has left, as mostly nobody has, and then PostgreSQL looks at no entries
+  const paidByFormer = db
     .from('transactions')
     .select('id')
     .where({ household_id: member.householdId, type: 'expense' })
-    .whereNotIn('from_owner_id', memberIds(member))
+    .whereIn('from_owner_id', formerMemberIds(member))
+
+  const found = await db
+    .query()
+    .select(db.raw('1 as found'))
+    .whereExists(hidden)
+    .orWhereExists(paidByFormer)
     .first()
-  return paidByFormer !== null
+  return found !== null
 }
 
 /**

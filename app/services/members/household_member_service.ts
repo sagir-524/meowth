@@ -27,6 +27,15 @@ export function memberIds({ householdId }: HouseholdRef) {
     .whereNull('left_at')
 }
 
+/** The ids of those who have left the household, for "whereIn" */
+export function formerMemberIds({ householdId }: HouseholdRef) {
+  return db
+    .from('household_members')
+    .select('user_id')
+    .where('household_id', householdId)
+    .whereNotNull('left_at')
+}
+
 /** The ids of the households that someone belongs to now, for "whereIn" */
 export function householdIdsOf({ id }: PersonRef) {
   return db

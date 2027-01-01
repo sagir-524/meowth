@@ -185,18 +185,11 @@ export async function monthSeries(
   const months = [month]
   while (months.length < count) months.unshift(previousMonth(months[0]))
 
-  const { all, onViewable } = await sumsByMonth(
-    member,
-    { start: monthRange(months[0]).start, end },
-    options
-  )
+  const sums = await sumsByMonth(member, { start: monthRange(months[0]).start, end }, options)
 
   return months.map((each) => ({
     month: each,
-    ...totalsOf(
-      all.filter((row) => row.month === each),
-      onViewable.filter((row) => row.month === each)
-    ),
+    ...totalsOf(sums.filter((row) => row.month === each)),
   }))
 }
 
@@ -206,49 +199,45 @@ export async function periodTotals(
   period: Period,
   options: ReadOptions = {}
 ): Promise<Totals> {
-  const { all, onViewable } = await sumsByMonth(member, period, options)
-
-  return totalsOf(all, onViewable)
+  return totalsOf(await sumsByMonth(member, period, options))
 }
 
-type MonthSums = { month: string; income: number; expense: number }
+type MonthSums = Totals & { month: string }
 
 /**
- * What a period has in each month that it touches: in all entries that the member can
- * see, and in those on accounts that they can view
+ * The totals of each month that a period touches and that has entries the member can see,
+ * in one query
  */
-async function sumsByMonth(member: Member, { start, end }: Period, options: ReadOptions) {
+async function sumsByMonth(
+  member: Member,
+  { start, end }: Period,
+  options: ReadOptions
+): Promise<MonthSums[]> {
   const client = options.client ?? db.connection()
-  // Every expense, and the income that the member can see
-  const visible = () =>
-    onlyVisibleEntries(client.query().from('transactions'), member)
-      .whereIn('type', ['income', 'expense'])
-      .whereBetween('date', [start, end])
-      .select(
-        client.raw(`to_char(date, 'YYYY-MM') as month`),
-        client.raw(`coalesce(sum(amount) filter (where type = 'income'), 0) as income`),
-        client.raw(`coalesce(sum(amount) filter (where type = 'expense'), 0) as expense`)
-      )
-      .groupByRaw('1')
-  const all: MonthSums[] = await visible()
-  const onViewable: MonthSums[] = await visible().where((either) =>
-    either
-      .whereIn('from_account_id', viewableAccountIds(member))
-      .orWhereIn('to_account_id', viewableAccountIds(member))
-  )
+  const viewable = viewableAccountIds(member).toSQL()
 
-  return { all, onViewable }
+  // Every expense, and the income that the member can see. Income has only an account it
+  // arrived in, an expense only one it left
+  return onlyVisibleEntries(client.query().from('transactions'), member)
+    .whereIn('type', ['income', 'expense'])
+    .whereBetween('date', [start, end])
+    .select(
+      client.raw(`to_char(date, 'YYYY-MM') as month`),
+      client.raw(`coalesce(sum(amount) filter (where type = 'income'), 0) as income`),
+      client.raw(`coalesce(sum(amount) filter (where type = 'expense'), 0) as expense`),
+      client.raw(
+        `coalesce(sum(case type when 'income' then amount else -amount end)
+          filter (where coalesce(from_account_id, to_account_id) in (${viewable.sql})), 0) as net`,
+        viewable.bindings as any[]
+      )
+    )
+    .groupByRaw('1')
 }
 
-function totalsOf(all: MonthSums[], onViewable: MonthSums[]): Totals {
-  const sum = (rows: MonthSums[], kind: CategoryKind) =>
-    rows.reduce((total, row) => total + row[kind], 0)
+function totalsOf(rows: MonthSums[]): Totals {
+  const sum = (key: keyof Totals) => rows.reduce((total, row) => total + row[key], 0)
 
-  return {
-    income: sum(all, 'income'),
-    expense: sum(all, 'expense'),
-    net: sum(onViewable, 'income') - sum(onViewable, 'expense'),
-  }
+  return { income: sum('income'), expense: sum('expense'), net: sum('net') }
 }
 
 /**
@@ -273,7 +262,9 @@ export async function categoryTotals(
   kind: CategoryKind,
   options: ReadOptions = {}
 ): Promise<CategoryTotals> {
-  const comparison = await compareMonths(whose as Member, month, kind, options)
+  // Beside itself, so that no entry of the month before is read for nothing
+  const range = monthRange(month)
+  const comparison = await comparePeriods(whose as Member, range, range, kind, options)
   // Amounts are above zero, so zero means no entries
   const categories = comparison.categories
     .filter((category) => category.current > 0)
