@@ -105,7 +105,10 @@ async function openStream(visit: Browser, uid: string) {
       const found = buffer.match(/data: (.*)\n\n/)
       if (found) {
         buffer = buffer.slice(found.index! + found[0].length)
-        return JSON.parse(found[1])
+        const message = JSON.parse(found[1])
+        // Sent every 25 seconds, whatever the test does
+        if (message.channel === '$$transmit/ping') continue
+        return message
       }
 
       // A destroyed connection ends the read with an error
