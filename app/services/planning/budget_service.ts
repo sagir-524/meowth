@@ -112,14 +112,24 @@ export async function savingsTarget(
   month: string,
   { client }: ReadOptions = {}
 ): Promise<number | null> {
-  checkMonth(month)
-  const row = await SavingsTarget.query({ client })
-    .where('userId', person.id)
-    .where('fromMonth', '<=', month)
-    .orderBy('fromMonth', 'desc')
-    .first()
+  const [target] = await savingsTargets(person, [month], { client })
 
-  return row?.amount ?? null
+  return target
+}
+
+/** The same for several months, in their order, in one query */
+async function savingsTargets(
+  person: PersonRef,
+  months: string[],
+  { client }: ReadOptions
+): Promise<(number | null)[]> {
+  for (const month of months) checkMonth(month)
+  // One for each month in which it was changed, so there are few
+  const changes = await SavingsTarget.query({ client })
+    .where('userId', person.id)
+    .orderBy('fromMonth', 'desc')
+
+  return months.map((month) => changes.find((row) => row.fromMonth <= month)?.amount ?? null)
 }
 
 export type LimitSource = 'default' | 'override'
@@ -184,23 +194,33 @@ export type BudgetOverview = {
   savings: SavingsProgress
 }
 
+/** What changing them starts from, which is the current month, whichever one is viewed */
+export type BudgetSettings = {
+  /** The default limit of each expense category, by id */
+  usualLimits: Record<number, number | null>
+  currentTarget: number | null
+  /** Whether there is an active expense category that someone added */
+  hasCustom: boolean
+}
+
 /**
  * Every limit of a month beside what was spent in the household, and the
- * person's own savings
+ * person's own savings. Also what the forms of its page need to change them.
  */
 export async function budgetOverview(
   member: Member,
   month: string,
-  options: ReadOptions = {}
-): Promise<BudgetOverview> {
+  { now, ...options }: ReadOptions & { now?: Date } = {}
+): Promise<BudgetOverview & BudgetSettings> {
   checkMonth(month)
+  const current = currentMonth(now)
 
   // Spending first: a category with entries cannot be deleted, so all of these
   // are among the categories read after it
   const spending = await spendingByCategory(member, month, options)
-  const rows = await categoriesWithLimits(member, month, options)
+  const rows = await categoriesWithLimits(member, month, { ...options, usualIn: current })
   const { net } = await personalMonthTotals(member, month, options)
-  const target = await savingsTarget(member, month, options)
+  const [target, currentTarget] = await savingsTargets(member, [month, current], options)
 
   const shown = rows.filter((row) => !row.archivedAt || spending.byId.has(row.id))
   const categories = shown
@@ -222,6 +242,9 @@ export async function budgetOverview(
       difference: target === null ? null : net - target,
       reached: target !== null && net >= target,
     },
+    usualLimits: Object.fromEntries(rows.map((row) => [row.id, row.$extras.usualLimit])),
+    currentTarget,
+    hasCustom: rows.some((row) => row.systemKey === null && row.archivedAt === null),
   }
 }
 
@@ -277,12 +300,13 @@ async function spendingByCategory(household: HouseholdRef, month: string, option
 
 /**
  * Expense categories by name, with their limits for a month in "$extras". Only
- * one category and its parent when "categoryId" is given.
+ * one category and its parent when "categoryId" is given. With "usualIn", also the
+ * default limit of that other month, as "usualLimit".
  */
 function categoriesWithLimits(
   { householdId }: HouseholdRef,
   month: string,
-  { client, categoryId }: ReadOptions & { categoryId?: number }
+  { client, categoryId, usualIn }: ReadOptions & { categoryId?: number; usualIn?: string }
 ): Promise<Category[]> {
   const query = Category.query({ client })
 
@@ -296,13 +320,9 @@ function categoriesWithLimits(
     .joinRaw('left join budgets on budgets.category_id = categories.id and budgets.month = ?', [
       month,
     ])
-    .joinRaw(
-      `left join lateral (
-        select amount from category_limits
-        where category_id = categories.id and from_month <= ?
-        order by from_month desc limit 1
-      ) as defaults on true`,
-      [month]
+    .joinRaw(defaultLimitIn('defaults'), [month])
+    .if(usualIn, (also) =>
+      also.select('usual.amount as usualLimit').joinRaw(defaultLimitIn('usual'), [usualIn!])
     )
     .where('categories.household_id', householdId)
     .where('categories.kind', 'expense')
@@ -314,6 +334,13 @@ function categoriesWithLimits(
     )
     .orderByRaw('lower(categories.name), categories.id')
 }
+
+/** Takes the month */
+const defaultLimitIn = (name: string) => `left join lateral (
+  select amount from category_limits
+  where category_id = categories.id and from_month <= ?
+  order by from_month desc limit 1
+) as ${name} on true`
 
 function limitOf(row: Category): Pick<BudgetCategory, 'limit' | 'source' | 'defaultLimit'> {
   const { overridden, overrideLimit, defaultLimit } = row.$extras as {

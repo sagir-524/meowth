@@ -4,9 +4,7 @@ import {
   setMonthLimit,
   setDefaultLimit,
   setSavingsTarget,
-  type BudgetOverview,
 } from '#services/planning/budget_service'
-import { categoryOverview } from '#services/planning/category_service'
 import { currentMonth } from '#utils/dates'
 import {
   lastBudgetMonth,
@@ -18,15 +16,6 @@ import { memberOf } from '#middleware/household_middleware'
 import type { HttpContext } from '@adonisjs/core/http'
 import { toastRefusal } from '#utils/refusals'
 
-/** Every category's usual limit, from a month's overview */
-function usualLimits(overview: BudgetOverview) {
-  return Object.fromEntries(
-    overview.categories
-      .flatMap((category) => [category, ...category.subcategories])
-      .map((category) => [category.categoryId, category.defaultLimit])
-  )
-}
-
 export default class BudgetsController {
   async index(ctx: HttpContext) {
     const { request, inertia } = ctx
@@ -34,13 +23,9 @@ export default class BudgetsController {
     const now = currentMonth()
     const month = readBudgetMonth(request.qs(), now)
 
-    const overview = await budgetOverview(member, month)
-    // A usual limit and a savings target always start this month, so the forms use its values
-    const current = month === now ? overview : await budgetOverview(member, now)
-    const categories = await categoryOverview(member)
-    const hasCustom = categories.some(
-      ({ category }) =>
-        category.systemKey === null && category.kind === 'expense' && category.archivedAt === null
+    const { usualLimits, currentTarget, hasCustom, ...overview } = await budgetOverview(
+      member,
+      month
     )
 
     return inertia.render('budgets/index', {
@@ -48,9 +33,8 @@ export default class BudgetsController {
       currentMonth: now,
       lastMonth: lastBudgetMonth(now),
       overview,
-      usualLimits: usualLimits(current),
-      /** The target a change starts from: this month's, whichever month is viewed */
-      currentTarget: current.savings.target,
+      usualLimits,
+      currentTarget,
       hasCustom,
     })
   }

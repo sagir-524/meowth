@@ -10,6 +10,7 @@ import { MAX_AMOUNT } from '#shared/money'
 import { baseUrl, browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createAccount, createCategory, createPerson } from '#tests/helpers/ledger'
 import { inDefaultHousehold, memberFor } from '#tests/helpers/households'
+import { queriesOf } from '#tests/helpers/queries'
 import type { HouseholdRef } from '#services/members/member'
 
 /** The household that "createCategory" and "createPerson" use. Set before each test. */
@@ -43,6 +44,9 @@ type Overview = {
   totals: { limit: number; spent: number; saved: number; unlimited: number; expense: number }
   savings: { target: number | null; net: number; difference: number | null; reached: boolean }
 }
+
+/** Of the whole page, with the session, the shared props and everything on it */
+const MOST_QUERIES = 8
 
 async function signedIn() {
   const person = await createPerson()
@@ -166,6 +170,45 @@ test.group('Budgets', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
   group.each.setup(inOurHousehold)
 
+  test('needs no more queries for a household with more in it, for "{$self}"')
+    .with(['', `?month=${PREVIOUS}`, `?month=${NEXT}`])
+    .run(async ({ assert }, query) => {
+      const { visit, person, food } = await household()
+      await setSavingsTarget(person, 1_000)
+      const count = async () => {
+        let overview!: Overview
+        const queries = await queriesOf(
+          async () => ({ overview } = await budgetsPage(visit, query))
+        )
+        return { queries, overview }
+      }
+
+      const before = await count()
+      for (const name of ['First', 'Second', 'Third']) {
+        const { id: userId } = await createPerson({ fullName: name })
+        const { id: fromAccountId } = await createAccount({ name, userId: person.id })
+        const { id } = await createCategory({ name })
+        const { id: categoryId } = await createCategory({ name: `${name} part`, parentId: id })
+        await createCategory({ name, parentId: food.id })
+        await setDefaultLimit(ours, id, 700)
+        for (const month of [MONTH, PREVIOUS]) {
+          await createEntry(
+            {
+              ...{ type: 'expense', amount: 900, note: null, date: `${month}-01` },
+              ...{ fromAccountId, categoryId, personalForId: userId },
+            },
+            memberFor(person)
+          )
+        }
+      }
+      const after = await count()
+
+      assert.isAbove(after.overview.categories.length, before.overview.categories.length)
+      assert.equal(after.queries.length, before.queries.length)
+      // Each is a trip to the database. Before raising this, see if one can go
+      assert.isAtMost(after.queries.length, MOST_QUERIES, after.queries.join('\n@@'))
+    })
+
   test('shows totals and categories worked out by hand', async ({ assert }) => {
     const { visit, food, transport } = await household()
 
@@ -212,6 +255,27 @@ test.group('Budgets', (group) => {
     const { usualLimits } = await budgetsPage(visit, `?month=${NEXT}`)
 
     assert.equal(usualLimits[food.id], 500_000)
+
+    // Also in a month from before it was set
+    const past = await budgetsPage(visit, `?month=${PREVIOUS}`)
+    assert.equal(past.usualLimits[food.id], 500_000)
+    const shown = past.overview.categories.find((row) => row.categoryId === food.id)!
+    assert.isNull(shown.defaultLimit)
+  })
+
+  test('says whether there is an active expense category of their own', async ({ assert }) => {
+    const { visit } = await signedIn()
+    const own = async () => {
+      const { hasCustom } = await budgetsPage(visit)
+      return hasCustom
+    }
+
+    await createCategory({ name: 'Salary', kind: 'income' })
+    assert.isFalse(await own())
+    const food = await createCategory({ name: 'Food' })
+    assert.isTrue(await own())
+    await archiveCategory(ours, food.id)
+    assert.isFalse(await own())
   })
 
   test('shows a savings target against the month net', async ({ assert }) => {
