@@ -30,7 +30,7 @@ const props = defineProps<{
   rooms: Record<number, number>
   /** What the server would not refuse */
   may: { change: boolean; money: boolean; delete: boolean; share: boolean }
-  /** Whether they have an account to put a repayment on */
+  /** Whether something is left to repay, and they have an account to put it on */
   canRepay: boolean
   /** Who it is shared with, and whom it can be. Null for whoever cannot manage it. */
   sharing: { everyone: boolean; people: { userId: number; manage: boolean }[] } | null
@@ -114,7 +114,7 @@ const action = 'h-11 md:h-9'
 
     <Page :title="loan.person" :description="`${directionLabel(loan.direction)} money`">
       <template #actions>
-        <Button v-if="!loan.settled && canRepay" :class="action" @click="openRepayment()">
+        <Button v-if="canRepay" :class="action" @click="openRepayment()">
           <Plus />
           Add repayment
         </Button>

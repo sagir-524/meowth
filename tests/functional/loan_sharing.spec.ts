@@ -11,10 +11,11 @@ import { MAX_HOUSEHOLD_STORAGE, attachmentMessages } from '#shared/attachment_ru
 import { attachmentsPath } from '#services/attachments/attachment_service'
 import { findBalance } from '#services/accounts/balance_service'
 import { today } from '#utils/dates'
-import { createLoan, type NewLoanInput } from '#services/loans/loan_service'
+import { addRepayment, createLoan, type NewLoanInput } from '#services/loans/loan_service'
 import { pushesSettled } from '#services/alerts/push_delivery_service'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
 import { createPerson, leave, memberFor } from '#tests/helpers/households'
+import { queriesOf } from '#tests/helpers/queries'
 import { createAccount, giveAccess } from '#tests/helpers/ledger'
 import { listen } from '#tests/helpers/live'
 import { fakePushService } from '#tests/helpers/push'
@@ -99,6 +100,55 @@ const stored = () => readdir(attachmentsPath()).catch(() => [] as string[])
 test.group('Sharing a loan', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
   group.each.setup(() => () => rm(attachmentsPath(), { recursive: true, force: true }))
+
+  /**
+   * Of the whole page, with the session, the shared props and everything on it. Each is a
+   * trip to the database. Before raising one, see if another can go.
+   */
+  const MOST_QUERIES = [
+    { who: 'whoever added it', most: 12 },
+    { who: 'someone who can manage it', most: 12 },
+    { who: 'someone who can only see it', most: 11 },
+    { who: 'the owner of its account', most: 12 },
+  ]
+
+  test('the page needs no more queries for a longer loan, for {who}')
+    .with(MOST_QUERIES)
+    .run(async ({ assert }, { who, most }) => {
+      const { visits, ann, ben, cat, bank, purse, loan, make, share } = await setup()
+      const isOwner = who === 'the owner of its account'
+      if (isOwner) await giveAccess(purse, ann, { spend: true })
+      const made = isOwner ? await make({ accountId: purse.id }) : { loan }
+      const { id } = made.loan
+      const asBen = who === 'someone who can manage it' ? managing(ben) : shared(ben)
+      await share(visits.ann, [asBen, managing(cat)], false, id)
+      const visit = who === 'whoever added it' ? visits.ann : visits.ben
+
+      const grow = async (person: User, accountId: number) => {
+        const details = { amount: 100, date: TODAY, note: null, accountId }
+        await addRepayment(id, details, memberFor(person))
+      }
+      const count = async () => {
+        let entries: unknown[] = []
+        const queries = await queriesOf(async () => {
+          const { props } = await inertiaPage(visit, `/loans/${id}`)
+          entries = props.entries as unknown[]
+        })
+        return { queries, entries }
+      }
+
+      await grow(ann, bank.id)
+      const short = await count()
+      const jar = await createAccount({ userId: cat.id, name: 'Jar', openingBalance: 900 })
+      await giveAccess(jar, ann, { spend: true })
+      await grow(ann, jar.id)
+      await grow(ben, purse.id)
+      const long = await count()
+
+      assert.isAbove(long.entries.length, short.entries.length)
+      assert.equal(long.queries.length, short.queries.length)
+      assert.isAtMost(long.queries.length, most, long.queries.join('\n@@'))
+    })
 
   test('with a member, who then sees it, and only it', async ({ assert }) => {
     const { visits, ben, cat, loan, make, share, show, list } = await setup()

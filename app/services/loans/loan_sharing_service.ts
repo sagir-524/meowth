@@ -2,7 +2,7 @@ import LoanShare from '#models/loan_share'
 import User from '#models/user'
 import type Loan from '#models/loan'
 import type Notification from '#models/notification'
-import { canManageLoan, viewersOfLoan } from '#services/access/visibility_service'
+import { viewersOfLoan } from '#services/access/visibility_service'
 import { findMemberIds, lockMembers } from '#services/members/household_member_service'
 import { isId } from '#utils/ids'
 import { saveSharedAlert } from '#services/loans/loan_alert_service'
@@ -12,6 +12,7 @@ import {
   lockLoan,
   NO_LONGER_MEMBER,
 } from '#services/loans/loan_rules'
+import type { LoanDetails } from '#services/loans/loan_query_service'
 import type { Member } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { inTransaction } from '#utils/in_transaction'
@@ -52,11 +53,13 @@ export type SharingInput = {
 const NOT_A_MEMBER = 'This person is not in this household'
 const TWICE = 'Choose each person only once'
 
-/** Who a loan is shared with. Null for whoever cannot manage it, as only those may know. */
-export async function sharingOf(member: Member, loan: Loan): Promise<LoanSharing | null> {
-  if (!(await canManageLoan(member, loan))) return null
+/**
+ * Who a loan from "findLoan" is shared with. Null if it was read for someone who cannot
+ * manage it, as only those who can may know.
+ */
+export function sharingOf({ loan, manage, shares }: LoanDetails): LoanSharing | null {
+  if (!manage) return null
 
-  const shares = await LoanShare.query().where('loanId', loan.id).orderBy('userId')
   return {
     everyone: loan.sharedWithEveryone,
     people: shares.map(({ userId, canManage }) => ({ userId, manage: canManage })),

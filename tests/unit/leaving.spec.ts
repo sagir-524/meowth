@@ -294,8 +294,8 @@ test.group('Leaving with loans that are shared', (group) => {
     assert.deepEqual(await seenBy(asCat), [loanOfBen.id, oldLoan.id, onAnn.id])
     // It still used her account, and the creator is still not one of the people
     assert.include(await seenBy(asAnn), loanOfBen.id)
-    const now = await Loan.findOrFail(loanOfBen.id)
-    assert.deepEqual(await sharingOf(asCat, now), {
+    const now = (await findLoan(asCat, loanOfBen.id))!
+    assert.deepEqual(sharingOf(now), {
       everyone: false,
       people: [{ userId: cat.id, manage: true }],
     })
@@ -405,7 +405,7 @@ test.group('Leaving with loans that are shared', (group) => {
       assert.deepEqual(await seenBy(asCat), [loanOfBen.id])
       const found = (await findLoan(asCat, loanOfBen.id))!
       assert.isFalse(found.manage)
-      assert.isNull(await sharingOf(asCat, found.loan))
+      assert.isNull(sharingOf(found))
     }
     const there = memberIn(cat, office)
     assert.isTrue((await findLoan(there, elsewhere.id))!.manage)

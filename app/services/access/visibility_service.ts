@@ -156,6 +156,30 @@ export async function canSeeLoan(
  * and account are also those of an entry, so for these they need "spend" as well, and so
  * they do for deleting it.
  *
+ * This is for whoever has read the loan's shares and its opening entry already. Leaving
+ * one out never gives a right.
+ */
+export function managesLoan(
+  member: Member,
+  loan: Pick<Loan, 'createdBy'>,
+  {
+    shares = [],
+    opening,
+  }: {
+    shares?: Pick<LoanShare, 'userId' | 'canManage'>[]
+    opening?: Pick<Transaction, 'fromOwnerId' | 'toOwnerId'> | null
+  }
+): boolean {
+  return (
+    loan.createdBy === member.id ||
+    shares.some(({ userId, canManage }) => userId === member.id && canManage) ||
+    (!!opening && isOnAccountOf(member, opening))
+  )
+}
+
+/**
+ * The same for a write, which reads what it needs.
+ *
  * Ask it with the loan locked, which "setSharing" locks too, and only once they may know
  * of the loan ("canSeeLoan").
  */
@@ -164,14 +188,14 @@ export async function canManageLoan(
   loan: Pick<Loan, 'id' | 'createdBy'>,
   client?: QueryClientContract
 ): Promise<boolean> {
-  if (loan.createdBy === member.id) return true
+  if (managesLoan(member, loan, {})) return true
   const share = await shareOf(member, loan, client)
-  if (share?.canManage) return true
+  if (share && managesLoan(member, loan, { shares: [share] })) return true
 
   const opening = await Transaction.query({ client })
     .where({ loanId: loan.id, loanPart: 'opening' })
     .first()
-  return opening !== null && isOnAccountOf(member, opening)
+  return managesLoan(member, loan, { opening })
 }
 
 const shareOf = (member: Member, { id }: Pick<Loan, 'id'>, client?: QueryClientContract) =>

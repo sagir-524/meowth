@@ -279,6 +279,7 @@ test.group('Loans', (group) => {
     await home.visit(url, home.repayment('100'), 'POST', from)
     let shown = await home.detail(loan.id)
     assert.include(shown.loan, { repaid: 10_000, outstanding: 20_000, settled: false })
+    assert.isTrue(shown.canRepay)
     const first = shown.entries.find((entry) => entry.loan!.part === 'repayment')!
     assert.equal(shown.rooms[first.id], 30_000)
 
@@ -293,6 +294,7 @@ test.group('Loans', (group) => {
     await home.visit(url, home.repayment('200'), 'POST', from)
     shown = await home.detail(loan.id)
     assert.include(shown.loan, { repaid: 30_000, outstanding: 0, settled: true })
+    assert.isFalse(shown.canRepay)
     assert.deepEqual(await home.balances(), [70_000, 80_000])
     const { totals } = await home.list()
     assert.equal(totals.owedToUs, 0)

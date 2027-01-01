@@ -1,4 +1,5 @@
 import Account from '#models/account'
+import type Loan from '#models/loan'
 import Transaction from '#models/transaction'
 import db from '@adonisjs/lucid/services/db'
 import {
@@ -196,9 +197,11 @@ export function entriesQuery(member: Member) {
  * All entries of a loan, for one who can see it, also those that are not in their list of
  * entries, with what showing them needs
  */
-export async function entriesOfLoan(member: Member, loanId: number): Promise<Transaction[]> {
-  const { householdId } = member
-  return loadDetails(member, await newestFirst(Transaction.query().where({ householdId, loanId })))
+export async function entriesOfLoan(member: Member, loan: Loan): Promise<Transaction[]> {
+  const ofLoan = { householdId: member.householdId, loanId: loan.id }
+  const entries = await newestFirst(Transaction.query().where(ofLoan))
+
+  return loadDetails(member, entries, { loans: [loan] })
 }
 
 const newestFirst = (entries: ModelQueryBuilderContract<typeof Transaction>) =>

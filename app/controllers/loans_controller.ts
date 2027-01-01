@@ -99,7 +99,7 @@ export default class LoansController {
     const found = await findLoanOrFail(member, params.id)
     const { entries } = found
     const changeable = changeableEntries(entries)
-    const sharing = await sharingOf(member, found.loan)
+    const sharing = sharingOf(found)
     const members = sharing && (await membersOf(member))
     // Whoever added it has every right on it, and nobody can change that
     const others = members && members.filter(({ id }) => id !== found.loan.createdBy)
@@ -108,8 +108,8 @@ export default class LoansController {
       loan: LoanTransformer.transform(found, member),
       entries: TransactionTransformer.transform(entries, changeable),
       may: loanActions(found, changeable),
-      /** A repayment needs an account to put it on */
-      canRepay: await canSpendFromAny(member),
+      /** There is something left to repay, and they have an account to put it on */
+      canRepay: !found.settled && (await canSpendFromAny(member)),
       /** Null for whoever cannot manage it, who is not told that there is any. So is "members". */
       sharing,
       /** Those it can be shared with, among them whoever asks if somebody else added it */

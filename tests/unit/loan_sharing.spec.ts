@@ -124,7 +124,7 @@ test.group('Sharing a loan', (group) => {
     await setSharing(loan.id, { everyone: true, people }, asAnn)
     assert.deepEqual(await saved(loan), [true, [[ben.id, true]]])
 
-    const read = async (member: Member) => sharingOf(member, await Loan.findOrFail(loan.id))
+    const read = async (member: Member) => sharingOf((await findLoan(member, loan.id))!)
     const sharing = { everyone: true, people: [{ userId: ben.id, manage: true }] }
     assert.deepEqual(await read(asAnn), sharing)
     assert.deepEqual(await read(asBen), sharing)

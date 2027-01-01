@@ -15,6 +15,8 @@ export type KnownRows = {
   people?: User[]
   /** Every one of the household, archived ones too */
   categories?: Category[]
+  /** Only those that the member can see */
+  loans?: Loan[]
 }
 
 /**
@@ -27,8 +29,8 @@ export type KnownRows = {
  * has. With "preload" it would be one for each relation, and most of those are accounts
  * and people, often the same ones.
  *
- * "known" is for a page that has read the members and all categories already. Then only
- * people who have left are asked for.
+ * "known" is for a page that has read some of these already, and only the others are asked
+ * for. With the members, those are people who have left.
  */
 export async function loadDetails(
   member: Member,
@@ -57,7 +59,8 @@ export async function loadDetails(
   )
   const loans = await byId(
     entries.map(({ loanId }) => loanId),
-    (ids) => onlyVisibleLoans(Loan.query().whereIn('loans.id', ids), member)
+    (ids) => onlyVisibleLoans(Loan.query().whereIn('loans.id', ids), member),
+    known.loans
   )
   const files = await Attachment.query()
     .whereIn(

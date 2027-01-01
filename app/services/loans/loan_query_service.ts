@@ -1,8 +1,9 @@
 import Loan from '#models/loan'
+import LoanShare from '#models/loan_share'
 import type Transaction from '#models/transaction'
 import type { Member, HouseholdRef } from '#services/members/member'
 import type { ReadOptions } from '#utils/in_transaction'
-import { onlyVisibleLoans, canManageLoan } from '#services/access/visibility_service'
+import { managesLoan, onlyVisibleLoans } from '#services/access/visibility_service'
 import { onlyLoansLostWith } from '#services/access/departure_service'
 import { isId } from '#utils/ids'
 import { entriesOfLoan } from '#services/ledger/entry_query_service'
@@ -29,8 +30,10 @@ export type LoanSummary = {
 export type LoanDetails = LoanSummary & {
   /** Newest first, with all that "TransactionTransformer" needs */
   entries: Transaction[]
-  /** Whether the member may manage it, for "loanActions" */
+  /** Whether the member may manage it, for "loanActions" and "sharingOf" */
   manage: boolean
+  /** Never for the screen: "sharingOf" says who may know of them */
+  shares: LoanShare[]
 }
 
 export type LoanTotals = {
@@ -73,15 +76,22 @@ export async function countLoansLostWith(member: Member): Promise<number> {
  */
 export async function findLoan(member: Member, id: number): Promise<LoanDetails | null> {
   if (!isId(id)) return null
-  const loan = await onlyVisibleLoans(withRepaid(), member)
-    .preload('creator', creatorOf(member))
-    .where({ id })
-    .first()
+  const loan = await onlyVisibleLoans(withRepaid(), member).where({ id }).first()
   if (!loan) return null
 
-  const entries = await entriesOfLoan(member, loan.id)
+  const entries = await entriesOfLoan(member, loan)
+  const shares = await LoanShare.query().where('loanId', id).orderBy('userId')
+  const opening = openingOf(entries)
 
-  return { ...toSummary(loan), entries, manage: await canManageLoan(member, loan) }
+  // Mostly they also added an entry of it, which has them already
+  const added = entries.find(({ createdBy }) => createdBy === loan.createdBy)
+  if (added) loan.$setRelated('creator', added.creator)
+  else await loan.load('creator', creatorOf(member))
+
+  return {
+    ...toSummary(loan),
+    ...{ entries, shares, manage: managesLoan(member, loan, { shares, opening }) },
+  }
 }
 
 /**
@@ -90,7 +100,7 @@ export async function findLoan(member: Member, id: number): Promise<LoanDetails 
  * opening entry, so changing it needs no right on an account.
  */
 export function loanActions({ entries, manage }: LoanDetails, changeable: Set<number>) {
-  const opening = entries.find((entry) => entry.loanPart === 'opening')
+  const opening = openingOf(entries)
   const isOfFormer = (account: Account | null) => account !== null && isFormer(account.user)
   const change =
     manage &&
@@ -107,6 +117,9 @@ export function loanActions({ entries, manage }: LoanDetails, changeable: Set<nu
     share: manage,
   }
 }
+
+/** One from before the app has none */
+const openingOf = (entries: Transaction[]) => entries.find(({ loanPart }) => loanPart === 'opening')
 
 /** What a repayment may be changed to: what is owed, with its own amount back */
 export function repaymentRoom({ outstanding }: LoanSummary, repayment: Transaction) {
