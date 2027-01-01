@@ -1,5 +1,8 @@
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
+import db from '@adonisjs/lucid/services/db'
+import ScheduledItem from '#models/scheduled_item'
+import { safeToSpend } from '#services/planning/safe_to_spend_service'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { createEntry } from '#services/ledger/ledger_service'
 import { upcoming } from '#services/planning/upcoming_service'
@@ -38,6 +41,39 @@ const at = async (date: string, days = 30) =>
 
 test.group('Upcoming', (group) => {
   group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  test('needs as many queries for many cards and costs as for one', async ({ assert }) => {
+    const home = await household()
+    const add = async (name: string) => {
+      const { id } = await addItem(home, { name, nextDueOn: '2026-03-15' })
+      await ScheduledItem.query().where({ id }).update({ personalForId: home.person.id })
+      const card = await createAccount({
+        ...{ ...cardFields, name, openingBalance: -5_000, createdAt },
+        ...{ statementDay: 5, dueDay: 20 },
+      })
+      await buy(home, card.id, 100, '2026-03-01')
+    }
+    const count = async () => {
+      let queries = 0
+      const one = () => void queries++
+      const knex = db.connection().getReadClient()
+      const me = await firstMember()
+      const now = new Date('2026-03-15T06:00:00Z')
+      knex.on('query', one)
+      const rows = await upcoming(me, { days: 30, now })
+      const ofUpcoming = queries
+      await safeToSpend(me, { now })
+      knex.off('query', one)
+      return { rows: rows.length, ofUpcoming, ofSafe: queries - ofUpcoming }
+    }
+
+    await add('First')
+    assert.deepInclude(await count(), { ofUpcoming: 4, ofSafe: 3 })
+    for (const name of ['Second', 'Third', 'Fourth']) await add(name)
+    const many = await count()
+    assert.deepInclude(many, { ofUpcoming: 4, ofSafe: 3 })
+    assert.isAtLeast(many.rows, 8)
+  })
 
   test('has overdue and coming dates, and only the next of a cost can be paid', async ({
     assert,

@@ -1,9 +1,19 @@
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
+import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { currentMonth, today } from '#utils/dates'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
-import { cardFields, createAccount, createCategory } from '#tests/helpers/ledger'
+import {
+  cardFields,
+  createAccount,
+  createCategory,
+  createPerson,
+  giveAccess,
+} from '#tests/helpers/ledger'
+import { memberFor } from '#tests/helpers/households'
+import { createEntry } from '#services/ledger/ledger_service'
+import { createScheduledItem } from '#services/planning/scheduled_item_service'
 import { signedIn, threePeople, twoMonths } from '#tests/helpers/reports'
 
 type Dashboard = {
@@ -20,6 +30,9 @@ type Dashboard = {
   }
 }
 
+/** Of the whole page, with the session, the shared props and everything on it */
+const MOST_QUERIES = 26
+
 async function dashboard(visit: Browser) {
   const page = await inertiaPage(visit, '/dashboard')
 
@@ -33,6 +46,45 @@ test.group('Dashboard', (group) => {
     const response = await browser()('/dashboard')
 
     assert.equal(response.headers.get('location'), '/login')
+  })
+
+  test('needs no more queries for a household with more in it', async ({ assert }) => {
+    const { visit, person, food } = await twoMonths()
+    const count = async () => {
+      const queries: string[] = []
+      const add = ({ sql }: { sql: string }) => void queries.push(sql)
+      const knex = db.connection().getReadClient()
+      knex.on('query', add)
+      const { data } = await dashboard(visit)
+      knex.off('query', add)
+      return { queries, data }
+    }
+    const grow = async (name: string) => {
+      const other = await createPerson({ fullName: name })
+      const card = await createAccount({ ...cardFields, name, userId: other.id })
+      await giveAccess(card, person, { view: true })
+      const spent = { type: 'expense' as const, amount: 900, date: today(), note: null }
+      const { id: personalForId } = other
+      const cost = { categoryId: food.id, personalForId }
+      await createEntry({ ...spent, ...cost, fromAccountId: card.id }, memberFor(other))
+      await createScheduledItem(
+        {
+          ...{ name, amount: 700, accountId: card.id, frequency: 'monthly' },
+          ...{ ...cost, nextDueOn: today(), note: null },
+        },
+        memberFor(other)
+      )
+    }
+
+    await grow('First')
+    const before = await count()
+    for (const name of ['Second', 'Third', 'Fourth', 'Fifth']) await grow(name)
+    const after = await count()
+
+    assert.isAbove(after.data.coming.length, before.data.coming.length)
+    assert.equal(after.queries.length, before.queries.length)
+    // Each is a trip to the database. Before raising this, see if one can go
+    assert.isAtMost(after.queries.length, MOST_QUERIES, after.queries.join('\n'))
   })
 
   test('shows balances, the month and the biggest spending', async ({ assert }) => {

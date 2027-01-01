@@ -1,5 +1,6 @@
 import ScheduledItem from '#models/scheduled_item'
 import ScheduledPayment from '#models/scheduled_payment'
+import db from '@adonisjs/lucid/services/db'
 import { addDays, isDate, today, type Frequency } from '#utils/dates'
 import { accessTo, withKnown } from '#services/access/account_access_service'
 import {
@@ -81,7 +82,7 @@ export type PaymentResult = {
 }
 
 export type UnpaidOccurrence = {
-  /** With "category", "account" and "personalFor" loaded */
+  /** Without its relations */
   item: ScheduledItem
   dueOn: string
 }
@@ -294,12 +295,15 @@ export async function unpaidOccurrences(
   period: { from?: string; to: string },
   { client, lock = false }: WriteOptions & { lock?: boolean } = {}
 ): Promise<UnpaidOccurrence[]> {
-  const items = await dueBy(period.to, client)
-    .where({ householdId })
-    .preload('category')
-    .preload('account')
-    .preload('personalFor')
-    .if(lock, (query) => query.forShare())
+  const due = () => dueBy(period.to, client).where({ householdId })
+  // Locked before they are read: a payment that this waited for would be missing otherwise
+  const locked = lock ? await due().select('id').forShare() : null
+  const items = await withPayments(due()).if(locked, (query) =>
+    query.whereIn(
+      'id',
+      locked!.map(({ id }) => id)
+    )
+  )
 
   return datesOf(items, period)
 }
@@ -308,13 +312,13 @@ export async function unpaidOccurrences(
  * The same for the costs that are a person's own, in all their households: those
  * set to an account they own, whoever added them, and those without an account
  * that they added. Those of a household that they have left are no longer their
- * business. Only "payments" is loaded on the items.
+ * business.
  */
 export async function ownUnpaidOccurrences(
   { id }: PersonRef,
   period: { from?: string; to: string }
 ): Promise<UnpaidOccurrence[]> {
-  const items = await dueBy(period.to)
+  const items = await withPayments(dueBy(period.to))
     .whereIn('householdId', householdIdsOf({ id }))
     .where((own) =>
       own
@@ -325,17 +329,28 @@ export async function ownUnpaidOccurrences(
   return datesOf(items, period)
 }
 
-/** The items with a date that may be unpaid up to "to", with their payments */
+/** The items with a date that may be unpaid up to "to" */
 function dueBy(to: string, client?: TransactionClientContract) {
-  return ScheduledItem.query({ client })
-    .where('nextDueOn', '<=', to)
-    .preload('payments')
-    .orderBy('id')
+  return ScheduledItem.query({ client }).where('nextDueOn', '<=', to).orderBy('id')
+}
+
+/** Reads the payments of each item in the same query, for "datesOf" */
+function withPayments(items: ReturnType<typeof dueBy>) {
+  return items.select('*').select(
+    db.raw(
+      `array(
+        select json_build_object('dueOn', due_on, 'transactionId', transaction_id)
+        from scheduled_payments where scheduled_item_id = scheduled_items.id
+      ) as "paidDates"`
+    )
+  )
 }
 
 function datesOf(items: ScheduledItem[], period: { from?: string; to: string }) {
   return items
-    .flatMap((item) => unpaidDates(item, item.payments, period).map((dueOn) => ({ item, dueOn })))
+    .flatMap((item) =>
+      unpaidDates(item, item.$extras.paidDates, period).map((dueOn) => ({ item, dueOn }))
+    )
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.item.name.localeCompare(b.item.name))
 }
 
