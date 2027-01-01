@@ -1,7 +1,11 @@
 import Account from '#models/account'
 import { displayNameSql } from '#models/user'
-import { ifViewable, knownAccounts } from '#services/access/account_access_service'
-import { memberIds } from '#services/members/household_member_service'
+import {
+  ifViewable,
+  knownAccounts,
+  knownWithAccess,
+  type Access,
+} from '#services/access/account_access_service'
 import type { HouseholdRef, Member, PersonRef } from '#services/members/member'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 import db from '@adonisjs/lucid/services/db'
@@ -37,20 +41,34 @@ export type AccountBalance = {
   card: CardStatus | null
 }
 
-/**
- * The balance of every account of a household's members in one query, by name.
- * Archived accounts are left out unless asked for.
- */
-export async function listBalances(
-  household: HouseholdRef,
-  options: ReadOptions & { includeArchived?: boolean } = {}
-): Promise<AccountBalance[]> {
-  const accounts = await withBalance(options.client)
-    .whereIn('user_id', memberIds(household))
-    .if(!options.includeArchived, (query) => query.whereNull('archived_at'))
-    .orderByRaw('lower(name), id')
+/** An account that the member knows of. The figures are null without "See balance". */
+export type KnownBalance = {
+  /** Its own columns still have the opening balance and the limit */
+  account: Account
+  access: Access
+  balance: number | null
+  /** Null on what is not a card, too */
+  card: CardStatus | null
+  /** In any household. Null for everyone but the owner, as only they can delete it. */
+  hasEntries: boolean | null
+}
 
-  return accounts.map(toBalance)
+/**
+ * Every account that the member knows of, archived ones too, as they may see it, by name,
+ * all in one query. A balance that they may not see is not even worked out.
+ */
+export async function listKnownBalances(member: Member): Promise<KnownBalance[]> {
+  const accounts = await knownWithAccess(member)
+    .select(db.raw(`case when access.view then ${BALANCE} end as balance`))
+    .select(db.raw(`case when access.owner then ${HAS_ENTRIES} end as "hasEntries"`))
+    .orderByRaw('lower(accounts.name), accounts.id')
+
+  return accounts.map((account) => {
+    const { access, hasEntries } = account.$extras as Pick<KnownBalance, 'access' | 'hasEntries'>
+    const { balance, card } = access.view ? toBalance(account) : { balance: null, card: null }
+
+    return { account, access, balance, card, hasEntries }
+  })
 }
 
 /** An account with what a short list shows of it. The figures are null without "See balance". */
@@ -185,6 +203,9 @@ const moved = (condition = '') =>
 
 /** The balance of a row of "accounts" */
 const BALANCE = `accounts.opening_balance + ${moved()}`
+
+const HAS_ENTRIES = `(exists (select 1 from transactions where from_account_id = accounts.id)
+  or exists (select 1 from transactions where to_account_id = accounts.id))`
 
 const IN_HOUSEHOLD = 'and transactions.household_id = ?'
 /** For both of its sides */

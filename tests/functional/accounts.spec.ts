@@ -8,6 +8,7 @@ import { findBalance } from '#services/accounts/balance_service'
 import Transaction from '#models/transaction'
 import { today } from '#utils/dates'
 import { browser, inertiaPage, type Browser } from '#tests/helpers/browser'
+import { queriesOf } from '#tests/helpers/queries'
 import {
   cardFields,
   createAccount as account,
@@ -425,4 +426,43 @@ test.group('Accounts', (group) => {
 
       assert.equal(response.status, 404)
     })
+})
+
+/** Of the whole page, with the session, the shared props and everything on it */
+const MOST_QUERIES = 7
+
+test.group('Accounts, the number of queries', (group) => {
+  group.each.setup(() => testUtils.db().wrapInGlobalTransaction())
+
+  test('needs no more of them for a household with more in it', async ({ assert }) => {
+    const { visit, person } = await signedIn()
+    const add = async (name: string) => {
+      const other = await createPerson({ fullName: name })
+      const own = await account({ name, userId: person.id })
+      await spend(own.id, 500, person)
+      await giveAccess(own, other, { view: true })
+      const fields = { ...cardFields, userId: other.id }
+      await giveAccess(await account({ ...fields, name }), person, { view: true })
+      await giveAccess(await account({ ...fields, name: `${name} 2` }), person, { spend: true })
+      await account({ ...fields, name: `${name} 3` })
+      await account({ name: `${name} old`, userId: person.id, archivedAt: DateTime.now() })
+    }
+    const count = async () => {
+      let page = {} as Awaited<ReturnType<typeof accountsPage>>
+      const queries = await queriesOf(async () => (page = await accountsPage(visit)))
+      return { queries, page }
+    }
+
+    await add('First')
+    const before = await count()
+    for (const name of ['Second', 'Third']) await add(name)
+    const { queries, page } = await count()
+
+    // Each time two of their own and two of the other person. The private one is not there
+    assert.lengthOf(page.accounts, 12)
+    assert.equal(page.props.hiddenAccounts, 3)
+    assert.equal(queries.length, before.queries.length)
+    // Each is a trip to the database. Before raising this, see if one can go
+    assert.isAtMost(queries.length, MOST_QUERIES, queries.join('\n@@'))
+  })
 })

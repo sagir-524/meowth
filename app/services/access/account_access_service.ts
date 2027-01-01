@@ -54,15 +54,17 @@ export async function accessTo(
   accountIds: (number | null | undefined)[],
   client?: QueryClientContract
 ): Promise<Map<number, Access>> {
-  const rows: (Access & { id: number })[] = await rightsOn(member, accountIds.filter(isId), client)
+  const rows: (Access & { id: number })[] = await rightsOn(
+    reachable(member, client).whereIn('accounts.id', accountIds.filter(isId)),
+    member
+  )
 
   return new Map(rows.map(({ id, ...access }) => [id, access]))
 }
 
-/** The rows of "accessTo" */
-function rightsOn(member: Member, ids: number[], client?: QueryClientContract) {
-  return reachable(member, client)
-    .whereIn('accounts.id', ids)
+/** The rows of "accessTo", for a query that starts with "reachable" */
+function rightsOn(accounts: ReturnType<typeof reachable>, member: Member) {
+  return accounts
     .select('accounts.id')
     .select(db.raw('accounts.user_id = ? as owner', [member.id]))
     .select(db.raw(`${allowed('view')} as view`, [member.id]))
@@ -76,7 +78,7 @@ function rightsOn(member: Member, ids: number[], client?: QueryClientContract) {
  * rights. Ask "isPrivate" before showing anything of one.
  */
 export async function accountsNamed(member: Member, ids: number[]): Promise<Account[]> {
-  const rights = rightsOn(member, ids).toSQL()
+  const rights = rightsOn(reachable(member).whereIn('accounts.id', ids), member).toSQL()
   const accounts = await Account.query()
     .whereIn('accounts.id', ids)
     .joinRaw(`left join (${rights.sql}) as access on access.id = accounts.id`, [
@@ -87,6 +89,22 @@ export async function accountsNamed(member: Member, ids: number[]): Promise<Acco
   for (const { $extras } of accounts) $extras.isKnown = isKnown($extras.access ?? undefined)
 
   return accounts
+}
+
+/**
+ * The accounts that the member knows of, archived ones too, each with what "accessTo" says
+ * of it in "$extras.access". In SQL that is "access", to leave out a figure that they may
+ * not see before PostgreSQL works it out.
+ */
+export function knownWithAccess(member: Member) {
+  const rights = rightsOn(knownAccounts(member), member).toSQL()
+
+  return Account.query()
+    .joinRaw(`join (${rights.sql}) as access on access.id = accounts.id`, [
+      ...(rights.bindings as any[]),
+    ])
+    .select('accounts.*')
+    .select(db.raw('to_json(access) as access'))
 }
 
 /** What one member was given on an account */

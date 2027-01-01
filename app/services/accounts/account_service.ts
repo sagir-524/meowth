@@ -1,4 +1,4 @@
-import User from '#models/user'
+import type User from '#models/user'
 import Account from '#models/account'
 import ScheduledItem from '#models/scheduled_item'
 import Transaction from '#models/transaction'
@@ -15,15 +15,17 @@ import {
 } from '#services/access/account_access_service'
 import {
   findBalance,
-  listBalances,
+  listKnownBalances,
   listOwnBalances,
   type AccountBalance,
-  type CardStatus,
+  type KnownBalance,
 } from '#services/accounts/balance_service'
 import { lockPerson } from '#services/auth/email_token_service'
+import { membersOf } from '#services/members/household_member_service'
 import type { Member, PersonRef } from '#services/members/member'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { safeId } from '#utils/ids'
+import { relate } from '#utils/relations'
 import { isConflict } from '#utils/pg_errors'
 import AccountException from '#exceptions/account_exception'
 
@@ -76,19 +78,10 @@ export const MAX_ACCOUNTS = 50
 
 type UserRef = { id: number }
 
-/** An account as one member sees it. Nothing here tells what they may not know. */
-export type ListedAccount = {
-  /** With "user" loaded. Its own columns still have the opening balance and the limit. */
-  account: Account
-  access: Access
+/** An account as one member sees it, with "user" loaded. Nothing here tells what they may not know. */
+export type ListedAccount = KnownBalance & {
   /** What others were given on it here. Null for everyone but the owner. */
   given: GivenAccess[] | null
-  /** Null without "See balance" */
-  balance: number | null
-  /** Null without "See balance" too, and on what is not a card */
-  card: CardStatus | null
-  /** Null for everyone but the owner, as only they can delete it */
-  hasEntries: boolean | null
 }
 
 export type AccountOverview = {
@@ -98,6 +91,8 @@ export type AccountOverview = {
   totals: AccountTotals
   /** How many of them the totals leave out, as the member cannot see their balance */
   hiddenAccounts: number
+  /** The members of the household, who own these accounts */
+  people: User[]
 }
 
 export type AccountTotals = {
@@ -112,11 +107,11 @@ export async function ownTotals(person: PersonRef): Promise<AccountTotals> {
   return totalsOf(await listOwnBalances(person))
 }
 
-/** Archived accounts are left out */
-function totalsOf(balances: AccountBalance[]): AccountTotals {
+/** Archived accounts are left out, and those without a balance that may be seen */
+function totalsOf(balances: (AccountBalance | KnownBalance)[]): AccountTotals {
   const totals = { money: 0, cardsOwed: 0 }
   for (const { account, balance, card } of balances) {
-    if (account.archivedAt) continue
+    if (account.archivedAt || balance === null) continue
     if (card) totals.cardsOwed += card.owed
     else totals.money += balance
   }
@@ -124,54 +119,24 @@ function totalsOf(balances: AccountBalance[]): AccountTotals {
   return totals
 }
 
-const NO_ACCESS: Access = { view: false, spend: false, manage: false, owner: false }
-
 export async function accountOverview(member: Member): Promise<AccountOverview> {
-  const all = await listBalances(member, { includeArchived: true })
-  const rights = await accessTo(
-    member,
-    all.map(({ account }) => account.id)
-  )
-  const balances = all.filter(({ account }) => isKnown(rights.get(account.id)))
-  const accessOf = ({ id }: Account) => rights.get(id) ?? NO_ACCESS
-  const people = await User.query().whereIn(
-    'id',
-    balances.map(({ account }) => account.userId)
-  )
-  for (const { account } of balances) {
-    account.$setRelated(
-      'user',
-      people.find((person) => person.id === account.userId)!
-    )
-  }
-  const used: { id: number }[] = await db
-    .from('accounts')
-    .select('id')
-    .where('user_id', member.id)
-    .where((either) =>
-      either
-        .whereExists(db.from('transactions').whereColumn('from_account_id', 'accounts.id'))
-        .orWhereExists(db.from('transactions').whereColumn('to_account_id', 'accounts.id'))
-    )
-  const usedIds = new Set(used.map((row) => row.id))
+  const known = await listKnownBalances(member)
   const given = await givenAccess(member)
+  const people = await membersOf(member)
+  const owners = new Map(people.map((person) => [person.id, person]))
+  // Without those of someone who left between these queries, and is a stranger now
+  const accounts = known.filter(({ account }) => owners.has(account.userId))
+  for (const { account } of accounts) relate(account, 'user', owners, account.userId)
 
   return {
-    accounts: balances.map(({ account, balance, card }) => {
-      const access = accessOf(account)
-
-      return {
-        account,
-        access,
-        given: access.owner ? (given.get(account.id) ?? []) : null,
-        balance: access.view ? balance : null,
-        card: access.view ? card : null,
-        hasEntries: access.owner ? usedIds.has(account.id) : null,
-      }
-    }),
-    totals: totalsOf(balances.filter(({ account }) => accessOf(account).view)),
-    hiddenAccounts: balances.filter(({ account }) => !account.archivedAt && !accessOf(account).view)
+    accounts: accounts.map((listed) => ({
+      ...listed,
+      given: listed.access.owner ? (given.get(listed.account.id) ?? []) : null,
+    })),
+    totals: totalsOf(accounts),
+    hiddenAccounts: accounts.filter(({ account, access }) => !account.archivedAt && !access.view)
       .length,
+    people,
   }
 }
 

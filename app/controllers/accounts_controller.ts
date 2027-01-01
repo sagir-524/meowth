@@ -3,7 +3,6 @@ import UserTransformer from '#transformers/user_transformer'
 import { countCash, type CashCount } from '#services/ledger/ledger_service'
 import { accessTo } from '#services/access/account_access_service'
 import { setAccessOfAll } from '#services/access/account_sharing_service'
-import { membersOf } from '#services/members/household_member_service'
 import { formatWithSign } from '#shared/money'
 import {
   accountOverview,
@@ -36,8 +35,7 @@ export default class AccountsController {
   async index(ctx: HttpContext) {
     const { inertia } = ctx
     const member = memberOf(ctx)
-    const { accounts, totals, hiddenAccounts } = await accountOverview(member)
-    const people = await membersOf(member)
+    const { accounts, totals, hiddenAccounts, people } = await accountOverview(member)
 
     return inertia.render('accounts/index', {
       accounts: AccountTransformer.transform(accounts),

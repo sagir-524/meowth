@@ -10,7 +10,7 @@ import type { Assert } from '@japa/assert'
 import db from '@adonisjs/lucid/services/db'
 import { today } from '#utils/dates'
 import testUtils from '@adonisjs/core/services/test_utils'
-import { cardStatus, findBalance, listBalances } from '#services/accounts/balance_service'
+import { cardStatus, findBalance, listKnownBalances } from '#services/accounts/balance_service'
 import {
   cardFields,
   createAccount,
@@ -237,7 +237,7 @@ test.group('Ledger | balances', (group) => {
     assert.isFalse(Object.values(cardStatus(0, 0)).some((value) => Object.is(value, -0)))
   })
 
-  test('lists all accounts in one query, archived ones by option', async ({ assert }) => {
+  test('lists all accounts in one query, archived ones too', async ({ assert }) => {
     const { bank, cash, otherCash, card, food, person } = await household()
     await createEntry(transfer(bank, cash, 1_000), memberFor(person))
     await createEntry(expense(cash, food, 300), memberFor(person))
@@ -249,24 +249,26 @@ test.group('Ledger | balances', (group) => {
     const client = db.connection()
     const listener = (query: { sql: string }) => queries.push(query.sql)
     client.getReadClient().on('query', listener)
-    const active = await listBalances(memberFor(person), { client })
+    const all = await listKnownBalances(memberFor(person))
     client.getReadClient().off('query', listener)
     assert.lengthOf(queries, 1)
 
-    const pairs = (rows: typeof active) => rows.map(({ account, balance }) => [account.id, balance])
+    const active = all.filter(({ account }) => !account.archivedAt)
+    const pairs = (rows: typeof all) => rows.map(({ account, balance }) => [account.id, balance])
+    // Not the cash of the other person, which is private
+    assert.notInclude(
+      all.map(({ account }) => account.id),
+      otherCash.id
+    )
     assert.sameDeepMembers(pairs(active), [
       [cash.id, 10_700],
-      [otherCash.id, 0],
       [card.id, 0],
     ])
     assert.deepEqual(
       active.map((row) => row.card !== null),
       active.map((row) => row.account.type === 'card')
     )
-    assert.sameDeepMembers(
-      pairs(await listBalances(memberFor(person), { includeArchived: true })),
-      [[bank.id, 98_500], ...pairs(active)]
-    )
+    assert.sameDeepMembers(pairs(all), [[bank.id, 98_500], ...pairs(active)])
     assert.equal(await balanceOf(bank), 98_500)
     assert.isNull(await findBalance(0))
   })
